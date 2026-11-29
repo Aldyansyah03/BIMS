@@ -1,1 +1,7 @@
 @import "tailwindcss";
+
+/* Sembunyikan ikon mata bawaan browser (seperti Microsoft Edge di Windows) agar tidak ganda */
+input::-ms-reveal,
+input::-ms-clear {
+  display: none;
+}

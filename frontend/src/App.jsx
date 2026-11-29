@@ -3,6 +3,8 @@ import { AuthProvider } from './context/AuthContext'
 import { useAuth } from './hooks/useAuth'
 
 import Login from './pages/Login'
+import ForgotPassword from './pages/ForgotPassword'
+import ResetPassword from './pages/ResetPassword'
 import Main from './pages/Main'
 import Register from './pages/Register'
 import VerifyEmail from './pages/VerifyEmail'
@@ -181,8 +183,10 @@ function AppRoutes() {
     <Routes>
       {/* Public */}
       <Route path="/" element={<Main />} />
-      <Route path="/login"    element={<GuestRoute><Login /></GuestRoute>} />
-      <Route path="/register" element={<GuestRoute><Register /></GuestRoute>} />
+      <Route path="/login"           element={<GuestRoute><Login /></GuestRoute>} />
+      <Route path="/forgot-password" element={<GuestRoute><ForgotPassword /></GuestRoute>} />
+      <Route path="/reset-password"  element={<ResetPassword />} />
+      <Route path="/register"        element={<GuestRoute><Register /></GuestRoute>} />
 
       {/* Alur Onboarding Pengguna BIMS (Langkah 2, 3, 4) */}
       <Route path="/verify-email" element={<OnboardingRoute requiredStep="verify_email"><VerifyEmail /></OnboardingRoute>} />

@@ -9,15 +9,18 @@ use App\Models\Subscription;
 use App\Models\SubscriptionPackage;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Notifications\ResetPasswordNotification;
 use App\Notifications\VerifyEmailNotification;
 use App\Rules\DeliverableEmail;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -107,6 +110,155 @@ class AuthController extends Controller
             'success' => true,
             'message' => 'Logout berhasil.'
         ]);
+    }
+
+    /**
+     * Permintaan Lupa Kata Sandi (Kirim Tautan Reset ke Email)
+     */
+    public function forgotPassword(Request $request)
+    {
+        $request->validate([
+            'email' => 'required|email',
+        ]);
+
+        $email = strtolower(trim($request->email));
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Alamat email tidak terdaftar dalam sistem kami. Periksa kembali penulisan email Anda.',
+            ], 404);
+        }
+
+        if (!$user->is_active) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda sedang dinonaktifkan. Silakan hubungi Admin Bimbel Anda.',
+            ], 403);
+        }
+
+        $plainToken = Str::random(64);
+        $hashedToken = Hash::make($plainToken);
+
+        if (Schema::hasTable('password_reset_tokens')) {
+            DB::table('password_reset_tokens')->updateOrInsert(
+                ['email' => $user->email],
+                [
+                    'token'      => $hashedToken,
+                    'created_at' => now(),
+                ]
+            );
+        } else {
+            $this->cacheStore()->put("password_reset_{$email}", [
+                'token'      => $hashedToken,
+                'created_at' => now()->toIso8601String(),
+            ], now()->addMinutes(60));
+        }
+
+        try {
+            Notification::route('mail', $user->email)
+                ->notify(new ResetPasswordNotification($plainToken, $user->email, $user->name));
+        } catch (\Throwable $e) {
+            Log::warning("Gagal mengirim email reset password ke {$user->email}: " . $e->getMessage());
+        }
+
+        ActivityLog::record('FORGOT_PASSWORD_REQUEST', ['email' => $user->email], $user);
+
+        $responseData = [
+            'email' => $user->email,
+        ];
+
+        if (app()->environment('testing')) {
+            $frontendUrl = VerifyEmailNotification::resolveFrontendUrl();
+            $responseData['reset_token'] = $plainToken;
+            $responseData['reset_url']   = "{$frontendUrl}/reset-password?token={$plainToken}&email=" . urlencode($user->email);
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Tautan untuk mengatur ulang kata sandi telah dikirimkan ke alamat email Anda.',
+            'data'    => $responseData,
+        ], 200);
+    }
+
+    /**
+     * Atur Ulang Kata Sandi Menggunakan Token dari Email
+     */
+    public function resetPassword(Request $request)
+    {
+        $request->validate([
+            'token'    => 'required|string',
+            'email'    => 'required|email',
+            'password' => 'required|string|min:6|confirmed',
+        ], [
+            'password.min'       => 'Kata sandi baru minimal 6 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+        ]);
+
+        $email = strtolower(trim($request->email));
+        $token = trim($request->token);
+
+        $user = User::whereRaw('LOWER(email) = ?', [$email])->first();
+
+        if (!$user) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun dengan alamat email tersebut tidak ditemukan.',
+            ], 404);
+        }
+
+        $isValidToken = false;
+        $expireMinutes = (int) config('auth.passwords.users.expire', 60);
+
+        if (Schema::hasTable('password_reset_tokens')) {
+            $record = DB::table('password_reset_tokens')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->first();
+
+            if ($record && $record->created_at) {
+                $isExpired = Carbon::parse($record->created_at)
+                    ->addMinutes($expireMinutes)
+                    ->isPast();
+
+                if (!$isExpired && Hash::check($token, $record->token)) {
+                    $isValidToken = true;
+                }
+            }
+        } else {
+            $cached = $this->cacheStore()->get("password_reset_{$email}");
+            if ($cached && !empty($cached['token']) && Hash::check($token, $cached['token'])) {
+                $isValidToken = true;
+            }
+        }
+
+        if (!$isValidToken) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Tautan pengaturan ulang kata sandi tidak valid atau telah kedaluwarsa. Silakan ajukan permintaan baru.',
+            ], 400);
+        }
+
+        $user->update([
+            'password' => Hash::make($request->password),
+        ]);
+
+        if (Schema::hasTable('password_reset_tokens')) {
+            DB::table('password_reset_tokens')
+                ->whereRaw('LOWER(email) = ?', [$email])
+                ->delete();
+        } else {
+            $this->cacheStore()->forget("password_reset_{$email}");
+        }
+
+        $user->tokens()->delete();
+
+        ActivityLog::record('RESET_PASSWORD', ['email' => $user->email], $user);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diperbarui! Silakan masuk menggunakan kata sandi baru Anda.',
+        ], 200);
     }
 
     /**
