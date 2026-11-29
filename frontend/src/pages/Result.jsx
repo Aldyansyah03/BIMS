@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { getExamResult } from '../services/examService'
+import { useLang } from '../hooks/useLang'
+import { translateNotif } from '../utils/i18n'
 
 // ── Shared style constants ────────────────────────────────────────────────────
 const BTN_LANG_ON = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer'
@@ -81,7 +83,7 @@ export default function Result() {
   const [searchParams] = useSearchParams()
   const resultId = searchParams.get('id')
 
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
 
   const [result, setResult] = useState(null)
@@ -126,7 +128,7 @@ export default function Result() {
             <path d="M12 8v4 M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
           <p className="font-bold text-[18px]">{t.errorTitle}</p>
-          <p className="text-[#5F6368] text-[15px] max-w-[360px]">{error}</p>
+          <p className="text-[#5F6368] text-[15px] max-w-[360px]">{translateNotif(error, lang)}</p>
           <button
             type="button"
             onClick={() => window.location.reload()}
@@ -177,7 +179,7 @@ export default function Result() {
           {/* Donut chart */}
           <div
             role="img"
-            aria-label={`Skor ${scoreDisplay} dari 100`}
+            aria-label={lang === 'id' ? `Skor ${scoreDisplay} dari 100` : `Score ${scoreDisplay} out of 100`}
             className="flex-none w-[200px] h-[200px] rounded-full flex items-center justify-center"
             style={{
               background: `conic-gradient(#0D47A1 0 ${scoreDisplay}%, #DBEAFE ${scoreDisplay}% 100%)`,

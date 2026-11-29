@@ -13,12 +13,14 @@ const api = axios.create({
   },
 })
 
-// Setiap request, otomatis sisipkan token kalau ada
+// Setiap request, otomatis sisipkan token dan preferensi bahasa kalau ada
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem('token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
+  const savedLang = localStorage.getItem('bims_lang') || 'id'
+  config.headers['Accept-Language'] = savedLang
   return config
 })
 

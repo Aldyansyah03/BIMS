@@ -1,6 +1,8 @@
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom'
 import { AuthProvider } from './context/AuthContext'
+import { LanguageProvider } from './context/LanguageContext'
 import { useAuth } from './hooks/useAuth'
+import { useLang } from './hooks/useLang'
 
 import Login from './pages/Login'
 import ForgotPassword from './pages/ForgotPassword'
@@ -34,11 +36,14 @@ const ROLE_HOME = {
 
 // ── Shared loading screen ─────────────────────────────────────────────────────
 function LoadingScreen() {
+  const { lang } = useLang()
   return (
     <div className="min-h-screen flex items-center justify-center bg-[#F3F6FA]">
       <div className="flex flex-col items-center gap-4">
         <div className="w-10 h-10 border-4 border-[#0D47A1] border-t-transparent rounded-full animate-spin" />
-        <span className="text-[#4A4A55] font-semibold text-sm">Memuat…</span>
+        <span className="text-[#4A4A55] font-semibold text-sm">
+          {lang === 'en' ? 'Loading…' : 'Memuat…'}
+        </span>
       </div>
     </div>
   )
@@ -47,15 +52,22 @@ function LoadingScreen() {
 // ── 403 page ──────────────────────────────────────────────────────────────────
 function Forbidden() {
   const { user } = useAuth()
+  const { lang } = useLang()
   const slug = user?.tenant?.slug || (user?.tenant?.name ? user.tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
   const home = user ? (user.role === 'admin_bimbel' ? (slug ? `/${slug}/admin/dashboard` : '/admin/dashboard') : (ROLE_HOME[user.role] ?? '/')) : '/'
   return (
     <div className="min-h-screen flex items-center justify-center flex-col gap-4 bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif]">
       <span className="text-5xl font-extrabold text-[#C8102E]">403</span>
-      <span className="text-[#4A4A55] font-semibold">Akses ditolak</span>
-      <p className="text-sm text-[#5F6368] m-0">Halaman ini bukan milik bimbel Anda atau peran Anda tidak berwenang.</p>
+      <span className="text-[#4A4A55] font-semibold">
+        {lang === 'en' ? 'Access denied' : 'Akses ditolak'}
+      </span>
+      <p className="text-sm text-[#5F6368] m-0 text-center px-4">
+        {lang === 'en'
+          ? 'This page does not belong to your bimbel or your role is not authorized.'
+          : 'Halaman ini bukan milik bimbel Anda atau peran Anda tidak berwenang.'}
+      </p>
       <a href={home} className="text-[#0D47A1] font-bold no-underline hover:underline text-sm">
-        Kembali ke beranda ruang kerja
+        {lang === 'en' ? 'Back to workspace home' : 'Kembali ke beranda ruang kerja'}
       </a>
     </div>
   )
@@ -233,10 +245,12 @@ function AppRoutes() {
 
 export default function App() {
   return (
-    <BrowserRouter>
-      <AuthProvider>
-        <AppRoutes />
-      </AuthProvider>
-    </BrowserRouter>
+    <LanguageProvider>
+      <BrowserRouter>
+        <AuthProvider>
+          <AppRoutes />
+        </AuthProvider>
+      </BrowserRouter>
+    </LanguageProvider>
   )
 }

@@ -1,5 +1,5 @@
-import { useState } from 'react'
 import { LANDING_TEXT } from '../mock/landing'
+import { useLang } from '../hooks/useLang'
 import Navbar from '../components/landing/Navbar'
 import Hero from '../components/landing/Hero'
 import Problem from '../components/landing/Problem'
@@ -13,7 +13,7 @@ import FinalCTA from '../components/landing/FinalCTA'
 import Footer from '../components/landing/Footer'
 
 export default function Main() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = LANDING_TEXT[lang]
 
   return (

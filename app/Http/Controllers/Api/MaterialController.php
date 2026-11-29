@@ -56,20 +56,32 @@ class MaterialController extends Controller
             ], 404);
         }
 
+        $isEn = str_starts_with(strtolower((string) $request->header('Accept-Language', 'id')), 'en');
+
         $request->validate([
             'title'     => 'required|string|max:200',
             'file'      => 'nullable|file|mimes:pdf|max:20480', // Maksimal 20 MB - ER-4.1
             'video_url' => 'nullable|url|max:255',
-        ], [
-            'file.mimes' => 'Format berkas harus berupa dokumen PDF.',
-            'file.max'   => 'Ukuran file PDF melebihi batas maksimal 20 MB (ER-4.1).',
-            'video_url.url' => 'Tautan video harus berupa URL yang valid (https://...).',
+        ], $isEn ? [
+            'title.required' => 'Material title is required.',
+            'file.mimes'     => 'Only PDF files are allowed.',
+            'file.max'       => 'PDF file size exceeds the 20 MB maximum limit.',
+            'file.uploaded'  => 'File size exceeds the 20 MB maximum limit or failed to upload.',
+            'video_url.url'  => 'Video link must be a valid URL starting with https://',
+        ] : [
+            'title.required' => 'Judul materi wajib diisi.',
+            'file.mimes'     => 'Format berkas harus berupa dokumen PDF.',
+            'file.max'       => 'Ukuran file PDF melebihi batas maksimal 20 MB (ER-4.1).',
+            'file.uploaded'  => 'Ukuran berkas melebihi batas maksimal 20 MB atau gagal diunggah.',
+            'video_url.url'  => 'Tautan video harus berupa URL yang valid (https://...).',
         ]);
 
         if (!$request->hasFile('file') && !$request->filled('video_url')) {
             return response()->json([
                 'success' => false,
-                'message' => 'Silakan unggah berkas PDF atau masukkan tautan video pembelajaran.',
+                'message' => $isEn
+                    ? 'Please upload a PDF file or enter a learning video link.'
+                    : 'Silakan unggah berkas PDF atau masukkan tautan video pembelajaran.',
             ], 422);
         }
 

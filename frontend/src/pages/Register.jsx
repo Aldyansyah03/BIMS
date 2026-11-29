@@ -2,7 +2,8 @@ import { useState, useEffect } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { usePackages } from '../hooks/usePackages'
-import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const formatPrice = (price) =>
@@ -38,14 +39,69 @@ const DISPOSABLE_DOMAINS = [
   'dispostable.com',
 ]
 
+const TEXT = {
+  en: {
+    hasAccount: 'Already have an account?',
+    login: 'Log in',
+    title: 'Register Bimbel Admin Account',
+    sub: 'Create your tutoring institution admin account. After signing up, we will send a verification link to your email.',
+    secAccount: 'Personal Account Information',
+    fullName: 'Full Name *',
+    fullNamePh: 'Bimbel Admin Name',
+    email: 'Email Address *',
+    emailPh: 'admin@bimbel.id',
+    didYouMean: 'Did you mean:',
+    useBtn: 'Use',
+    phone: 'Phone / WhatsApp Number',
+    password: 'Password *',
+    passwordPh: 'Minimum 6 characters',
+    confirmPwd: 'Confirm Password *',
+    confirmPwdPh: 'Repeat password',
+    secPlan: 'Select Subscription Plan',
+    popular: 'Popular',
+    planMeta: (users, days) => `Up to ${users} users · ${days} days`,
+    consent: 'I agree that tutoring institution, student, and learning material data will be managed according to BIMS security standards and terms of service.',
+    submitting: 'Registering Account...',
+    submitBtn: 'Sign Up & Proceed to Email Verification →',
+  },
+  id: {
+    hasAccount: 'Sudah punya akun?',
+    login: 'Masuk',
+    title: 'Registrasi Akun Admin Bimbel',
+    sub: 'Buat akun pengelola bimbingan belajar Anda. Setelah mendaftar, kami akan mengirimkan tautan verifikasi ke email Anda.',
+    secAccount: 'Informasi Akun Pribadi',
+    fullName: 'Nama Lengkap *',
+    fullNamePh: 'Nama Admin Bimbel',
+    email: 'Alamat Email *',
+    emailPh: 'admin@bimbel.id',
+    didYouMean: 'Maksud Anda:',
+    useBtn: 'Gunakan',
+    phone: 'Nomor Telepon / WhatsApp',
+    password: 'Kata Sandi *',
+    passwordPh: 'Minimal 6 karakter',
+    confirmPwd: 'Konfirmasi Kata Sandi *',
+    confirmPwdPh: 'Ulangi kata sandi',
+    secPlan: 'Pilih Paket Langganan',
+    popular: 'Populer',
+    planMeta: (users, days) => `Hingga ${users} pengguna · ${days} hari`,
+    consent: 'Saya setuju data bimbingan belajar, siswa, dan materi akan dikelola sesuai standar keamanan dan ketentuan layanan sistem BIMS.',
+    submitting: 'Mendaftarkan Akun...',
+    submitBtn: 'Daftar & Lanjut ke Verifikasi Email →',
+  },
+}
+
 const inputCls =
   'h-11 box-border border border-[#C7C7CF] rounded-[10px] px-3 text-[15px] font-medium text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full bg-white'
+
+const btnOn = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
+const btnOff = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer transition-all'
 
 export default function Register() {
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
   const { packages, loading: pkgLoading } = usePackages()
-  const { setUser } = useAuth()
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
 
   const [form, setForm] = useState({
     name: '',
@@ -61,13 +117,11 @@ export default function Register() {
   const [loading, setLoading] = useState(false)
   const [emailSuggestion, setEmailSuggestion] = useState('')
 
-  // Cek parameter URL package jika ada
   useEffect(() => {
     const pkgId = searchParams.get('package')
     if (pkgId) setSelectedPkgId(Number(pkgId))
   }, [searchParams])
 
-  // Pilih paket default jika belum dipilih
   useEffect(() => {
     if (packages.length > 0 && !selectedPkgId) {
       const featured = packages.find((p) => p.is_featured) || packages[0]
@@ -151,19 +205,12 @@ export default function Register() {
         localStorage.removeItem('user')
         localStorage.removeItem('last_verification_token')
 
-        // Arahkan ke Langkah 2: Verifikasi Email
         navigate('/verify-email')
       } else {
         setError(res.data?.message || 'Pendaftaran gagal. Silakan periksa kembali data Anda.')
       }
     } catch (err) {
-      const resp = err.response?.data
-      if (resp?.errors) {
-        const firstErrorKey = Object.keys(resp.errors)[0]
-        setError(resp.errors[firstErrorKey][0])
-      } else {
-        setError(resp?.message || 'Terjadi kesalahan pada server saat pendaftaran.')
-      }
+      setError(extractApiError(err, 'Terjadi kesalahan pada server saat pendaftaran.'))
     } finally {
       setLoading(false)
     }
@@ -173,18 +220,24 @@ export default function Register() {
     <div className="min-h-screen bg-[#F3F6FA] text-[#1F2937] font-['Plus_Jakarta_Sans',system-ui,sans-serif] p-4 sm:p-6 md:p-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-4xl">
         {/* Top Header */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
           <Link to="/" className="flex items-center gap-2 no-underline text-inherit">
             <span className="w-8 h-8 rounded-lg bg-[#0D47A1] text-white flex items-center justify-center font-bold text-lg">
               B
             </span>
             <span className="font-extrabold text-xl tracking-tight text-[#0D47A1]">BIMS</span>
           </Link>
-          <div className="text-sm">
-            Sudah punya akun?{' '}
-            <Link to="/login" className="text-[#0D47A1] font-bold hover:underline">
-              Masuk
-            </Link>
+          <div className="flex items-center gap-3">
+            <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-white">
+              <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>
+              <button type="button" onClick={() => setLang('id')} aria-pressed={lang === 'id'} className={lang === 'id' ? btnOn : btnOff}>ID</button>
+            </div>
+            <div className="text-sm">
+              {t.hasAccount}{' '}
+              <Link to="/login" className="text-[#0D47A1] font-bold hover:underline">
+                {t.login}
+              </Link>
+            </div>
           </div>
         </div>
 
@@ -195,16 +248,14 @@ export default function Register() {
         <div className="bg-white border border-[#E6E6EA] rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="mb-6">
             <h1 className="text-2xl sm:text-3xl font-extrabold text-[#1F2937] tracking-tight mb-2">
-              Registrasi Akun Admin Bimbel
+              {t.title}
             </h1>
-            <p className="text-sm text-[#71717A]">
-              Buat akun pengelola bimbingan belajar Anda. Setelah mendaftar, kami akan mengirimkan tautan verifikasi ke email Anda.
-            </p>
+            <p className="text-sm text-[#71717A]">{t.sub}</p>
           </div>
 
           {error && (
-            <div className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6">
-              {error}
+            <div role="alert" className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6 font-semibold">
+              {translateNotif(error, lang)}
             </div>
           )}
 
@@ -212,36 +263,36 @@ export default function Register() {
             {/* Informasi Akun */}
             <div className="flex flex-col gap-4">
               <h2 className="text-base font-bold text-[#1F2937] border-b border-[#ECECF0] pb-2">
-                Informasi Akun Pribadi
+                {t.secAccount}
               </h2>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-[#1F2937]">Nama Lengkap *</label>
+                  <label className="text-xs font-bold text-[#1F2937]">{t.fullName}</label>
                   <input
                     type="text"
                     value={form.name}
                     onChange={set('name')}
                     className={inputCls}
-                    placeholder="Nama Admin Bimbel"
+                    placeholder={t.fullNamePh}
                     required
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-[#1F2937]">Alamat Email *</label>
+                  <label className="text-xs font-bold text-[#1F2937]">{t.email}</label>
                   <input
                     type="email"
                     value={form.email}
                     onChange={handleEmailChange}
                     className={inputCls}
-                    placeholder="admin@bimbel.id"
+                    placeholder={t.emailPh}
                     required
                   />
                   {emailSuggestion && (
                     <div className="text-xs bg-[#EFF6FF] border border-[#BFDBFE] text-[#1D4ED8] p-2 rounded-lg flex items-center justify-between mt-0.5">
                       <span>
-                        Maksud Anda: <strong>{emailSuggestion}</strong>?
+                        {t.didYouMean} <strong>{emailSuggestion}</strong>?
                       </span>
                       <button
                         type="button"
@@ -251,7 +302,7 @@ export default function Register() {
                         }}
                         className="text-xs font-bold text-[#0D47A1] underline hover:text-[#0A3880] cursor-pointer ml-2"
                       >
-                        Gunakan
+                        {t.useBtn}
                       </button>
                     </div>
                   )}
@@ -260,7 +311,7 @@ export default function Register() {
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-[#1F2937]">Nomor Telepon / WhatsApp</label>
+                  <label className="text-xs font-bold text-[#1F2937]">{t.phone}</label>
                   <input
                     type="tel"
                     value={form.phone}
@@ -271,25 +322,25 @@ export default function Register() {
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-[#1F2937]">Kata Sandi *</label>
+                  <label className="text-xs font-bold text-[#1F2937]">{t.password}</label>
                   <input
                     type="password"
                     value={form.password}
                     onChange={set('password')}
                     className={inputCls}
-                    placeholder="Minimal 6 karakter"
+                    placeholder={t.passwordPh}
                     required
                   />
                 </div>
 
                 <div className="flex flex-col gap-1.5">
-                  <label className="text-xs font-bold text-[#1F2937]">Konfirmasi Kata Sandi *</label>
+                  <label className="text-xs font-bold text-[#1F2937]">{t.confirmPwd}</label>
                   <input
                     type="password"
                     value={form.password_confirmation}
                     onChange={set('password_confirmation')}
                     className={inputCls}
-                    placeholder="Ulangi kata sandi"
+                    placeholder={t.confirmPwdPh}
                     required
                   />
                 </div>
@@ -299,7 +350,7 @@ export default function Register() {
             {/* Pilihan Paket Langganan */}
             <div className="flex flex-col gap-3">
               <h2 className="text-base font-bold text-[#1F2937] border-b border-[#ECECF0] pb-2">
-                Pilih Paket Langganan
+                {t.secPlan}
               </h2>
               {pkgLoading ? (
                 <div className="h-28 bg-[#F3F6FA] rounded-xl animate-pulse" />
@@ -322,7 +373,7 @@ export default function Register() {
                             <span className="font-bold text-sm text-[#1F2937]">{pkg.name}</span>
                             {pkg.is_featured && (
                               <span className="bg-[#0D47A1] text-white text-[10px] font-bold px-1.5 py-0.5 rounded">
-                                Populer
+                                {t.popular}
                               </span>
                             )}
                           </div>
@@ -330,7 +381,7 @@ export default function Register() {
                             {formatPrice(pkg.price)}
                           </div>
                           <div className="text-xs text-[#71717A]">
-                            Hingga {pkg.max_users} pengguna · {pkg.duration_days} hari
+                            {t.planMeta(pkg.max_users, pkg.duration_days)}
                           </div>
                         </div>
                       </div>
@@ -348,9 +399,7 @@ export default function Register() {
                 onChange={(e) => setConsent(e.target.checked)}
                 className="mt-0.5 w-4 h-4 text-[#0D47A1] rounded border-[#C7C7CF] focus:ring-[#0D47A1]"
               />
-              <span>
-                Saya setuju data bimbingan belajar, siswa, dan materi akan dikelola sesuai standar keamanan dan ketentuan layanan sistem BIMS.
-              </span>
+              <span>{t.consent}</span>
             </label>
 
             {/* Tombol Registrasi */}
@@ -358,15 +407,15 @@ export default function Register() {
               <button
                 type="submit"
                 disabled={loading}
-                className="w-full py-3.5 px-4 bg-[#0D47A1] hover:bg-[#0A3880] text-white font-extrabold text-base rounded-xl transition shadow-md flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-4 bg-[#0D47A1] hover:bg-[#0A3880] text-white font-extrabold text-base rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {loading ? (
                   <>
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Mendaftarkan Akun...</span>
+                    <span>{t.submitting}</span>
                   </>
                 ) : (
-                  <span>Daftar & Lanjut ke Verifikasi Email →</span>
+                  <span>{t.submitBtn}</span>
                 )}
               </button>
             </div>

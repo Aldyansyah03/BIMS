@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import SuperAdminLayout from '../components/layout/SuperAdminLayout'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import {
   getOverview, getPendingRegistrations, approveRegistration, rejectRegistration,
   getTenants, recordPayment, renewTenant, getBackupStatus, runBackup,
@@ -95,8 +97,10 @@ function fmtDate(iso, lang) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function SuperAdmin() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
+  const [notice, setNotice] = useState('')
+  const [actionErr, setActionErr] = useState('')
 
   // ── Overview (KPIs + service status) ────────────────────────────────────────
   const [overview, setOverview]   = useState(null)
@@ -129,14 +133,20 @@ export default function SuperAdmin() {
   useEffect(() => { loadPending() }, [loadPending])
 
   const decide = async (id, action) => {
-    // Optimistic update
+    setActionErr('')
+    setNotice('')
     setDecided((d) => ({ ...d, [id]: action === 'approve' ? 'active' : 'rejected' }))
     try {
-      if (action === 'approve') await approveRegistration(id)
-      else await rejectRegistration(id)
-    } catch {
-      // Rollback on error
+      if (action === 'approve') {
+        await approveRegistration(id)
+        setNotice('Pendaftaran bimbel berhasil disetujui.')
+      } else {
+        await rejectRegistration(id)
+        setNotice('Pendaftaran bimbel ditolak.')
+      }
+    } catch (err) {
       setDecided((d) => ({ ...d, [id]: 'pending' }))
+      setActionErr(extractApiError(err, 'Gagal memperbarui status pendaftaran.'))
     }
   }
 
@@ -203,12 +213,16 @@ export default function SuperAdmin() {
 
   const handleRunBackup = async () => {
     setBackupRunning(true)
+    setActionErr('')
+    setNotice('')
     try {
       await runBackup()
-      // Refresh backup status
       const r = await getBackupStatus()
       setBackup(r.data.data ?? r.data)
-    } catch { /* silent */ }
+      setNotice('Backup berhasil dijalankan.')
+    } catch (err) {
+      setActionErr(extractApiError(err, 'Gagal menjalankan backup.'))
+    }
     finally { setBackupRunning(false) }
   }
 
@@ -220,6 +234,20 @@ export default function SuperAdmin() {
 
   return (
     <SuperAdminLayout lang={lang} setLang={setLang}>
+      {actionErr && (
+        <div role="alert" className="mb-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold flex items-center justify-between gap-2">
+          <span>{translateNotif(actionErr, lang)}</span>
+          <button type="button" onClick={() => setActionErr('')} className="bg-transparent border-0 text-red-700 font-bold cursor-pointer">✕</button>
+        </div>
+      )}
+
+      {notice && (
+        <div role="status" className="mb-4 px-4 py-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#1E6B3A] text-sm font-bold flex items-center justify-between gap-2">
+          <span>{translateNotif(notice, lang)}</span>
+          <button type="button" onClick={() => setNotice('')} className="bg-transparent border-0 text-[#1E6B3A] font-bold cursor-pointer">✕</button>
+        </div>
+      )}
+
       {/* ── Title + status indicator ──────────────────────────────────── */}
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
         <div className="flex flex-col gap-1.5">

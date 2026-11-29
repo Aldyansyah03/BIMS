@@ -4,6 +4,7 @@ import StudentLayout from '../components/layout/StudentLayout'
 import { getStudentExams } from '../services/examService'
 import { getMyClasses, getMyMaterials, getTodaySchedule, getMyScores } from '../services/studentService'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
 
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
@@ -49,11 +50,11 @@ const STATUS_ICON = {
 const CLASS_COLORS = ['#0D47A1', '#1B5E20', '#4A148C', '#E65100', '#880E4F', '#006064']
 
 // ── Spinner kecil ─────────────────────────────────────────────────────────────
-function Spinner() {
+function Spinner({ label }) {
   return (
     <div className="flex items-center gap-2.5 py-4 px-1 text-[#5F6368] text-sm">
       <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span>Memuat…</span>
+      <span>{label}</span>
     </div>
   )
 }
@@ -104,7 +105,7 @@ function fmtDate(iso, lang) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function StudentHome() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
   const { user } = useAuth()
   const locale = lang === 'id' ? 'id-ID' : 'en-US'
@@ -199,7 +200,7 @@ export default function StudentHome() {
             <section aria-labelledby="cls-h" className="flex flex-col gap-3.5">
               <h2 id="cls-h" className="m-0 text-[20px] font-extrabold">{t.myClasses}</h2>
               {classesLoading ? (
-                <Spinner />
+                <Spinner label={t.loading} />
               ) : classes.length === 0 ? (
                 <p className="text-[14px] text-[#5F6368] m-0">{t.noClass}</p>
               ) : (
@@ -240,7 +241,7 @@ export default function StudentHome() {
               </h2>
 
               {examsLoading ? (
-                <div className="px-[22px] py-2"><Spinner /></div>
+                <div className="px-[22px] py-2"><Spinner label={t.loading} /></div>
               ) : exams.length === 0 ? (
                 <p className="px-[22px] py-5 text-[14px] text-[#5F6368] m-0">{t.noExam}</p>
               ) : (
@@ -306,7 +307,7 @@ export default function StudentHome() {
               </h2>
 
               {matsLoading ? (
-                <div className="px-[22px] py-2"><Spinner /></div>
+                <div className="px-[22px] py-2"><Spinner label={t.loading} /></div>
               ) : materials.length === 0 ? (
                 <p className="px-[22px] py-5 text-[14px] text-[#5F6368] m-0">{t.noMat}</p>
               ) : (
@@ -356,7 +357,7 @@ export default function StudentHome() {
               <h2 id="today-h" className="m-0 text-[18px] font-extrabold">{t.today}</h2>
 
               {schedLoading ? (
-                <Spinner />
+                <Spinner label={t.loading} />
               ) : schedule.length === 0 ? (
                 <p className="text-[14px] text-[#5F6368] m-0 pt-2">{t.noSchedule}</p>
               ) : (
@@ -386,7 +387,7 @@ export default function StudentHome() {
               <h2 id="sc-h" className="m-0 text-[18px] font-extrabold">{t.scores}</h2>
 
               {scoresLoading ? (
-                <Spinner />
+                <Spinner label={t.loading} />
               ) : scores.length === 0 ? (
                 <p className="text-[14px] text-[#5F6368] m-0 pt-2">{t.noScores}</p>
               ) : (

@@ -2,6 +2,8 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useExam } from '../hooks/useExam'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif } from '../utils/i18n'
 
 const TEXT = {
   en: {
@@ -69,7 +71,7 @@ export default function Exam() {
   const [searchParams] = useSearchParams()
   const examId = searchParams.get('id')
 
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
 
   const { user } = useAuth()
@@ -139,7 +141,7 @@ export default function Exam() {
           <path d="M12 8v4 M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
         </svg>
         <p className="font-bold text-[18px]">{t.errorTitle}</p>
-        <p className="text-[#5F6368] text-[15px] max-w-[360px]">{error}</p>
+        <p className="text-[#5F6368] text-[15px] max-w-[360px]">{translateNotif(error, lang)}</p>
         <button
           type="button"
           onClick={() => window.location.reload()}

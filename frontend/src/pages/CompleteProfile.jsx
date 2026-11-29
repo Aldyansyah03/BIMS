@@ -1,7 +1,9 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api, { getImageUrl } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const INDONESIA_CITIES = [
@@ -17,17 +19,73 @@ const INDONESIA_CITIES = [
   'Samarinda', 'Sawahlunto', 'Semarang', 'Serang', 'Sibolga', 'Singkawang', 'Solok', 'Sorong',
   'Subulussalam', 'Sukabumi', 'Sungai Penuh', 'Surabaya', 'Surakarta (Solo)', 'Tangerang',
   'Tangerang Selatan', 'Tanjungbalai', 'Tanjungpinang', 'Tarakan', 'Tasikmalaya', 'Tebing Tinggi',
-  'Tegal', 'Ternate', 'Tidore Kepulauan', 'Tomohon', 'Tual', 'Yogyakarta'
+  'Tegal', 'Ternate', 'Tidore Kepulauan', 'Tomohon', 'Tual', 'Yogyakarta',
 ]
+
+const TEXT = {
+  en: {
+    stepLabel: 'Step 4 of 5',
+    title: 'Complete Your Bimbel Profile',
+    sub: 'Fill in your tutoring institution details to set up your private workspace and learning portal.',
+    logoLbl: 'Bimbel Logo (Optional)',
+    logoHint: 'PNG, JPG, SVG up to 2 MB',
+    changeLogo: 'Change Logo File',
+    chooseLogo: 'Select Bimbel Logo',
+    remove: 'Remove',
+    logoFoot: 'Your logo will appear across your dashboard, workspace, and student portal.',
+    bimbelName: 'Bimbel Name *',
+    bimbelPh: 'e.g. Bimbel Pelita Nusantara',
+    city: 'City / Regency *',
+    selectCity: 'Select City / Regency',
+    wsSlug: 'Workspace Address (URL Slug) *',
+    portalUrl: 'Your portal URL:',
+    phone: 'Bimbel Phone / WhatsApp Number *',
+    address: 'Full Address *',
+    addressPh: 'e.g. Jl. Merdeka No. 45',
+    desc: 'Short Description (Optional)',
+    descPh: 'Describe your tutoring programs, vision, or mission...',
+    saving: 'Saving & Preparing Workspace...',
+    submitBtn: 'Finish & Enter Admin Dashboard →',
+  },
+  id: {
+    stepLabel: 'Langkah 4 dari 5',
+    title: 'Lengkapi Profil Bimbel Anda',
+    sub: 'Isi informasi lembaga bimbingan belajar Anda untuk menyiapkan ruang kerja dan portal pembelajaran.',
+    logoLbl: 'Logo Lembaga Bimbel (Opsional)',
+    logoHint: 'PNG, JPG, SVG maks 2MB',
+    changeLogo: 'Ganti File Logo',
+    chooseLogo: 'Pilih Logo Bimbel',
+    remove: 'Hapus',
+    logoFoot: 'Logo akan digunakan pada dasbor, ruang kerja, dan portal siswa Anda.',
+    bimbelName: 'Nama Bimbel *',
+    bimbelPh: 'Contoh: Bimbel Pelita Nusantara',
+    city: 'Kota / Kabupaten *',
+    selectCity: 'Pilih Kota / Kabupaten',
+    wsSlug: 'Alamat Ruang Kerja (Slug URL) *',
+    portalUrl: 'URL portal Anda:',
+    phone: 'Nomor Telepon / WhatsApp Bimbel *',
+    address: 'Alamat Lengkap *',
+    addressPh: 'Jl. Merdeka No. 45',
+    desc: 'Deskripsi Singkat (Opsional)',
+    descPh: 'Deskripsi visi misi atau keunggulan program bimbingan belajar Anda...',
+    saving: 'Menyimpan & Menyiapkan Ruang Kerja...',
+    submitBtn: 'Selesai & Masuk ke Dashboard Admin →',
+  },
+}
 
 const inputCls =
   'h-11 box-border border border-[#C7C7CF] rounded-[10px] px-3 text-[15px] font-medium text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full bg-white'
 
+const btnOn = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
+const btnOff = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer transition-all'
+
 export default function CompleteProfile() {
   const navigate = useNavigate()
   const { user, setUser, refreshUser } = useAuth()
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
+  const logoInputRef = useRef(null)
 
-  // Sinkronkan status akun dengan database saat halaman dibuka
   useEffect(() => {
     if (refreshUser) {
       refreshUser().then((latest) => {
@@ -35,7 +93,6 @@ export default function CompleteProfile() {
           if (!latest.email_verified_at) {
             navigate('/verify-email', { replace: true })
           } else if (latest.onboarding_step === 'payment') {
-            // Cek apakah invoice sudah dibayar di backend
             api.post('/payment/check-registration').then((res) => {
               if (res.data?.paid && res.data?.data?.user) {
                 if (setUser) setUser(res.data.data.user)
@@ -66,9 +123,17 @@ export default function CompleteProfile() {
 
   const handleLogoChange = (e) => {
     const file = e.target.files?.[0]
+    setError('')
     if (file) {
+      if (!file.type.startsWith('image/')) {
+        if (logoInputRef.current) logoInputRef.current.value = ''
+        setError('Format file logo harus berupa gambar (PNG, JPG, SVG, atau WEBP).')
+        return
+      }
       if (file.size > 2 * 1024 * 1024) {
-        setError('Ukuran file logo maksimal 2MB.')
+        const sizeMb = (file.size / (1024 * 1024)).toFixed(1)
+        if (logoInputRef.current) logoInputRef.current.value = ''
+        setError(`Ukuran file logo (${sizeMb} MB) melebihi batas maksimal 2 MB.`)
         return
       }
       setLogoFile(file)
@@ -80,7 +145,6 @@ export default function CompleteProfile() {
     }
   }
 
-  // Otomatis buat slug saat nama bimbel diisi (jika slug belum diubah manual)
   const handleNameChange = (e) => {
     const name = e.target.value
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '')
@@ -99,7 +163,6 @@ export default function CompleteProfile() {
     e.preventDefault()
     setError('')
 
-    // Validasi frontend
     if (!form.bimbel_name.trim()) return setError('Nama bimbel wajib diisi.')
     if (!form.city) return setError('Kota / Kabupaten wajib dipilih.')
     if (!form.address.trim()) return setError('Alamat lengkap wajib diisi.')
@@ -128,18 +191,16 @@ export default function CompleteProfile() {
         const updatedUser = res.data.data.user
         const slug = res.data.data.slug || updatedUser?.tenant?.slug
 
-        // Simpan data user terbaru
         localStorage.setItem('user', JSON.stringify(updatedUser))
         if (setUser) setUser(updatedUser)
 
-        // Langsung arahkan ke Dashboard Admin Bimbel dengan slug tanpa perlu login ulang!
         const targetUrl = slug ? `/${slug}/admin/dashboard` : '/admin/dashboard'
         navigate(targetUrl, { replace: true })
       } else {
         setError(res.data?.message || 'Gagal menyimpan profil.')
       }
     } catch (err) {
-      setError(err.response?.data?.message || 'Terjadi kesalahan saat menyimpan profil bimbel.')
+      setError(extractApiError(err, 'Terjadi kesalahan saat menyimpan profil bimbel.', Boolean(logoFile)))
     } finally {
       setSubmitting(false)
     }
@@ -149,14 +210,20 @@ export default function CompleteProfile() {
     <div className="min-h-screen bg-[#F3F6FA] text-[#1F2937] font-['Plus_Jakarta_Sans',system-ui,sans-serif] p-4 sm:p-6 md:p-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-3xl">
         {/* Header Logo */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between gap-3 mb-6">
           <Link to="/" className="flex items-center gap-2 no-underline text-inherit">
             <span className="w-8 h-8 rounded-lg bg-[#0D47A1] text-white flex items-center justify-center font-bold text-lg">
               B
             </span>
             <span className="font-extrabold text-xl tracking-tight text-[#0D47A1]">BIMS</span>
           </Link>
-          <span className="text-sm text-[#71717A]">Langkah 4 dari 5</span>
+          <div className="flex items-center gap-3">
+            <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-white">
+              <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>
+              <button type="button" onClick={() => setLang('id')} aria-pressed={lang === 'id'} className={lang === 'id' ? btnOn : btnOff}>ID</button>
+            </div>
+            <span className="text-sm text-[#71717A]">{t.stepLabel}</span>
+          </div>
         </div>
 
         {/* Stepper Progress */}
@@ -166,16 +233,14 @@ export default function CompleteProfile() {
         <div className="bg-white border border-[#E6E6EA] rounded-2xl p-6 sm:p-8 shadow-sm">
           <div className="mb-6">
             <h1 className="text-2xl font-extrabold text-[#1F2937] tracking-tight mb-2">
-              Lengkapi Profil Bimbel Anda
+              {t.title}
             </h1>
-            <p className="text-sm text-[#71717A]">
-              Isi informasi lembaga bimbingan belajar Anda untuk menyiapkan ruang kerja dan portal pembelajaran.
-            </p>
+            <p className="text-sm text-[#71717A]">{t.sub}</p>
           </div>
 
           {error && (
-            <div className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6">
-              {error}
+            <div role="alert" className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6 font-semibold">
+              {translateNotif(error, lang)}
             </div>
           )}
 
@@ -183,8 +248,8 @@ export default function CompleteProfile() {
             {/* Upload Logo Bimbel */}
             <div className="flex flex-col gap-2 p-4 bg-[#F8FAFC] border border-[#E2E8F0] rounded-xl">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-[#1F2937]">Logo Lembaga Bimbel (Opsional)</span>
-                <span className="text-[11px] text-[#71717A]">PNG, JPG, SVG maks 2MB</span>
+                <span className="text-xs font-bold text-[#1F2937]">{t.logoLbl}</span>
+                <span className="text-[11px] text-[#71717A]">{t.logoHint}</span>
               </div>
               <div className="flex items-center gap-4">
                 <div className="w-16 h-16 rounded-xl border border-[#CBD5E1] bg-white flex items-center justify-center overflow-hidden flex-none shadow-sm">
@@ -196,6 +261,7 @@ export default function CompleteProfile() {
                 </div>
                 <div className="flex flex-col gap-1.5 flex-1 min-w-0">
                   <input
+                    ref={logoInputRef}
                     type="file"
                     id="complete-logo-upload"
                     accept="image/*"
@@ -207,19 +273,23 @@ export default function CompleteProfile() {
                       htmlFor="complete-logo-upload"
                       className="px-3.5 py-2 bg-white border border-[#CBD5E1] hover:border-[#0D47A1] text-[#1F2937] text-xs font-bold rounded-lg cursor-pointer transition shadow-sm"
                     >
-                      {logoPreview ? 'Ganti File Logo' : 'Pilih Logo Bimbel'}
+                      {logoPreview ? t.changeLogo : t.chooseLogo}
                     </label>
                     {logoPreview && (
                       <button
                         type="button"
-                        onClick={() => { setLogoFile(null); setLogoPreview(null); }}
+                        onClick={() => {
+                          setLogoFile(null)
+                          setLogoPreview(null)
+                          if (logoInputRef.current) logoInputRef.current.value = ''
+                        }}
                         className="px-3 py-2 text-xs text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg transition border-0 bg-transparent cursor-pointer font-semibold"
                       >
-                        Hapus
+                        {t.remove}
                       </button>
                     )}
                   </div>
-                  <span className="text-[11px] text-[#64748B]">Logo akan digunakan pada dasbor, ruang kerja, dan portal siswa Anda.</span>
+                  <span className="text-[11px] text-[#64748B]">{t.logoFoot}</span>
                 </div>
               </div>
             </div>
@@ -227,26 +297,26 @@ export default function CompleteProfile() {
             {/* Nama & Kota */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-[#1F2937]">Nama Bimbel *</label>
+                <label className="text-xs font-bold text-[#1F2937]">{t.bimbelName}</label>
                 <input
                   type="text"
                   value={form.bimbel_name}
                   onChange={handleNameChange}
                   className={inputCls}
-                  placeholder="Contoh: Bimbel Pelita Nusantara"
+                  placeholder={t.bimbelPh}
                   required
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-[#1F2937]">Kota / Kabupaten *</label>
+                <label className="text-xs font-bold text-[#1F2937]">{t.city}</label>
                 <select
                   value={form.city}
                   onChange={set('city')}
                   className={`${inputCls} cursor-pointer`}
                   required
                 >
-                  <option value="">Pilih Kota / Kabupaten</option>
+                  <option value="">{t.selectCity}</option>
                   {INDONESIA_CITIES.map((c) => (
                     <option key={c} value={c}>
                       {c}
@@ -258,7 +328,7 @@ export default function CompleteProfile() {
 
             {/* Slug Workspace */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-[#1F2937]">Alamat Ruang Kerja (Slug URL) *</label>
+              <label className="text-xs font-bold text-[#1F2937]">{t.wsSlug}</label>
               <div className="flex items-center h-11 border border-[#C7C7CF] rounded-[10px] overflow-hidden bg-white focus-within:border-[#0D47A1] transition">
                 <input
                   type="text"
@@ -273,7 +343,7 @@ export default function CompleteProfile() {
                 </span>
               </div>
               <span className="text-[11px] text-[#71717A]">
-                URL portal Anda:{' '}
+                {t.portalUrl}{' '}
                 <strong className="text-[#0D47A1]">
                   /{form.workspace_slug || 'nama-bimbel'}/admin/dashboard
                 </strong>
@@ -283,7 +353,7 @@ export default function CompleteProfile() {
             {/* Nomor Telepon & Alamat Lengkap */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-[#1F2937]">Nomor Telepon / WhatsApp Bimbel *</label>
+                <label className="text-xs font-bold text-[#1F2937]">{t.phone}</label>
                 <input
                   type="tel"
                   value={form.phone}
@@ -295,13 +365,13 @@ export default function CompleteProfile() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold text-[#1F2937]">Alamat Lengkap *</label>
+                <label className="text-xs font-bold text-[#1F2937]">{t.address}</label>
                 <input
                   type="text"
                   value={form.address}
                   onChange={set('address')}
                   className={inputCls}
-                  placeholder="Jl. Merdeka No. 45"
+                  placeholder={t.addressPh}
                   required
                 />
               </div>
@@ -309,13 +379,13 @@ export default function CompleteProfile() {
 
             {/* Deskripsi Singkat */}
             <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-[#1F2937]">Deskripsi Singkat (Opsional)</label>
+              <label className="text-xs font-bold text-[#1F2937]">{t.desc}</label>
               <textarea
                 value={form.description}
                 onChange={set('description')}
                 rows={3}
                 className="border border-[#C7C7CF] rounded-[10px] p-3 text-[14px] font-medium text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full resize-none bg-white"
-                placeholder="Deskripsi visi misi atau keunggulan program bimbingan belajar Anda..."
+                placeholder={t.descPh}
               />
             </div>
 
@@ -324,15 +394,15 @@ export default function CompleteProfile() {
               <button
                 type="submit"
                 disabled={submitting}
-                className="w-full py-3.5 px-4 bg-[#0D47A1] hover:bg-[#0A3880] text-white font-extrabold text-base rounded-xl transition shadow-md flex items-center justify-center gap-2"
+                className="w-full py-3.5 px-4 bg-[#0D47A1] hover:bg-[#0A3880] text-white font-extrabold text-base rounded-xl transition shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
               >
                 {submitting ? (
                   <>
                     <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                    <span>Menyimpan & Menyiapkan Ruang Kerja...</span>
+                    <span>{t.saving}</span>
                   </>
                 ) : (
-                  <span>Selesai & Masuk ke Dashboard Admin →</span>
+                  <span>{t.submitBtn}</span>
                 )}
               </button>
             </div>

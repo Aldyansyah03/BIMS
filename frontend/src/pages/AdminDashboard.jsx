@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom'
 import AdminLayout from '../components/layout/AdminLayout'
 import { getDashboard, createSession, getAdminClasses, getAdminTutors, getAdminSubjects, exportPerformance } from '../services/adminService'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import api from '../services/api'
 
 // ── Icon paths ────────────────────────────────────────────────────────────────
@@ -90,7 +92,7 @@ function fmtT(v) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function AdminDashboard() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
   const { user, setUser } = useAuth()
   const bimbelName = user?.tenant?.name || user?.tenant_name || 'Bimbel'
@@ -182,7 +184,7 @@ export default function AdminDashboard() {
         setClashSuggestion(d.clash.suggestion_start ?? '')
         setSaveState('clash')
       } else {
-        setClashMsg(err.response?.data?.message ?? err.message ?? 'Gagal menyimpan.')
+        setClashMsg(extractApiError(err, 'Gagal menyimpan.'))
         setSaveState('error')
       }
     }
@@ -432,7 +434,7 @@ export default function AdminDashboard() {
               onChange={setF('subject_id')}
               className="h-11 border border-[#C7C7CF] rounded-[10px] px-2.5 text-sm font-medium text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1]"
             >
-              <option value="">— {t.fSubject} (opsional) —</option>
+              <option value="">— {t.fSubject} ({lang === 'id' ? 'opsional' : 'optional'}) —</option>
               {formSubjects.map((s) => (
                 <option key={s.id} value={s.id}>{s.name}</option>
               ))}
@@ -481,8 +483,8 @@ export default function AdminDashboard() {
           {/* Clash / error alert */}
           {(saveState === 'clash' || saveState === 'error') && clashMsg && (
             <div role="alert" className="flex flex-col gap-2 p-3.5 rounded-[10px] bg-red-50 text-red-700 text-sm">
-              <strong className="text-[14px]">{saveState === 'clash' ? t.clashTitle : 'Error'}</strong>
-              <span>{clashMsg}</span>
+              <strong className="text-[14px]">{saveState === 'clash' ? t.clashTitle : (lang === 'id' ? 'Gagal menyimpan' : 'Error')}</strong>
+              <span>{translateNotif(clashMsg, lang)}</span>
               {saveState === 'clash' && clashSuggestion && (
                 <button
                   type="button"
@@ -629,25 +631,33 @@ export default function AdminDashboard() {
             </div>
 
             <h2 className="text-2xl font-black text-[#1F2937] tracking-tight mb-3">
-              Selamat Datang di BIMS! 🎉
+              {lang === 'id' ? 'Selamat Datang di BIMS! 🎉' : 'Welcome to BIMS! 🎉'}
             </h2>
 
             <p className="text-sm sm:text-[15px] text-[#4A4A55] leading-relaxed mb-6 font-medium">
-              Registrasi akun Anda berhasil. Pembayaran telah dikonfirmasi dan profil Anda sudah lengkap. Sekarang Anda dapat mulai menggunakan seluruh fitur Dashboard Admin BIMS.
+              {lang === 'id'
+                ? 'Registrasi akun Anda berhasil. Pembayaran telah dikonfirmasi dan profil Anda sudah lengkap. Sekarang Anda dapat mulai menggunakan seluruh fitur Dashboard Admin BIMS.'
+                : 'Your account registration is complete. Your payment has been confirmed and your profile is ready. You can now use all features of the BIMS Admin Dashboard.'}
             </p>
 
             <div className="grid grid-cols-3 gap-2 bg-[#F3F6FA] rounded-2xl p-3 mb-6 text-xs text-[#1E6B3A] font-bold">
               <div className="flex flex-col items-center gap-1">
                 <span>✓</span>
-                <span className="text-[11px] text-[#4A4A55]">Email Valid</span>
+                <span className="text-[11px] text-[#4A4A55]">
+                  {lang === 'id' ? 'Email Valid' : 'Email Verified'}
+                </span>
               </div>
               <div className="flex flex-col items-center gap-1">
                 <span>✓</span>
-                <span className="text-[11px] text-[#4A4A55]">Pembayaran Lunas</span>
+                <span className="text-[11px] text-[#4A4A55]">
+                  {lang === 'id' ? 'Pembayaran Lunas' : 'Payment Confirmed'}
+                </span>
               </div>
               <div className="flex flex-col items-center gap-1">
                 <span>✓</span>
-                <span className="text-[11px] text-[#4A4A55]">Ruang Kerja Aktif</span>
+                <span className="text-[11px] text-[#4A4A55]">
+                  {lang === 'id' ? 'Ruang Kerja Aktif' : 'Workspace Active'}
+                </span>
               </div>
             </div>
 
@@ -656,7 +666,9 @@ export default function AdminDashboard() {
               onClick={handleDismissWelcome}
               className="w-full py-3.5 px-6 bg-[#0D47A1] hover:bg-[#0A3880] text-white font-extrabold text-base rounded-xl transition shadow-lg shadow-[#0D47A1]/20 flex items-center justify-center gap-2 cursor-pointer"
             >
-              <span>Mulai Kelola Bimbel Sekarang →</span>
+              <span>
+                {lang === 'id' ? 'Mulai Kelola Bimbel Sekarang →' : 'Start Managing Your Bimbel →'}
+              </span>
             </button>
           </div>
         </div>

@@ -85,8 +85,8 @@ export default function StudentLayout({ children, lang, setLang }) {
           <button
             type="button"
             onClick={handleLogout}
-            aria-label={`Akun: ${user?.name ?? 'Student'} — klik untuk keluar`}
-            title={user?.name ?? 'Logout'}
+            aria-label={lang === 'id' ? `Akun: ${user?.name ?? 'Siswa'} — klik untuk keluar` : `Account: ${user?.name ?? 'Student'} — click to log out`}
+            title={lang === 'id' ? `${user?.name ?? 'Siswa'} (Keluar)` : `${user?.name ?? 'Student'} (Log out)`}
             className="w-11 h-11 rounded-full bg-[#0D47A1] text-white flex items-center justify-center font-extrabold text-sm border-0 cursor-pointer hover:bg-[#0a3880] transition"
           >
             {initials}

@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate, useLocation, Link } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif } from '../utils/i18n'
 
 const ROLE_REDIRECT = {
   super_admin: '/super-admin',
@@ -9,17 +11,63 @@ const ROLE_REDIRECT = {
   student: '/student',
 }
 
-const DEV_USERS = [
-  { label: 'Super Admin', email: 'superadmin@bims.com' },
-  { label: 'Admin Bimbel', email: 'admin@geya.com' },
-  { label: 'Tutor', email: 'tutor@geya.com' },
-  { label: 'Siswa', email: 'siswa@geya.com' },
-]
+const TEXT = {
+  en: {
+    sideTitle: 'Welcome back to your classroom.',
+    sideSub: 'Admins, tutors and students all sign in here. You will land on the view for your role.',
+    devLabel: 'Dev · preview as',
+    studentRole: 'Student',
+    title: 'Log in',
+    sub: 'Use the account created by your bimbel admin.',
+    openWsStatus: 'Open Workspace Status Page →',
+    email: 'Email',
+    emailPh: 'name@bimbel.id',
+    password: 'Password',
+    forgot: 'Forgot password?',
+    showPwd: 'Show password',
+    hidePwd: 'Hide password',
+    checking: 'Checking account...',
+    submit: 'Log in',
+    runningBimbel: 'Running a bimbel?',
+    registerLink: 'Register it on BIMS',
+  },
+  id: {
+    sideTitle: 'Selamat datang kembali di ruang kelas Anda.',
+    sideSub: 'Admin, tutor, dan siswa masuk dari sini. Anda akan langsung diarahkan ke tampilan sesuai peran.',
+    devLabel: 'Dev · lihat sebagai',
+    studentRole: 'Siswa',
+    title: 'Masuk',
+    sub: 'Gunakan akun yang dibuat oleh admin bimbel Anda.',
+    openWsStatus: 'Buka Halaman Status Ruang Kerja →',
+    email: 'Email',
+    emailPh: 'nama@bimbel.id',
+    password: 'Kata sandi',
+    forgot: 'Lupa kata sandi?',
+    showPwd: 'Tampilkan kata sandi',
+    hidePwd: 'Sembunyikan kata sandi',
+    checking: 'Memeriksa akun...',
+    submit: 'Masuk',
+    runningBimbel: 'Mengelola bimbel?',
+    registerLink: 'Daftarkan di BIMS',
+  },
+}
+
+const btnOn = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
+const btnOff = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer transition-all'
 
 export default function Login() {
   const { login } = useAuth()
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
   const navigate = useNavigate()
   const location = useLocation()
+
+  const devUsers = [
+    { label: 'Super Admin', email: 'superadmin@bims.com' },
+    { label: 'Admin Bimbel', email: 'admin@geya.com' },
+    { label: 'Tutor', email: 'tutor@geya.com' },
+    { label: t.studentRole, email: 'siswa@geya.com' },
+  ]
 
   const [email, setEmail] = useState(location.state?.email || '')
   const [password, setPassword] = useState('')
@@ -72,20 +120,20 @@ export default function Login() {
 
         <div className="mt-auto flex flex-col gap-4">
           <h1 className="text-4xl font-extrabold leading-tight">
-            Selamat datang kembali di ruang kelas Anda.
+            {t.sideTitle}
           </h1>
           <p className="text-[#93C5FD] text-lg">
-            Admin, tutor, dan siswa masuk dari sini. Anda akan langsung diarahkan ke tampilan sesuai peran.
+            {t.sideSub}
           </p>
         </div>
 
         {/* Dev quick login */}
         <div className="flex flex-col gap-2">
           <span className="text-xs font-bold tracking-widest uppercase text-[#93C5FD]">
-            Dev · lihat sebagai
+            {t.devLabel}
           </span>
           <div className="grid grid-cols-2 gap-2">
-            {DEV_USERS.map((u) => (
+            {devUsers.map((u) => (
               <button
                 key={u.email}
                 type="button"
@@ -102,14 +150,18 @@ export default function Login() {
       {/* Sisi kanan — form */}
       <main className="flex-1 flex flex-col bg-white min-h-screen">
 
-        {/* Mobile: header — logo kiri + batik kanan */}
+        {/* Mobile: header — logo kiri + toggle bahasa + batik kanan */}
         <div className="md:hidden w-full flex items-center justify-between overflow-hidden">
-          <div className="px-6 py-4 flex-none">
+          <div className="pl-6 pr-2 py-4 flex-none flex items-center gap-3">
             <Link to="/" className="no-underline">
               <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain" />
             </Link>
+            <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-[#F3F6FA]">
+              <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>
+              <button type="button" onClick={() => setLang('id')} aria-pressed={lang === 'id'} className={lang === 'id' ? btnOn : btnOff}>ID</button>
+            </div>
           </div>
-          <div className="flex-none w-32 h-20 overflow-hidden">
+          <div className="flex-none w-28 h-20 overflow-hidden">
             <img
               src="/bg_login.png"
               alt=""
@@ -122,27 +174,33 @@ export default function Login() {
         {/* Mobile: divider */}
         <div className="md:hidden border-b border-[#E6E6EA]" />
 
+        {/* Desktop top-right language toggle */}
+        <div className="hidden md:flex justify-end px-8 pt-6">
+          <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-[#F3F6FA]">
+            <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>
+            <button type="button" onClick={() => setLang('id')} aria-pressed={lang === 'id'} className={lang === 'id' ? btnOn : btnOff}>ID</button>
+          </div>
+        </div>
+
         {/* Form */}
         <div className="flex-1 flex items-center justify-center p-6">
           <form onSubmit={handleSubmit} className="w-full max-w-sm flex flex-col gap-5">
             <div className="flex flex-col gap-1">
-              <h2 className="text-3xl font-extrabold text-[#1F2937]">Masuk</h2>
-              <p className="text-[#4A4A55] text-sm">
-                Gunakan akun yang dibuat oleh admin bimbel Anda.
-              </p>
+              <h2 className="text-3xl font-extrabold text-[#1F2937]">{t.title}</h2>
+              <p className="text-[#4A4A55] text-sm">{t.sub}</p>
             </div>
 
             {successMsg && (
-              <div className="px-4 py-3.5 rounded-xl border bg-[#E8F5E9] border-[#A5D6A7] text-[#1E6B3A] text-sm font-semibold flex items-start gap-2">
+              <div role="status" className="px-4 py-3.5 rounded-xl border bg-[#E8F5E9] border-[#A5D6A7] text-[#1E6B3A] text-sm font-semibold flex items-start gap-2">
                 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none mt-0.5">
                   <path d="M20 6 9 17l-5-5" />
                 </svg>
-                <span>{successMsg}</span>
+                <span>{translateNotif(successMsg, lang)}</span>
               </div>
             )}
 
             {error && (
-              <div className={`px-4 py-3.5 rounded-xl border text-sm font-semibold flex flex-col gap-2 ${
+              <div role="alert" className={`px-4 py-3.5 rounded-xl border text-sm font-semibold flex flex-col gap-2 ${
                 errorCode === 'TENANT_PENDING'
                   ? 'bg-amber-50 border-amber-200 text-amber-900'
                   : 'bg-red-50 border-red-200 text-red-700'
@@ -151,27 +209,27 @@ export default function Login() {
                   <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none mt-0.5">
                     <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
-                  <span>{error}</span>
+                  <span>{translateNotif(error, lang)}</span>
                 </div>
                 {errorCode === 'TENANT_PENDING' && (
                   <Link
                     to="/workspace-status"
                     className="inline-flex items-center text-xs font-bold text-[#0D47A1] underline hover:text-[#0a3880]"
                   >
-                    Buka Halaman Status Ruang Kerja →
+                    {t.openWsStatus}
                   </Link>
                 )}
               </div>
             )}
 
             <div className="flex flex-col gap-2">
-              <label htmlFor="email" className="text-sm font-bold text-[#1F2937]">Email</label>
+              <label htmlFor="email" className="text-sm font-bold text-[#1F2937]">{t.email}</label>
               <input
                 id="email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="nama@bimbel.id"
+                placeholder={t.emailPh}
                 autoComplete="email"
                 className="h-12 px-4 rounded-xl border border-[#C7C7CF] text-sm focus:outline-none focus:border-[#0D47A1] transition"
               />
@@ -179,13 +237,13 @@ export default function Login() {
 
             <div className="flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <label htmlFor="password" className="text-sm font-bold text-[#1F2937]">Kata sandi</label>
+                <label htmlFor="password" className="text-sm font-bold text-[#1F2937]">{t.password}</label>
                 <Link
                   to="/forgot-password"
                   state={email ? { email } : undefined}
                   className="text-xs font-bold text-[#0D47A1] no-underline hover:underline"
                 >
-                  Lupa kata sandi?
+                  {t.forgot}
                 </Link>
               </div>
               <div className="relative">
@@ -201,8 +259,8 @@ export default function Login() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                  title={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
+                  aria-label={showPassword ? t.hidePwd : t.showPwd}
+                  title={showPassword ? t.hidePwd : t.showPwd}
                   className="absolute right-3 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-[#5F6368] hover:text-[#0D47A1] hover:bg-[#F3F6FA] transition cursor-pointer bg-transparent border-0 flex items-center justify-center"
                 >
                   {showPassword ? (
@@ -227,13 +285,13 @@ export default function Login() {
               disabled={loading}
               className="h-12 rounded-xl bg-[#0D47A1] text-white font-bold text-base disabled:opacity-60 disabled:cursor-not-allowed hover:bg-[#0a3880] transition cursor-pointer"
             >
-              {loading ? 'Memeriksa akun...' : 'Masuk'}
+              {loading ? t.checking : t.submit}
             </button>
 
             <p className="text-center text-sm text-[#4A4A55]">
-              Mengelola bimbel?{' '}
+              {t.runningBimbel}{' '}
               <Link to="/register" className="font-bold text-[#0D47A1] no-underline hover:underline">
-                Daftarkan di BIMS
+                {t.registerLink}
               </Link>
             </p>
           </form>

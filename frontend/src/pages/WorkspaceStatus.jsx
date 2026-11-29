@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
 import api from '../services/api'
 
 const TEXT = {
@@ -120,8 +121,8 @@ const STATE_CONFIG = {
 }
 
 export default function WorkspaceStatus() {
-  const [lang, setLang] = useState('id')
-  const { logout, user } = useAuth()
+  const { lang, setLang } = useLang()
+  const { logout } = useAuth()
   const navigate = useNavigate()
 
   // Fetch workspace status dari BE berdasarkan tenant user yang login.
@@ -265,7 +266,9 @@ export default function WorkspaceStatus() {
           <h1 className="m-0 text-[30px] font-extrabold tracking-[-0.02em] leading-snug">{cur.title}</h1>
           <p className="m-0 text-base leading-relaxed text-[#4A4A55]">
             {activeState === 'pending' && wsStatus?.tenant_name
-              ? `${wsStatus.tenant_name} terdaftar pada sistem BIMS. Ruang kerja Anda saat ini dalam status terkunci dan akan aktif setelah disetujui Super Admin.`
+              ? (lang === 'id'
+                  ? `${wsStatus.tenant_name} terdaftar pada sistem BIMS. Ruang kerja Anda saat ini dalam status terkunci dan akan aktif setelah disetujui Super Admin.`
+                  : `${wsStatus.tenant_name} is registered on BIMS. Your workspace is currently locked and will switch on once approved by the Super Admin.`)
               : cur.body}
           </p>
 
@@ -296,7 +299,9 @@ export default function WorkspaceStatus() {
                 disabled={statusLoading}
                 className="inline-flex items-center h-12 px-5 rounded-xl bg-[#0D47A1] text-white font-bold hover:bg-[#0a3880] transition cursor-pointer border-0 disabled:opacity-50"
               >
-                {statusLoading ? 'Memeriksa...' : '🔄 Cek Status Persetujuan'}
+                {statusLoading
+                  ? (lang === 'id' ? 'Memeriksa...' : 'Checking...')
+                  : (lang === 'id' ? '🔄 Cek Status Persetujuan' : '🔄 Check Approval Status')}
               </button>
             ) : (
               <Link

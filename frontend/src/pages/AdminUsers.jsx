@@ -1,5 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import AdminLayout from '../components/layout/AdminLayout'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import api from '../services/api'
 
 // ── API helpers ───────────────────────────────────────────────────────────────
@@ -17,6 +19,7 @@ const TEXT = {
     newTutor: 'New tutor', newStudent: 'New student',
     formTitleTutor: 'Add tutor account', formTitleStudent: 'Add student account',
     fName: 'Full name', fEmail: 'Email', fPhone: 'Phone number', fPassword: 'Password',
+    optional: 'optional',
     passHint: 'Min. 8 characters. Share this with the user.',
     save: 'Create account', saving: 'Creating…', cancel: 'Cancel',
     colName: 'Name', colEmail: 'Email', colPhone: 'Phone', colStatus: 'Status', colAction: 'Action',
@@ -28,11 +31,11 @@ const TEXT = {
     resetDone: 'Password reset.',
     noUsers: 'No accounts yet. Create one using the button above.',
     loading: 'Loading…',
-    errRequired: 'Please fill in all fields.',
-    errEmail: 'Enter a valid email.',
-    errPass: 'Password must be at least 8 characters.',
-    errExists: 'This email is already registered.',
-    created: (name) => `Account for ${name} created.`,
+    errRequired: 'Mohon isi semua kolom.',
+    errEmail: 'Masukkan email yang valid.',
+    errPass: 'Kata sandi minimal 8 karakter.',
+    errExists: 'Email ini sudah terdaftar.',
+    created: (name) => `Akun untuk ${name} berhasil dibuat.`,
     deactNote: 'Deactivated accounts cannot log in but their data is kept.',
   },
   id: {
@@ -42,6 +45,7 @@ const TEXT = {
     newTutor: 'Tutor baru', newStudent: 'Siswa baru',
     formTitleTutor: 'Buat akun tutor', formTitleStudent: 'Buat akun siswa',
     fName: 'Nama lengkap', fEmail: 'Email', fPhone: 'No. telepon', fPassword: 'Kata sandi',
+    optional: 'opsional',
     passHint: 'Min. 8 karakter. Bagikan ke pengguna.',
     save: 'Buat akun', saving: 'Membuat…', cancel: 'Batal',
     colName: 'Nama', colEmail: 'Email', colPhone: 'No. Telepon', colStatus: 'Status', colAction: 'Tindakan',
@@ -62,18 +66,18 @@ const TEXT = {
   },
 }
 
-function Spinner() {
+function Spinner({ label }) {
   return (
     <div className="flex items-center gap-2 py-8 text-[#5F6368]">
       <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span className="text-sm">Memuat…</span>
+      <span className="text-sm">{label}</span>
     </div>
   )
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function AdminUsers() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
 
   // ── Active tab: 'tutor' | 'student' ──────────────────────────────────────────
@@ -105,7 +109,6 @@ export default function AdminUsers() {
   const resetForm = () => {
     setForm({ name: '', email: '', phone: '', password: '' })
     setFormError('')
-    setFormSuccess('')
   }
 
   const validateForm = () => {
@@ -136,8 +139,8 @@ export default function AdminUsers() {
       setShowForm(false)
       loadUsers(tab)
     } catch (err) {
-      const msg = err.response?.data?.message ?? err.message ?? t.errRequired
-      setFormError(msg.toLowerCase().includes('email') ? t.errExists : msg)
+      const msg = extractApiError(err, t.errRequired)
+      setFormError(msg.toLowerCase().includes('email') && msg.toLowerCase().includes('taken') ? t.errExists : msg)
     } finally {
       setCreating(false)
     }
@@ -145,12 +148,19 @@ export default function AdminUsers() {
 
   // ── Toggle active ────────────────────────────────────────────────────────────
   const handleToggle = async (u) => {
+    setFormError('')
+    setFormSuccess('')
     try {
-      await toggleUser(u.id)
+      const res = await toggleUser(u.id)
       setUsers((prev) => prev.map((x) =>
         x.id === u.id ? { ...x, is_active: !x.is_active, active: !(x.active ?? x.is_active) } : x
       ))
-    } catch { /* silent */ }
+      if (res.data?.message) {
+        setFormSuccess(res.data.message)
+      }
+    } catch (err) {
+      setFormError(extractApiError(err, 'Gagal mengubah status akun.'))
+    }
   }
 
   // ── Reset password modal ─────────────────────────────────────────────────────
@@ -158,17 +168,21 @@ export default function AdminUsers() {
   const [newPwd, setNewPwd]           = useState('')
   const [resetting, setResetting]     = useState(false)
   const [resetMsg, setResetMsg]       = useState('')
+  const [resetErr, setResetErr]       = useState('')
 
   const handleReset = async () => {
     if (!resetTarget || newPwd.length < 8) return
     setResetting(true)
     setResetMsg('')
+    setResetErr('')
     try {
       await resetPassword(resetTarget.id, newPwd)
       setResetMsg(t.resetDone)
       setNewPwd('')
-      setTimeout(() => { setResetTarget(null); setResetMsg('') }, 1500)
-    } catch { /* silent */ }
+      setTimeout(() => { setResetTarget(null); setResetMsg(''); setResetErr('') }, 1500)
+    } catch (err) {
+      setResetErr(extractApiError(err, 'Gagal mereset kata sandi.'))
+    }
     finally { setResetting(false) }
   }
 
@@ -186,7 +200,7 @@ export default function AdminUsers() {
           </div>
           <button
             type="button"
-            onClick={() => { setShowForm(true); resetForm() }}
+            onClick={() => { setShowForm(true); resetForm(); setFormSuccess('') }}
             className="h-11 px-5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] transition flex items-center gap-2"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
@@ -198,11 +212,11 @@ export default function AdminUsers() {
 
         {/* ── Tabs ──────────────────────────────────────────────────────── */}
         <div className="flex gap-1 border-b border-[#E6E6EA]">
-          {(['tutor', 'student'] ).map((role) => (
+          {(['tutor', 'student']).map((role) => (
             <button
               key={role}
               type="button"
-              onClick={() => { setTab(role); setShowForm(false); resetForm() }}
+              onClick={() => { setTab(role); setShowForm(false); resetForm(); setFormSuccess('') }}
               className={`h-11 px-5 border-0 border-b-[3px] bg-transparent font-['Plus_Jakarta_Sans',sans-serif] text-[15px] cursor-pointer transition mb-[-1px] ${
                 tab === role
                   ? 'border-[#0D47A1] text-[#1F2937] font-extrabold'
@@ -227,7 +241,7 @@ export default function AdminUsers() {
                   <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
                   <path d="M12 8v4 M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
                 </svg>
-                {formError}
+                {translateNotif(formError, lang)}
               </div>
             )}
 
@@ -243,7 +257,7 @@ export default function AdminUsers() {
               <div className="flex flex-col gap-1.5">
                 <label className="text-[13px] font-bold" htmlFor="u-phone">
                   {t.fPhone}
-                  <span className="ml-1 text-[11px] font-normal text-[#5F6368]">(opsional)</span>
+                  <span className="ml-1 text-[11px] font-normal text-[#5F6368]">({t.optional})</span>
                 </label>
                 <div className="flex h-11 border border-[#C7C7CF] rounded-[10px] overflow-hidden focus-within:border-[#0D47A1] transition bg-white">
                   <span className="flex items-center px-3 text-[14px] font-semibold text-[#1F2937] border-r border-[#ECECF0] bg-[#F3F6FA] select-none">
@@ -289,13 +303,30 @@ export default function AdminUsers() {
           </section>
         )}
 
+        {/* Top-level error when form is closed */}
+        {!showForm && formError && (
+          <div role="alert" className="flex items-center justify-between gap-2 px-4 py-3 rounded-[10px] bg-[#FDE7E5] text-[#8A1C12] text-sm font-semibold">
+            <div className="flex items-center gap-2">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
+                <path d="M12 8v4 M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+              {translateNotif(formError, lang)}
+            </div>
+            <button type="button" onClick={() => setFormError('')} className="bg-transparent border-0 text-[#8A1C12] font-bold cursor-pointer">✕</button>
+          </div>
+        )}
+
         {/* Success toast */}
         {formSuccess && (
-          <div role="status" className="flex items-center gap-2 px-4 py-3 rounded-[10px] bg-[#E6F4EA] text-[#1E6B3A] text-sm font-bold">
-            <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-              <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-            {formSuccess}
+          <div role="status" className="flex items-center justify-between gap-2 px-4 py-3 rounded-[10px] bg-[#E6F4EA] text-[#1E6B3A] text-sm font-bold">
+            <div className="flex items-center gap-2">
+              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+              {translateNotif(formSuccess, lang)}
+            </div>
+            <button type="button" onClick={() => setFormSuccess('')} className="bg-transparent border-0 text-[#1E6B3A] font-bold cursor-pointer">✕</button>
           </div>
         )}
 
@@ -311,7 +342,7 @@ export default function AdminUsers() {
           </div>
 
           {usersLoading ? (
-            <div className="px-6"><Spinner /></div>
+            <div className="px-6"><Spinner label={t.loading} /></div>
           ) : users.length === 0 ? (
             <p className="px-6 py-8 text-[14px] text-[#5F6368] text-center m-0">{t.noUsers}</p>
           ) : (
@@ -354,7 +385,7 @@ export default function AdminUsers() {
                           <div className="flex items-center gap-2 justify-end">
                             <button
                               type="button"
-                              onClick={() => { setResetTarget(u); setNewPwd(''); setResetMsg('') }}
+                              onClick={() => { setResetTarget(u); setNewPwd(''); setResetMsg(''); setResetErr('') }}
                               className="h-9 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition"
                             >
                               {t.resetPwd}
@@ -412,16 +443,22 @@ export default function AdminUsers() {
               />
             </div>
 
+            {resetErr && (
+              <div role="alert" className="px-3 py-2.5 rounded-[10px] bg-[#FDE7E5] text-[#8A1C12] text-sm font-semibold">
+                {translateNotif(resetErr, lang)}
+              </div>
+            )}
+
             {resetMsg && (
               <div role="status" className="px-3 py-2.5 rounded-[10px] bg-[#E6F4EA] text-[#1E6B3A] text-sm font-bold">
-                {resetMsg}
+                {translateNotif(resetMsg, lang)}
               </div>
             )}
 
             <div className="flex gap-2.5 justify-end">
               <button
                 type="button"
-                onClick={() => { setResetTarget(null); setNewPwd(''); setResetMsg('') }}
+                onClick={() => { setResetTarget(null); setNewPwd(''); setResetMsg(''); setResetErr('') }}
                 className="h-11 px-4 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
               >
                 {t.cancel}

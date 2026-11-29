@@ -83,13 +83,15 @@ export default function Navbar({ t, lang, setLang }) {
                 <Link
                   to={dashboardUrl}
                   className="flex items-center gap-2 h-9 px-3 rounded-xl bg-[#EEF4FF] hover:bg-[#DCEBFF] text-[#0D47A1] no-underline transition font-bold text-xs shadow-sm"
-                  title="Masuk ke Ruang Kerja / Dasbor"
+                  title={lang === 'id' ? 'Masuk ke Ruang Kerja / Dasbor' : 'Open Workspace / Dashboard'}
                 >
                   <span className="w-6 h-6 rounded-full bg-[#0D47A1] text-white flex items-center justify-center font-bold text-[10px]">
                     {initials}
                   </span>
                   <span className="truncate max-w-[120px]">{userName}</span>
-                  <span className="text-[11px] font-semibold text-[#0D47A1]/80">· Dasbor →</span>
+                  <span className="text-[11px] font-semibold text-[#0D47A1]/80">
+                    · {lang === 'id' ? 'Dasbor' : 'Dashboard'} →
+                  </span>
                 </Link>
 
                 <button
@@ -160,7 +162,9 @@ export default function Navbar({ t, lang, setLang }) {
                     onClick={() => setMenuOpen(false)}
                     className="flex items-center justify-center gap-2 h-11 rounded-xl bg-[#0D47A1] text-white no-underline font-bold text-sm shadow-sm"
                   >
-                    <span>Masuk ke Dasbor ({userName})</span>
+                    <span>
+                      {lang === 'id' ? `Masuk ke Dasbor (${userName})` : `Open Dashboard (${userName})`}
+                    </span>
                   </Link>
                   <button
                     type="button"

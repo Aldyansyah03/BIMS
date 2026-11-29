@@ -1,5 +1,7 @@
 import { useState, useEffect } from 'react'
 import SuperAdminLayout from '../components/layout/SuperAdminLayout'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import { getPackages } from '../services/packageService'
 import api from '../services/api'
 
@@ -18,13 +20,64 @@ const EMPTY_FORM = {
   description: '',
 }
 
+const TEXT = {
+  en: {
+    title: 'Subscription Plans',
+    subtitle: 'Manage plans available for bimbels',
+    addBtn: 'Add Plan',
+    newPlan: 'New Plan',
+    nameLbl: 'Plan Name *',
+    namePh: 'Monthly Starter Plan',
+    priceLbl: 'Price (IDR) *',
+    durLbl: 'Duration (days) *',
+    maxUsersLbl: 'Max Users *',
+    descLbl: 'Description',
+    descPh: 'Short description of this plan...',
+    saving: 'Saving...',
+    saveBtn: 'Save Plan',
+    cancelBtn: 'Cancel',
+    listTitle: 'Plan List',
+    loading: 'Loading data...',
+    empty: 'No plans yet.',
+    active: 'Active',
+    inactive: 'Inactive',
+    perMonth: '/ month',
+    maxUsers: (n) => `Up to ${n} users`,
+    days: (n) => `${n} days`,
+  },
+  id: {
+    title: 'Paket Langganan',
+    subtitle: 'Kelola paket yang tersedia untuk bimbel',
+    addBtn: 'Tambah Paket',
+    newPlan: 'Paket Baru',
+    nameLbl: 'Nama Paket *',
+    namePh: 'Paket Bulanan Starter',
+    priceLbl: 'Harga (Rp) *',
+    durLbl: 'Durasi (hari) *',
+    maxUsersLbl: 'Maks. Pengguna *',
+    descLbl: 'Deskripsi',
+    descPh: 'Deskripsi singkat paket ini...',
+    saving: 'Menyimpan...',
+    saveBtn: 'Simpan Paket',
+    cancelBtn: 'Batal',
+    listTitle: 'Daftar Paket',
+    loading: 'Memuat data...',
+    empty: 'Belum ada paket.',
+    active: 'Aktif',
+    inactive: 'Nonaktif',
+    perMonth: '/ bulan',
+    maxUsers: (n) => `Maks. ${n} pengguna`,
+    days: (n) => `${n} hari`,
+  },
+}
+
 export default function Packages() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
   const [packages, setPackages] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  // Form state
   const [showForm, setShowForm] = useState(false)
   const [form, setForm] = useState(EMPTY_FORM)
   const [formLoading, setFormLoading] = useState(false)
@@ -75,12 +128,12 @@ export default function Packages() {
         setFormSuccess('Paket berhasil ditambahkan.')
         setForm(EMPTY_FORM)
         setShowForm(false)
-        fetchPackages() // refresh list
+        fetchPackages()
       } else {
         setFormError(response.data.message || 'Gagal menambahkan paket.')
       }
     } catch (err) {
-      setFormError(err.response?.data?.message || err.message || 'Gagal menambahkan paket.')
+      setFormError(extractApiError(err, 'Gagal menambahkan paket.'))
     } finally {
       setFormLoading(false)
     }
@@ -96,10 +149,10 @@ export default function Packages() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">
-              Paket Langganan
+              {t.title}
             </h1>
             <span className="text-sm text-[#5F6368]">
-              Kelola paket yang tersedia untuk bimbel
+              {t.subtitle}
             </span>
           </div>
           <button
@@ -110,43 +163,50 @@ export default function Packages() {
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
               <path d="M12 5v14 M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
-            Tambah Paket
+            {t.addBtn}
           </button>
         </div>
+
+        {!showForm && formSuccess && (
+          <div role="status" className="px-4 py-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#1E6B3A] text-sm font-semibold flex items-center justify-between">
+            <span>{translateNotif(formSuccess, lang)}</span>
+            <button type="button" onClick={() => setFormSuccess('')} className="bg-transparent border-0 text-[#1E6B3A] font-bold cursor-pointer">✕</button>
+          </div>
+        )}
 
         {/* Form tambah paket */}
         {showForm && (
           <section className="bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
-            <h2 className="m-0 text-[19px] font-extrabold">Paket Baru</h2>
+            <h2 className="m-0 text-[19px] font-extrabold">{t.newPlan}</h2>
 
             {formError && (
-              <div className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold flex items-center gap-2">
+              <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold flex items-center gap-2">
                 <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
                   <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                {formError}
+                {translateNotif(formError, lang)}
               </div>
             )}
 
             {formSuccess && (
-              <div className="px-4 py-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#1E6B3A] text-sm font-semibold">
-                {formSuccess}
+              <div role="status" className="px-4 py-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#1E6B3A] text-sm font-semibold">
+                {translateNotif(formSuccess, lang)}
               </div>
             )}
 
             <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-bold">Nama Paket *</label>
+                <label className="text-[13px] font-bold">{t.nameLbl}</label>
                 <input
                   value={form.name}
                   onChange={set('name')}
-                  placeholder="Paket Bulanan Starter"
+                  placeholder={t.namePh}
                   className={inputCls}
                 />
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-bold">Harga (Rp) *</label>
+                <label className="text-[13px] font-bold">{t.priceLbl}</label>
                 <input
                   value={form.price}
                   onChange={set('price')}
@@ -157,7 +217,7 @@ export default function Packages() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-bold">Durasi (hari) *</label>
+                <label className="text-[13px] font-bold">{t.durLbl}</label>
                 <input
                   value={form.duration_days}
                   onChange={set('duration_days')}
@@ -168,7 +228,7 @@ export default function Packages() {
               </div>
 
               <div className="flex flex-col gap-1.5">
-                <label className="text-[13px] font-bold">Maks. Pengguna *</label>
+                <label className="text-[13px] font-bold">{t.maxUsersLbl}</label>
                 <input
                   value={form.max_users}
                   onChange={set('max_users')}
@@ -179,11 +239,11 @@ export default function Packages() {
               </div>
 
               <div className="flex flex-col gap-1.5 col-span-full">
-                <label className="text-[13px] font-bold">Deskripsi</label>
+                <label className="text-[13px] font-bold">{t.descLbl}</label>
                 <textarea
                   value={form.description}
                   onChange={set('description')}
-                  placeholder="Deskripsi singkat paket ini..."
+                  placeholder={t.descPh}
                   rows={3}
                   className="border border-[#C7C7CF] rounded-[10px] px-3 py-2.5 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full bg-white resize-none"
                 />
@@ -200,14 +260,14 @@ export default function Packages() {
                 <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
                   <path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                 </svg>
-                {formLoading ? 'Menyimpan...' : 'Simpan Paket'}
+                {formLoading ? t.saving : t.saveBtn}
               </button>
               <button
                 type="button"
                 onClick={() => { setShowForm(false); setForm(EMPTY_FORM); setFormError('') }}
                 className="h-11 px-5 rounded-xl border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
               >
-                Batal
+                {t.cancelBtn}
               </button>
             </div>
           </section>
@@ -216,15 +276,15 @@ export default function Packages() {
         {/* List paket */}
         <section aria-labelledby="pkg-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
           <h2 id="pkg-h" className="m-0 px-6 py-5 text-[19px] font-extrabold border-b border-[#ECECF0]">
-            Daftar Paket ({packages.length})
+            {t.listTitle} ({packages.length})
           </h2>
 
           {loading ? (
-            <div className="px-6 py-12 text-center text-[#5F6368]">Memuat data...</div>
+            <div className="px-6 py-12 text-center text-[#5F6368]">{t.loading}</div>
           ) : error ? (
-            <div className="px-6 py-8 text-center text-red-600 text-sm">{error}</div>
+            <div className="px-6 py-8 text-center text-red-600 text-sm">{translateNotif(error, lang)}</div>
           ) : packages.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[#5F6368]">Belum ada paket.</div>
+            <div className="px-6 py-12 text-center text-[#5F6368]">{t.empty}</div>
           ) : (
             <div className="grid grid-cols-[repeat(auto-fill,minmax(280px,1fr))] gap-5 p-6">
               {packages.map((pkg) => (
@@ -239,7 +299,7 @@ export default function Packages() {
                         ? 'bg-[#E6F4EA] text-[#1E6B3A]'
                         : 'bg-[#F2F2F5] text-[#4A4A55]'
                     }`}>
-                      {pkg.is_active ? 'Aktif' : 'Nonaktif'}
+                      {pkg.is_active ? t.active : t.inactive}
                     </span>
                   </div>
 
@@ -247,7 +307,7 @@ export default function Packages() {
                     <span className="font-mono text-[26px] font-semibold text-[#0D47A1]">
                       {formatPrice(pkg.price)}
                     </span>
-                    <span className="text-sm text-[#5F6368]">/ bulan</span>
+                    <span className="text-sm text-[#5F6368]">{t.perMonth}</span>
                   </div>
 
                   <div className="flex flex-wrap gap-2 text-sm text-[#4A4A55]">
@@ -255,13 +315,13 @@ export default function Packages() {
                       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#0D47A1]">
                         <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      Maks. {pkg.max_users} pengguna
+                      {t.maxUsers(pkg.max_users)}
                     </span>
                     <span className="flex items-center gap-1.5">
                       <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#0D47A1]">
                         <path d="M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
-                      {pkg.duration_days} hari
+                      {t.days(pkg.duration_days)}
                     </span>
                   </div>
 

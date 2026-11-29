@@ -2,15 +2,77 @@ import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../hooks/useAuth'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import { usePackages } from '../hooks/usePackages'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const formatPrice = (price) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price)
 
+const TEXT = {
+  en: {
+    stepLabel: 'Step 3 of 5',
+    successTitle: 'Payment Successful!',
+    successSub: 'Your registration fee has been verified. Your account is now ready to proceed to bimbel profile setup.',
+    redirecting: 'Redirecting to complete profile...',
+    title: 'Registration Payment',
+    sub: 'Complete the official registration fee via Midtrans Payment Gateway to activate your bimbel workspace automatically.',
+    pendingTitle: 'Waiting for Payment Completion...',
+    pendingSub: 'Your transaction is being processed by the payment provider. This page will automatically advance once confirmed.',
+    checking: 'Checking...',
+    checkNow: 'Check Status Now',
+    openPopup: 'Open Payment Window',
+    summaryLbl: 'Selected Plan & Billing Summary',
+    yourChoice: 'Your Choice',
+    chosenAtReg: 'Selected during account registration',
+    totalBill: 'Total Amount',
+    userCap: 'User Capacity',
+    upToAccounts: (n) => `Up to ${n} Accounts`,
+    activeDur: 'Service Period',
+    days: (n) => `${n} Days`,
+    billStatus: 'Billing Status',
+    awaitingPay: 'Awaiting Payment',
+    preparing: 'Preparing Midtrans...',
+    payNow: 'Pay Now via Midtrans',
+    secureFoot: 'Transactions are secured & encrypted by Midtrans Payment Gateway',
+  },
+  id: {
+    stepLabel: 'Langkah 3 dari 5',
+    successTitle: 'Pembayaran Berhasil!',
+    successSub: 'Pembayaran biaya registrasi telah diverifikasi. Akun Anda telah aktif untuk melanjutkan ke pengisian profil bimbel.',
+    redirecting: 'Mengarahkan ke halaman lengkapi profil...',
+    title: 'Pembayaran Registrasi',
+    sub: 'Selesaikan pembayaran biaya registrasi resmi melalui Midtrans Payment Gateway untuk mengaktifkan akun bimbel Anda secara otomatis.',
+    pendingTitle: 'Menunggu Penyelesaian Pembayaran...',
+    pendingSub: 'Transaksi Anda sedang diproses oleh penyedia pembayaran. Halaman akan otomatis beralih begitu pembayaran selesai dikonfirmasi.',
+    checking: 'Memeriksa...',
+    checkNow: 'Cek Status Sekarang',
+    openPopup: 'Buka Jendela Pembayaran',
+    summaryLbl: 'Ringkasan Paket & Tagihan',
+    yourChoice: 'Pilihan Anda',
+    chosenAtReg: 'Dipilih saat registrasi akun bimbel',
+    totalBill: 'Total Tagihan',
+    userCap: 'Kapasitas Pengguna',
+    upToAccounts: (n) => `Hingga ${n} Akun`,
+    activeDur: 'Masa Aktif Layanan',
+    days: (n) => `${n} Hari`,
+    billStatus: 'Status Tagihan',
+    awaitingPay: 'Menunggu Bayar',
+    preparing: 'Menyiapkan Midtrans...',
+    payNow: 'Bayar Sekarang via Midtrans',
+    secureFoot: 'Transaksi aman & terenkripsi oleh Midtrans Payment Gateway',
+  },
+}
+
+const btnOn = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
+const btnOff = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer transition-all'
+
 export default function Payment() {
   const navigate = useNavigate()
   const { user, setUser, refreshUser } = useAuth()
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
   const { packages, loading: pkgLoading } = usePackages()
 
   const [selectedPkg, setSelectedPkg] = useState(null)
@@ -18,19 +80,17 @@ export default function Payment() {
   const [paying, setPaying] = useState(false)
   const [, setSnapToken] = useState(null)
   const [orderId, setOrderId] = useState(null)
-  const [paymentStatus, setPaymentStatus] = useState(null) // 'success', 'pending', 'error', null
+  const [paymentStatus, setPaymentStatus] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
 
   const pollingRef = useRef(null)
 
-  // Pastikan user sudah verifikasi email
   useEffect(() => {
     if (user && !user.email_verified_at) {
       navigate('/verify-email', { replace: true })
     }
   }, [user, navigate])
 
-  // Muat Midtrans Snap script jika belum terpasang
   useEffect(() => {
     const snapScript = 'https://app.sandbox.midtrans.com/snap/snap.js'
     const clientKey = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || 'Mid-client-MGwYn96vhavRomEQ'
@@ -43,17 +103,14 @@ export default function Payment() {
     }
   }, [])
 
-  // Sinkronkan paket yang sudah dipilih sejak registrasi
   useEffect(() => {
     if (packages.length > 0 && !selectedPkg) {
-      // 1. Cek dari subscription user di state/API
       const userSubPkg = user?.subscriptions?.[0]?.package
       if (userSubPkg) {
         setSelectedPkg(userSubPkg)
         return
       }
 
-      // 2. Cek dari ID paket yang tersimpan di localStorage saat registrasi
       const storedPkgId = localStorage.getItem('selected_package_id')
       if (storedPkgId) {
         const found = packages.find((p) => String(p.id) === String(storedPkgId))
@@ -63,13 +120,11 @@ export default function Payment() {
         }
       }
 
-      // 3. Fallback ke paket unggulan atau paket pertama yang tersedia
       const featured = packages.find((p) => p.is_featured) || packages[0]
       setSelectedPkg(featured)
     }
   }, [packages, selectedPkg, user])
 
-  // Auto-polling memeriksa webhook notifikasi Midtrans di backend secara berkala
   useEffect(() => {
     if (paymentStatus === 'success') {
       if (pollingRef.current) clearInterval(pollingRef.current)
@@ -102,7 +157,6 @@ export default function Payment() {
     }
   }, [orderId, paymentStatus, navigate, refreshUser, setUser])
 
-  // Inisiasi checkout dan buka jendela pembayaran Midtrans Snap
   const handlePay = async () => {
     if (!selectedPkg) return
     setPaying(true)
@@ -131,7 +185,6 @@ export default function Payment() {
               setErrorMessage('Pembayaran gagal atau dibatalkan oleh pengguna.')
             },
             onClose: () => {
-              // Cek status terkini saat jendela pembayaran ditutup
               handlePaymentDone(newOrderId)
             },
           })
@@ -140,13 +193,12 @@ export default function Payment() {
         setErrorMessage(res.data?.message || 'Gagal memulai transaksi pembayaran.')
       }
     } catch (err) {
-      setErrorMessage(err.response?.data?.message || 'Terjadi kendala saat menghubungi server pembayaran.')
+      setErrorMessage(extractApiError(err, 'Terjadi kendala saat menghubungi server pembayaran.'))
     } finally {
       setPaying(false)
     }
   }
 
-  // Konfirmasi status pembayaran ke backend
   const handlePaymentDone = async (targetOrderId, extraData = {}) => {
     setLoading(true)
     try {
@@ -175,7 +227,7 @@ export default function Payment() {
           return
         }
       }
-      setErrorMessage(err.response?.data?.message || 'Gagal memeriksa status pembayaran.')
+      setErrorMessage(extractApiError(err, 'Gagal memeriksa status pembayaran.'))
     } finally {
       setLoading(false)
     }
@@ -185,14 +237,20 @@ export default function Payment() {
     <div className="min-h-screen bg-[#F3F6FA] text-[#1F2937] font-['Plus_Jakarta_Sans',system-ui,sans-serif] p-4 sm:p-6 md:p-8 flex flex-col items-center justify-center">
       <div className="w-full max-w-2xl">
         {/* Header Logo */}
-        <div className="flex items-center justify-between mb-6">
+        <div className="flex items-center justify-between gap-3 mb-6">
           <Link to="/" className="flex items-center gap-2 no-underline text-inherit">
             <span className="w-8 h-8 rounded-lg bg-[#0D47A1] text-white flex items-center justify-center font-bold text-lg">
               B
             </span>
             <span className="font-extrabold text-xl tracking-tight text-[#0D47A1]">BIMS</span>
           </Link>
-          <span className="text-sm font-semibold text-[#71717A]">Langkah 3 dari 5</span>
+          <div className="flex items-center gap-3">
+            <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-white">
+              <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>
+              <button type="button" onClick={() => setLang('id')} aria-pressed={lang === 'id'} className={lang === 'id' ? btnOn : btnOff}>ID</button>
+            </div>
+            <span className="text-sm font-semibold text-[#71717A]">{t.stepLabel}</span>
+          </div>
         </div>
 
         {/* Stepper Progress */}
@@ -200,45 +258,37 @@ export default function Payment() {
 
         {/* Main Payment Card */}
         <div className="bg-white border border-[#E6E6EA] rounded-2xl p-6 sm:p-8 shadow-sm">
-          {/* Status Sukses */}
           {paymentStatus === 'success' ? (
             <div className="py-8 text-center flex flex-col items-center gap-4">
               <div className="w-16 h-16 rounded-full bg-[#E8F5E9] text-[#1E6B3A] flex items-center justify-center text-3xl font-bold shadow-sm">
                 ✓
               </div>
-              <h2 className="text-2xl font-extrabold text-[#1E6B3A]">Pembayaran Berhasil!</h2>
-              <p className="text-sm text-[#4A4A55] max-w-md">
-                Pembayaran biaya registrasi telah diverifikasi. Akun Anda telah aktif untuk melanjutkan ke pengisian profil bimbel.
-              </p>
+              <h2 className="text-2xl font-extrabold text-[#1E6B3A]">{t.successTitle}</h2>
+              <p className="text-sm text-[#4A4A55] max-w-md">{t.successSub}</p>
               <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[#0D47A1] bg-[#EFF6FF] px-4 py-2 rounded-full">
                 <span className="inline-block w-2 h-2 rounded-full bg-[#0D47A1] animate-ping" />
-                Mengarahkan ke halaman lengkapi profil...
+                {t.redirecting}
               </div>
             </div>
           ) : (
             <div>
               <div className="mb-6">
-                <h1 className="text-2xl font-extrabold text-[#1F2937] tracking-tight mb-2">Pembayaran Registrasi</h1>
-                <p className="text-sm text-[#71717A]">
-                  Selesaikan pembayaran biaya registrasi resmi melalui Midtrans Payment Gateway untuk mengaktifkan akun bimbel Anda secara otomatis.
-                </p>
+                <h1 className="text-2xl font-extrabold text-[#1F2937] tracking-tight mb-2">{t.title}</h1>
+                <p className="text-sm text-[#71717A]">{t.sub}</p>
               </div>
 
               {errorMessage && (
-                <div className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6">
-                  {errorMessage}
+                <div role="alert" className="bg-[#FEE2E2] border border-[#F87171] text-[#B91C1C] text-sm p-4 rounded-xl mb-6 font-semibold">
+                  {translateNotif(errorMessage, lang)}
                 </div>
               )}
 
-              {/* Status Pending Banner */}
               {paymentStatus === 'pending' && (
-                <div className="bg-[#FFF8E1] border border-[#FFE082] text-[#856404] p-4 rounded-xl mb-6 text-sm">
+                <div role="status" className="bg-[#FFF8E1] border border-[#FFE082] text-[#856404] p-4 rounded-xl mb-6 text-sm">
                   <div className="font-bold flex items-center gap-2 mb-1">
-                    <span>⏳</span> Menunggu Penyelesaian Pembayaran...
+                    <span>⏳</span> {t.pendingTitle}
                   </div>
-                  <p className="text-xs mb-3">
-                    Transaksi Anda sedang diproses oleh penyedia pembayaran. Halaman akan otomatis beralih begitu pembayaran selesai dikonfirmasi.
-                  </p>
+                  <p className="text-xs mb-3">{t.pendingSub}</p>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -246,14 +296,14 @@ export default function Payment() {
                       disabled={loading}
                       className="px-3 py-1.5 bg-[#856404] text-white text-xs font-bold rounded-lg hover:bg-[#6d5102] transition cursor-pointer"
                     >
-                      {loading ? 'Memeriksa...' : 'Cek Status Sekarang'}
+                      {loading ? t.checking : t.checkNow}
                     </button>
                     <button
                       type="button"
                       onClick={handlePay}
                       className="px-3 py-1.5 bg-white border border-[#FFE082] text-[#856404] text-xs font-bold rounded-lg hover:bg-[#fff3cd] transition cursor-pointer"
                     >
-                      Buka Jendela Pembayaran
+                      {t.openPopup}
                     </button>
                   </div>
                 </div>
@@ -262,7 +312,7 @@ export default function Payment() {
               {/* Ringkasan Paket Terpilih */}
               <div className="mb-6">
                 <label className="text-xs font-bold uppercase tracking-wider text-[#71717A] block mb-3">
-                  Ringkasan Paket & Tagihan
+                  {t.summaryLbl}
                 </label>
                 {pkgLoading || !selectedPkg ? (
                   <div className="h-32 bg-[#F3F6FA] rounded-2xl animate-pulse" />
@@ -273,15 +323,13 @@ export default function Payment() {
                         <div className="flex items-center gap-2 mb-1">
                           <span className="font-extrabold text-lg text-[#1F2937]">{selectedPkg.name}</span>
                           <span className="bg-[#0D47A1] text-white text-[11px] font-bold px-2 py-0.5 rounded-full">
-                            Pilihan Anda
+                            {t.yourChoice}
                           </span>
                         </div>
-                        <p className="text-xs text-[#64748B]">
-                          Dipilih saat registrasi akun bimbel
-                        </p>
+                        <p className="text-xs text-[#64748B]">{t.chosenAtReg}</p>
                       </div>
                       <div className="text-left sm:text-right">
-                        <span className="text-xs text-[#64748B] block">Total Tagihan</span>
+                        <span className="text-xs text-[#64748B] block">{t.totalBill}</span>
                         <span className="text-2xl font-extrabold text-[#0D47A1] tracking-tight">
                           {formatPrice(selectedPkg.price)}
                         </span>
@@ -290,18 +338,18 @@ export default function Payment() {
 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-4 text-xs">
                       <div className="bg-white/80 border border-[#E2E8F0] p-3 rounded-xl">
-                        <span className="text-[#64748B] block mb-1">Kapasitas Pengguna</span>
-                        <span className="font-bold text-[#1E293B] text-sm">Hingga {selectedPkg.max_users} Akun</span>
+                        <span className="text-[#64748B] block mb-1">{t.userCap}</span>
+                        <span className="font-bold text-[#1E293B] text-sm">{t.upToAccounts(selectedPkg.max_users)}</span>
                       </div>
                       <div className="bg-white/80 border border-[#E2E8F0] p-3 rounded-xl">
-                        <span className="text-[#64748B] block mb-1">Masa Aktif Layanan</span>
-                        <span className="font-bold text-[#1E293B] text-sm">{selectedPkg.duration_days} Hari</span>
+                        <span className="text-[#64748B] block mb-1">{t.activeDur}</span>
+                        <span className="font-bold text-[#1E293B] text-sm">{t.days(selectedPkg.duration_days)}</span>
                       </div>
                       <div className="col-span-2 sm:col-span-1 bg-white/80 border border-[#E2E8F0] p-3 rounded-xl">
-                        <span className="text-[#64748B] block mb-1">Status Tagihan</span>
+                        <span className="text-[#64748B] block mb-1">{t.billStatus}</span>
                         <span className="font-bold text-[#D97706] text-sm flex items-center gap-1.5">
                           <span className="w-2 h-2 rounded-full bg-[#F59E0B] animate-pulse" />
-                          Menunggu Bayar
+                          {t.awaitingPay}
                         </span>
                       </div>
                     </div>
@@ -309,7 +357,6 @@ export default function Payment() {
                 )}
               </div>
 
-              {/* Tombol Utama Bayar via Midtrans */}
               <div className="flex flex-col gap-3">
                 <button
                   type="button"
@@ -320,18 +367,17 @@ export default function Payment() {
                   {paying ? (
                     <>
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
-                      <span>Menyiapkan Midtrans...</span>
+                      <span>{t.preparing}</span>
                     </>
                   ) : (
-                    <span>Bayar Sekarang via Midtrans</span>
+                    <span>{t.payNow}</span>
                   )}
                 </button>
               </div>
 
-              {/* Informasi Keamanan Pembayaran */}
               <div className="mt-6 pt-4 border-t border-[#F1F5F9] flex items-center justify-center gap-2 text-xs text-[#94A3B8]">
                 <span>🔒</span>
-                <span>Transaksi aman & terenkripsi oleh Midtrans Payment Gateway</span>
+                <span>{t.secureFoot}</span>
               </div>
             </div>
           )}

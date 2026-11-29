@@ -1,10 +1,14 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
 import TutorLayout from '../components/layout/TutorLayout'
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
 import {
   getTutorClasses, getMaterials, publishMaterial, deleteMaterial,
   getExams, createExam, updateExam, publishExam,
   getClassResults, exportResults,
 } from '../services/tutorService'
+
+const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
 
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
@@ -14,7 +18,7 @@ const TEXT = {
     // Materials
     publishTitle: 'Publish a material', fTitle: 'Title', titlePh: 'e.g. Integrals — practice set 2',
     drop: 'Drop a PDF here', dropHint: 'PDF only · up to 20 MB',
-    browse: 'Choose file', or: 'or',
+    browse: 'Choose file', removeFile: 'Remove file', or: 'or',
     videoLabel: 'Video link (optional)', videoErr: 'Use a secure link starting with https://',
     publishBtn: 'Publish', publishing: 'Publishing…',
     published: 'Published materials', more: 'More actions',
@@ -41,7 +45,7 @@ const TEXT = {
     // Materials
     publishTitle: 'Terbitkan materi', fTitle: 'Judul', titlePh: 'mis. Integral — latihan 2',
     drop: 'Letakkan PDF di sini', dropHint: 'Hanya PDF · maks. 20 MB',
-    browse: 'Pilih berkas', or: 'atau',
+    browse: 'Pilih berkas', removeFile: 'Hapus berkas', or: 'atau',
     videoLabel: 'Tautan video (opsional)', videoErr: 'Gunakan tautan aman yang diawali https://',
     publishBtn: 'Terbitkan', publishing: 'Menerbitkan…',
     published: 'Materi terbit', more: 'Tindakan lain',
@@ -77,11 +81,11 @@ const STATUS_STYLE = {
   closed:    'bg-[#F1F1F4] text-[#4A4A55]',
 }
 
-function Spinner() {
+function Spinner({ label }) {
   return (
     <div className="flex items-center gap-2 py-5 text-[#5F6368]">
       <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span className="text-sm">Memuat…</span>
+      <span className="text-sm">{label}</span>
     </div>
   )
 }
@@ -97,7 +101,7 @@ function fmtDate(iso, lang) {
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function TutorClass() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
 
   // ── Class list ───────────────────────────────────────────────────────────────
@@ -128,6 +132,8 @@ export default function TutorClass() {
   const [videoUrl, setVideoUrl]           = useState('')
   const [pdfFile, setPdfFile]             = useState(null)
   const [matPublishing, setMatPublishing] = useState(false)
+  const [matError, setMatError]           = useState('')
+  const [matSuccess, setMatSuccess]       = useState('')
   const fileInputRef                      = useRef(null)
 
   const loadMaterials = useCallback((id) => {
@@ -143,29 +149,83 @@ export default function TutorClass() {
 
   const videoErr = videoUrl !== '' && !videoUrl.startsWith('https://')
 
+  const handleSelectPdf = (file) => {
+    setMatError('')
+    setMatSuccess('')
+    if (!file) {
+      setPdfFile(null)
+      return
+    }
+
+    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf')
+    if (!isPdf) {
+      setPdfFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setMatError('Hanya berkas berformat PDF yang diperbolehkan.')
+      return
+    }
+
+    if (file.size > MAX_PDF_BYTES) {
+      const sizeMb = (file.size / (1024 * 1024)).toFixed(1)
+      setPdfFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setMatError(`Ukuran berkas PDF (${sizeMb} MB) melebihi batas maksimal 20 MB.`)
+      return
+    }
+
+    setPdfFile(file)
+  }
+
   const handlePublishMaterial = async () => {
-    if (!selClassId || !matTitle.trim()) return
+    setMatError('')
+    setMatSuccess('')
+
+    if (!selClassId) return
+    if (!matTitle.trim()) {
+      setMatError('Judul materi wajib diisi.')
+      return
+    }
+    if (!pdfFile && !videoUrl.trim()) {
+      setMatError('Silakan unggah berkas PDF atau masukkan tautan video pembelajaran.')
+      return
+    }
+    if (pdfFile && pdfFile.size > MAX_PDF_BYTES) {
+      const sizeMb = (pdfFile.size / (1024 * 1024)).toFixed(1)
+      setMatError(`Ukuran berkas PDF (${sizeMb} MB) melebihi batas maksimal 20 MB.`)
+      return
+    }
+
     setMatPublishing(true)
     try {
       const fd = new FormData()
       fd.append('title', matTitle.trim())
       if (pdfFile) fd.append('file', pdfFile)
       if (videoUrl && !videoErr) fd.append('video_url', videoUrl)
-      await publishMaterial(selClassId, fd)
+      const res = await publishMaterial(selClassId, fd)
       setMatTitle('')
       setVideoUrl('')
       setPdfFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
+      setMatSuccess(res.data?.message || 'Materi pembelajaran berhasil diterbitkan.')
       loadMaterials(selClassId)
-    } catch { /* silent */ }
-    finally { setMatPublishing(false) }
+    } catch (err) {
+      setMatError(extractApiError(err, 'Gagal menerbitkan materi pembelajaran.', true))
+    } finally {
+      setMatPublishing(false)
+    }
   }
 
   const handleDeleteMaterial = async (matId) => {
     if (!window.confirm(t.delConfirm)) return
+    setMatError('')
+    setMatSuccess('')
     try {
-      await deleteMaterial(matId)
+      const res = await deleteMaterial(matId)
       setMaterials((prev) => prev.filter((m) => m.id !== matId))
-    } catch { /* silent */ }
+      setMatSuccess(res.data?.message || 'Materi berhasil dihapus.')
+    } catch (err) {
+      setMatError(extractApiError(err, 'Gagal menghapus materi.'))
+    }
   }
 
   // ── Exams ────────────────────────────────────────────────────────────────────
@@ -174,7 +234,8 @@ export default function TutorClass() {
   const [selExamId, setSelExamId]         = useState(null)
   const [examForm, setExamForm]           = useState({ title: '', duration_minutes: 45, opens_at: '', closes_at: '', max_attempts: 1 })
   const [examSaving, setExamSaving]       = useState(false)
-  const [examSaveState, setExamSaveState] = useState('idle') // idle | saved | error
+  const [examSuccess, setExamSuccess]     = useState('')
+  const [examError, setExamError]         = useState('')
   const [showNewExam, setShowNewExam]     = useState(false)
 
   const loadExams = useCallback((id) => {
@@ -204,6 +265,8 @@ export default function TutorClass() {
         max_attempts: selExam.max_attempts ?? 1,
       })
     }
+    setExamError('')
+    setExamSuccess('')
   // oxlint-disable-next-line react-hooks/exhaustive-deps
   }, [selExamId])
 
@@ -212,7 +275,8 @@ export default function TutorClass() {
   const handleSaveDraft = async () => {
     if (!selClassId) return
     setExamSaving(true)
-    setExamSaveState('idle')
+    setExamError('')
+    setExamSuccess('')
     try {
       if (selExamId) {
         await updateExam(selExamId, examForm)
@@ -221,22 +285,31 @@ export default function TutorClass() {
         const newExam = r.data.data ?? r.data
         setSelExamId(newExam.id)
       }
-      setExamSaveState('saved')
+      setExamSuccess('Tersimpan.')
       loadExams(selClassId)
       setShowNewExam(false)
-      setTimeout(() => setExamSaveState('idle'), 2000)
-    } catch { setExamSaveState('error') }
-    finally { setExamSaving(false) }
+      setTimeout(() => setExamSuccess(''), 2500)
+    } catch (err) {
+      setExamError(extractApiError(err, 'Gagal menyimpan ujian.'))
+    } finally {
+      setExamSaving(false)
+    }
   }
 
   const handlePublishExam = async () => {
     if (!selExamId) return
     setExamSaving(true)
+    setExamError('')
+    setExamSuccess('')
     try {
-      await publishExam(selExamId)
+      const res = await publishExam(selExamId)
+      setExamSuccess(res.data?.message || 'Ujian berhasil diterbitkan ke siswa.')
       loadExams(selClassId)
-    } catch { /* silent */ }
-    finally { setExamSaving(false) }
+    } catch (err) {
+      setExamError(extractApiError(err, 'Gagal menerbitkan ujian.'))
+    } finally {
+      setExamSaving(false)
+    }
   }
 
   const canPublish = selExam?.status === 'draft' && selExam?.question_count > 0
@@ -246,6 +319,7 @@ export default function TutorClass() {
   const [resultsLoading, setResultsLoading] = useState(false)
   const [filterExamId, setFilterExamId] = useState('')
   const [exporting, setExporting]       = useState(false)
+  const [exportError, setExportError]   = useState('')
 
   const loadResults = useCallback((classId, examId) => {
     if (!classId) return
@@ -264,6 +338,7 @@ export default function TutorClass() {
   const handleExportCsv = async () => {
     if (!selClassId) return
     setExporting(true)
+    setExportError('')
     try {
       const res = await exportResults(selClassId, filterExamId || undefined)
       const url = URL.createObjectURL(new Blob([res.data]))
@@ -272,8 +347,11 @@ export default function TutorClass() {
       a.download = `results-class-${selClassId}.csv`
       a.click()
       URL.revokeObjectURL(url)
-    } catch { /* silent */ }
-    finally { setExporting(false) }
+    } catch (err) {
+      setExportError(extractApiError(err, 'Gagal mengekspor data CSV.'))
+    } finally {
+      setExporting(false)
+    }
   }
 
   return (
@@ -292,7 +370,7 @@ export default function TutorClass() {
 
         {/* ── Class selector / title ─────────────────────────────────────── */}
         {classesLoading ? (
-          <Spinner />
+          <Spinner label={t.loading} />
         ) : classes.length === 0 ? (
           <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-12 flex flex-col items-center gap-4 text-center">
             <span className="w-14 h-14 rounded-2xl bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center">
@@ -318,7 +396,11 @@ export default function TutorClass() {
                   <button
                     key={c.id}
                     type="button"
-                    onClick={() => setSelClassId(c.id)}
+                    onClick={() => {
+                      setSelClassId(c.id)
+                      setMatError('')
+                      setMatSuccess('')
+                    }}
                     className={`h-11 px-4 rounded-[10px] font-bold text-sm transition cursor-pointer border ${
                       c.id === selClassId
                         ? 'bg-[#0D47A1] text-white border-[#0D47A1]'
@@ -378,6 +460,44 @@ export default function TutorClass() {
                 <section aria-labelledby="pub-h" className="flex-1 min-w-[320px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
                   <h2 id="pub-h" className="m-0 text-[19px] font-extrabold">{t.publishTitle}</h2>
 
+                  {matError && (
+                    <div role="alert" className="px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold flex items-start justify-between gap-2">
+                      <div className="flex items-start gap-2">
+                        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none mt-0.5">
+                          <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>{translateNotif(matError, lang)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMatError('')}
+                        aria-label={lang === 'id' ? 'Tutup peringatan' : 'Dismiss alert'}
+                        className="text-red-700 hover:opacity-70 bg-transparent border-0 cursor-pointer font-bold text-xs flex-none"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
+                  {matSuccess && (
+                    <div role="status" className="px-4 py-3 rounded-xl bg-[#E6F4EA] border border-[#CEEAD6] text-[#1E6B3A] text-sm font-bold flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                          <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        <span>{translateNotif(matSuccess, lang)}</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setMatSuccess('')}
+                        aria-label={lang === 'id' ? 'Tutup notifikasi' : 'Dismiss notification'}
+                        className="text-[#1E6B3A] hover:opacity-70 bg-transparent border-0 cursor-pointer font-bold text-xs flex-none"
+                      >
+                        ✕
+                      </button>
+                    </div>
+                  )}
+
                   <div className="flex flex-col gap-1.5">
                     <label className="text-[13px] font-bold" htmlFor="mat-title">{t.fTitle}</label>
                     <input
@@ -391,13 +511,17 @@ export default function TutorClass() {
 
                   {/* Drop zone */}
                   <div
-                    className="flex flex-col items-center gap-2 py-6 px-4 border-2 border-dashed border-[#C7C7CF] rounded-[14px] bg-[#FAFAFB] text-center cursor-pointer hover:border-[#0D47A1] transition"
+                    className={`flex flex-col items-center gap-2 py-6 px-4 border-2 border-dashed rounded-[14px] text-center cursor-pointer transition ${
+                      matError && !pdfFile
+                        ? 'border-red-400 bg-red-50/40 hover:border-red-500'
+                        : 'border-[#C7C7CF] bg-[#FAFAFB] hover:border-[#0D47A1]'
+                    }`}
                     onClick={() => fileInputRef.current?.click()}
                     onDragOver={(e) => e.preventDefault()}
                     onDrop={(e) => {
                       e.preventDefault()
-                      const f = e.dataTransfer.files[0]
-                      if (f?.type === 'application/pdf') setPdfFile(f)
+                      const f = e.dataTransfer.files?.[0]
+                      if (f) handleSelectPdf(f)
                     }}
                   >
                     <svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
@@ -405,7 +529,23 @@ export default function TutorClass() {
                       <path d="M19 4v6h6M17 22v-8m0 0l-3 3m3-3l3 3" fill="none" stroke="#0D47A1" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
                     {pdfFile ? (
-                      <span className="font-bold text-[15px] text-[#0D47A1]">{pdfFile.name}</span>
+                      <div className="flex flex-col items-center gap-1">
+                        <span className="font-bold text-[15px] text-[#0D47A1] break-all">{pdfFile.name}</span>
+                        <span className="text-xs font-mono text-[#5F6368]">
+                          {(pdfFile.size / (1024 * 1024)).toFixed(2)} MB
+                        </span>
+                        <button
+                          type="button"
+                          onClick={(ev) => {
+                            ev.stopPropagation()
+                            setPdfFile(null)
+                            if (fileInputRef.current) fileInputRef.current.value = ''
+                          }}
+                          className="mt-1 px-2.5 py-1 rounded-md text-xs font-bold text-red-600 hover:bg-red-50 border-0 bg-transparent cursor-pointer"
+                        >
+                          {t.removeFile}
+                        </button>
+                      </div>
                     ) : (
                       <span className="font-bold text-[15px]">{t.drop}</span>
                     )}
@@ -413,9 +553,9 @@ export default function TutorClass() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="application/pdf"
+                      accept="application/pdf,.pdf"
                       className="hidden"
-                      onChange={(e) => setPdfFile(e.target.files[0] ?? null)}
+                      onChange={(e) => handleSelectPdf(e.target.files?.[0] ?? null)}
                     />
                   </div>
 
@@ -461,7 +601,7 @@ export default function TutorClass() {
                     {t.published}
                   </h2>
                   {matsLoading ? (
-                    <div className="px-6"><Spinner /></div>
+                    <div className="px-6"><Spinner label={t.loading} /></div>
                   ) : materials.length === 0 ? (
                     <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noMat}</p>
                   ) : (
@@ -508,7 +648,7 @@ export default function TutorClass() {
                     <h2 id="ex-h" className="m-0 text-[19px] font-extrabold">{t.examsTitle}</h2>
                     <button
                       type="button"
-                      onClick={() => { setSelExamId(null); setExamForm({ title: '', duration_minutes: 45, opens_at: '', closes_at: '', max_attempts: 1 }); setShowNewExam(true) }}
+                      onClick={() => { setSelExamId(null); setExamForm({ title: '', duration_minutes: 45, opens_at: '', closes_at: '', max_attempts: 1 }); setExamError(''); setExamSuccess(''); setShowNewExam(true) }}
                       className="h-11 px-4 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#0a3880] transition"
                     >
                       <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
@@ -518,7 +658,7 @@ export default function TutorClass() {
                     </button>
                   </div>
                   {examsLoading ? (
-                    <div className="px-6"><Spinner /></div>
+                    <div className="px-6"><Spinner label={t.loading} /></div>
                   ) : exams.length === 0 ? (
                     <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noExam}</p>
                   ) : (
@@ -626,9 +766,15 @@ export default function TutorClass() {
                       </div>
                     </div>
 
-                    {examSaveState === 'saved' && (
+                    {examError && (
+                      <div role="alert" className="px-3.5 py-2.5 rounded-[10px] bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+                        {translateNotif(examError, lang)}
+                      </div>
+                    )}
+
+                    {examSuccess && (
                       <div role="status" className="px-3.5 py-2.5 rounded-[10px] bg-[#E6F4EA] text-[#1E6B3A] text-sm font-bold">
-                        {lang === 'id' ? 'Tersimpan.' : 'Saved.'}
+                        {translateNotif(examSuccess, lang)}
                       </div>
                     )}
 
@@ -688,8 +834,14 @@ export default function TutorClass() {
                   </button>
                 </div>
 
+                {exportError && (
+                  <div role="alert" className="mx-6 mt-4 px-4 py-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-sm font-semibold">
+                    {translateNotif(exportError, lang)}
+                  </div>
+                )}
+
                 {resultsLoading ? (
-                  <div className="px-6"><Spinner /></div>
+                  <div className="px-6"><Spinner label={t.loading} /></div>
                 ) : results.length === 0 ? (
                   <p className="px-6 py-6 text-[14px] text-[#5F6368] m-0">{t.noResults}</p>
                 ) : (

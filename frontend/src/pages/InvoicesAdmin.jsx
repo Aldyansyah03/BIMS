@@ -1,11 +1,12 @@
 import { useState, useEffect } from 'react'
 import SuperAdminLayout from '../components/layout/SuperAdminLayout'
+import { useLang } from '../hooks/useLang'
 import { getAllInvoices } from '../services/invoiceService'
 
-const formatDate = (dateStr) => {
+const formatDate = (dateStr, lang) => {
   if (!dateStr) return '—'
-  return new Date(dateStr).toLocaleDateString('id-ID', {
-    day: 'numeric', month: 'short', year: 'numeric'
+  return new Date(dateStr).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+    day: 'numeric', month: 'short', year: 'numeric',
   })
 }
 
@@ -17,11 +18,53 @@ const formatAmount = (amount) => {
   }).format(Number(amount))
 }
 
+const TEXT = {
+  en: {
+    title: 'All Invoices',
+    subtitle: 'Revenue report across all bimbels',
+    totalInv: 'Total Invoices',
+    paid: 'Paid',
+    unpaid: 'Unpaid',
+    totalRev: 'Total Revenue',
+    listTitle: 'Invoice List',
+    all: 'All',
+    loading: 'Loading data...',
+    empty: 'No invoices found.',
+    colNo: 'Invoice No.',
+    colBimbel: 'Bimbel',
+    colPlan: 'Plan',
+    colAmount: 'Amount',
+    colDue: 'Due Date',
+    colPaidAt: 'Paid On',
+    colStatus: 'Status',
+  },
+  id: {
+    title: 'Semua Invoice',
+    subtitle: 'Laporan pemasukan dari seluruh bimbel',
+    totalInv: 'Total Invoice',
+    paid: 'Lunas',
+    unpaid: 'Belum Bayar',
+    totalRev: 'Total Pemasukan',
+    listTitle: 'Daftar Invoice',
+    all: 'Semua',
+    loading: 'Memuat data...',
+    empty: 'Tidak ada invoice.',
+    colNo: 'No. Invoice',
+    colBimbel: 'Bimbel',
+    colPlan: 'Paket',
+    colAmount: 'Nominal',
+    colDue: 'Jatuh Tempo',
+    colPaidAt: 'Dibayar',
+    colStatus: 'Status',
+  },
+}
+
 export default function InvoicesAdmin() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
+  const t = TEXT[lang]
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
-  const [filter, setFilter] = useState('all') // all | paid | unpaid
+  const [filter, setFilter] = useState('all')
 
   useEffect(() => {
     getAllInvoices()
@@ -54,10 +97,10 @@ export default function InvoicesAdmin() {
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-col gap-1">
             <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">
-              Semua Invoice
+              {t.title}
             </h1>
             <span className="text-sm text-[#5F6368]">
-              Laporan pemasukan dari seluruh bimbel
+              {t.subtitle}
             </span>
           </div>
         </div>
@@ -65,10 +108,10 @@ export default function InvoicesAdmin() {
         {/* Summary cards */}
         <div className="grid grid-cols-[repeat(auto-fit,minmax(180px,1fr))] gap-4">
           {[
-            { label: 'Total Invoice', value: stats.total, color: 'text-[#1F2937]', bg: 'bg-white' },
-            { label: 'Lunas', value: stats.paid, color: 'text-[#1E6B3A]', bg: 'bg-[#E6F4EA]' },
-            { label: 'Belum Bayar', value: stats.unpaid, color: 'text-[#8A1C12]', bg: 'bg-[#FDE7E5]' },
-            { label: 'Total Pemasukan', value: formatAmount(stats.totalPaid), color: 'text-[#0D47A1]', bg: 'bg-[#EEF4FF]' },
+            { label: t.totalInv, value: stats.total, color: 'text-[#1F2937]', bg: 'bg-white' },
+            { label: t.paid, value: stats.paid, color: 'text-[#1E6B3A]', bg: 'bg-[#E6F4EA]' },
+            { label: t.unpaid, value: stats.unpaid, color: 'text-[#8A1C12]', bg: 'bg-[#FDE7E5]' },
+            { label: t.totalRev, value: formatAmount(stats.totalPaid), color: 'text-[#0D47A1]', bg: 'bg-[#EEF4FF]' },
           ].map((s) => (
             <div key={s.label} className={`${s.bg} border border-[#E6E6EA] rounded-2xl p-5 flex flex-col gap-1.5`}>
               <span className="text-[13px] font-semibold text-[#5F6368]">{s.label}</span>
@@ -80,12 +123,12 @@ export default function InvoicesAdmin() {
         {/* Filter + Table */}
         <section aria-labelledby="inv-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
           <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECF0]">
-            <h2 id="inv-h" className="m-0 text-[19px] font-extrabold">Daftar Invoice</h2>
+            <h2 id="inv-h" className="m-0 text-[19px] font-extrabold">{t.listTitle}</h2>
             <div className="flex gap-2">
               {[
-                { key: 'all', label: 'Semua' },
-                { key: 'paid', label: 'Lunas' },
-                { key: 'unpaid', label: 'Belum Bayar' },
+                { key: 'all', label: t.all },
+                { key: 'paid', label: t.paid },
+                { key: 'unpaid', label: t.unpaid },
               ].map((f) => (
                 <button
                   key={f.key}
@@ -104,21 +147,21 @@ export default function InvoicesAdmin() {
           </div>
 
           {loading ? (
-            <div className="px-6 py-12 text-center text-[#5F6368]">Memuat data...</div>
+            <div className="px-6 py-12 text-center text-[#5F6368]">{t.loading}</div>
           ) : filtered.length === 0 ? (
-            <div className="px-6 py-12 text-center text-[#5F6368]">Tidak ada invoice.</div>
+            <div className="px-6 py-12 text-center text-[#5F6368]">{t.empty}</div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] border-collapse text-sm">
                 <thead>
                   <tr className="text-left text-[#5F6368] text-[12px] uppercase tracking-widest">
-                    <th className="px-6 py-3 font-bold">No. Invoice</th>
-                    <th className="px-3 py-3 font-bold">Bimbel</th>
-                    <th className="px-3 py-3 font-bold">Paket</th>
-                    <th className="px-3 py-3 font-bold">Nominal</th>
-                    <th className="px-3 py-3 font-bold">Jatuh Tempo</th>
-                    <th className="px-3 py-3 font-bold">Dibayar</th>
-                    <th className="px-6 py-3 font-bold">Status</th>
+                    <th className="px-6 py-3 font-bold">{t.colNo}</th>
+                    <th className="px-3 py-3 font-bold">{t.colBimbel}</th>
+                    <th className="px-3 py-3 font-bold">{t.colPlan}</th>
+                    <th className="px-3 py-3 font-bold">{t.colAmount}</th>
+                    <th className="px-3 py-3 font-bold">{t.colDue}</th>
+                    <th className="px-3 py-3 font-bold">{t.colPaidAt}</th>
+                    <th className="px-6 py-3 font-bold">{t.colStatus}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -137,10 +180,10 @@ export default function InvoicesAdmin() {
                         {formatAmount(inv.amount)}
                       </td>
                       <td className="px-3 py-4 text-[#5F6368]">
-                        {formatDate(inv.due_date)}
+                        {formatDate(inv.due_date, lang)}
                       </td>
                       <td className="px-3 py-4 text-[#5F6368]">
-                        {formatDate(inv.paid_at)}
+                        {formatDate(inv.paid_at, lang)}
                       </td>
                       <td className="px-6 py-4">
                         <span className={`text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
@@ -148,7 +191,7 @@ export default function InvoicesAdmin() {
                             ? 'bg-[#E6F4EA] text-[#1E6B3A]'
                             : 'bg-[#FDE7E5] text-[#8A1C12]'
                         }`}>
-                          {inv.status === 'paid' ? 'Lunas' : 'Belum Bayar'}
+                          {inv.status === 'paid' ? t.paid : t.unpaid}
                         </span>
                       </td>
                     </tr>
