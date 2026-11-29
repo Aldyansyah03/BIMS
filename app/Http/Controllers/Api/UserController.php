@@ -283,6 +283,12 @@ class UserController extends Controller
 
         $user->update(['is_active' => $newStatus]);
 
+        // ── Revoke semua token aktif user (ER-2.3) ─────────────────────────────
+        // Jika dinonaktifkan, paksa logout semua sesi aktif user tersebut
+        if (!$newStatus) {
+            $user->tokens()->delete();
+        }
+
         $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
 
         return response()->json([
@@ -322,6 +328,9 @@ class UserController extends Controller
         $user->update([
             'password' => Hash::make($newPassword),
         ]);
+
+        // Revoke semua token aktif user — paksa login ulang dengan password baru
+        $user->tokens()->delete();
 
         return response()->json([
             'success' => true,

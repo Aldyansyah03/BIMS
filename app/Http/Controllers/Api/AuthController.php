@@ -93,6 +93,16 @@ class AuthController extends Controller
     public function me(Request $request)
     {
         $user = $request->user()->load(['tenant', 'subscriptions.package']);
+
+        // Jika akun dinonaktifkan setelah login, paksa logout
+        if (!$user->is_active) {
+            $user->currentAccessToken()->delete();
+            return response()->json([
+                'success' => false,
+                'message' => 'Akun Anda telah dinonaktifkan.',
+            ], 401);
+        }
+
         return response()->json([
             'success' => true,
             'data'    => $user

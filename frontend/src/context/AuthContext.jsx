@@ -14,8 +14,7 @@ export function AuthProvider({ children }) {
   })
   const [loading, setLoading] = useState(true)
 
-  // Cek localStorage saat app pertama dibuka
-  // Kalau ada token, fetch /api/me untuk validasi token masih valid
+  // Validasi token saat app pertama dibuka
   useEffect(() => {
     const savedToken = localStorage.getItem('token')
     if (savedToken) {
@@ -26,13 +25,11 @@ export function AuthProvider({ children }) {
             setUser(userData)
             localStorage.setItem('user', JSON.stringify(userData))
           } else {
-            // Token tidak valid
             localStorage.removeItem('token')
             localStorage.removeItem('user')
           }
         })
         .catch(() => {
-          // Token expired atau BE error
           localStorage.removeItem('token')
           localStorage.removeItem('user')
         })
@@ -41,6 +38,33 @@ export function AuthProvider({ children }) {
       setLoading(false)
     }
   }, [])
+
+  // Polling /me setiap 30 detik — deteksi token dicabut (nonaktif / ganti password)
+  useEffect(() => {
+    const token = localStorage.getItem('token')
+    if (!token) return
+
+    const interval = setInterval(() => {
+      const currentToken = localStorage.getItem('token')
+      if (!currentToken) { clearInterval(interval); return }
+
+      api.get('/me')
+        .then((res) => {
+          if (res.data.success) {
+            const userData = res.data.data
+            setUser(userData)
+            localStorage.setItem('user', JSON.stringify(userData))
+          }
+        })
+        .catch(() => {
+          // 401 sudah ditangani oleh interceptor di api.js (auto redirect /login)
+          clearInterval(interval)
+        })
+    }, 30_000) // setiap 30 detik
+
+    return () => clearInterval(interval)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loading]) // jalankan setelah initial load selesai
 
   const login = async (email, password) => {
     try {

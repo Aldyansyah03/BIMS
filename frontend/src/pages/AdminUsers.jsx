@@ -9,6 +9,7 @@ const getUsers       = (role)        => api.get('/admin/users', { params: { role
 const createUser     = (body)        => api.post('/admin/users', body)
 const toggleUser     = (id)          => api.patch(`/admin/users/${id}/toggle-active`)
 const resetPassword  = (id, pwd)     => api.patch(`/admin/users/${id}/reset-password`, { password: pwd, password_confirmation: pwd })
+const deleteUser     = (id)          => api.delete(`/admin/users/${id}`)
 
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
@@ -25,6 +26,9 @@ const TEXT = {
     colName: 'Name', colEmail: 'Email', colPhone: 'Phone', colStatus: 'Status', colAction: 'Action',
     active: 'Active', inactive: 'Inactive',
     deactivate: 'Deactivate', activate: 'Reactivate',
+    deleteUser: 'Delete account',
+    deleteConfirm: (name) => `Permanently delete "${name}"? This cannot be undone.`,
+    deleteOk: 'Account deleted.',
     resetPwd: 'Reset password',
     resetPwdTitle: 'Reset password for',
     newPwd: 'New password', resetBtn: 'Reset', resetting: 'Resetting…',
@@ -36,7 +40,7 @@ const TEXT = {
     errPass: 'Kata sandi minimal 8 karakter.',
     errExists: 'Email ini sudah terdaftar.',
     created: (name) => `Akun untuk ${name} berhasil dibuat.`,
-    deactNote: 'Deactivated accounts cannot log in but their data is kept.',
+    deactNote: 'Deactivated accounts cannot log in but their data is kept. Use delete (🗑) to permanently remove an account — this cannot be undone.',
   },
   id: {
     title: 'Siswa & Tutor',
@@ -51,6 +55,9 @@ const TEXT = {
     colName: 'Nama', colEmail: 'Email', colPhone: 'No. Telepon', colStatus: 'Status', colAction: 'Tindakan',
     active: 'Aktif', inactive: 'Nonaktif',
     deactivate: 'Nonaktifkan', activate: 'Aktifkan',
+    deleteUser: 'Hapus akun',
+    deleteConfirm: (name) => `Hapus akun "${name}" secara permanen? Tindakan ini tidak bisa dibatalkan.`,
+    deleteOk: 'Akun berhasil dihapus.',
     resetPwd: 'Reset kata sandi',
     resetPwdTitle: 'Reset kata sandi untuk',
     newPwd: 'Kata sandi baru', resetBtn: 'Reset', resetting: 'Mereset…',
@@ -62,7 +69,7 @@ const TEXT = {
     errPass: 'Kata sandi minimal 8 karakter.',
     errExists: 'Email ini sudah terdaftar.',
     created: (name) => `Akun untuk ${name} berhasil dibuat.`,
-    deactNote: 'Akun nonaktif tidak bisa login tapi datanya tetap tersimpan.',
+    deactNote: 'Akun nonaktif tidak bisa login tapi datanya tetap tersimpan. Gunakan hapus (🗑) untuk menghapus akun secara permanen — tidak bisa dibatalkan.',
   },
 }
 
@@ -160,6 +167,20 @@ export default function AdminUsers() {
       }
     } catch (err) {
       setFormError(extractApiError(err, 'Gagal mengubah status akun.'))
+    }
+  }
+
+  // ── Delete account ───────────────────────────────────────────────────────────
+  const handleDelete = async (u) => {
+    if (!window.confirm(t.deleteConfirm(u.name))) return
+    setFormError('')
+    setFormSuccess('')
+    try {
+      await deleteUser(u.id)
+      setUsers((prev) => prev.filter((x) => x.id !== u.id))
+      setFormSuccess(t.deleteOk)
+    } catch (err) {
+      setFormError(extractApiError(err, 'Gagal menghapus akun.'))
     }
   }
 
@@ -400,6 +421,17 @@ export default function AdminUsers() {
                               }`}
                             >
                               {isActive ? t.deactivate : t.activate}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDelete(u)}
+                              title={t.deleteUser}
+                              aria-label={t.deleteUser}
+                              className="h-9 w-9 rounded-lg border border-[#C7C7CF] bg-white text-[#5F6368] cursor-pointer hover:bg-[#FDE7E5] hover:border-[#B42318] hover:text-[#8A1C12] transition flex items-center justify-center"
+                            >
+                              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d="M3 6h18 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6 M9 6V4h6v2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
                             </button>
                           </div>
                         </td>
