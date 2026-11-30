@@ -9,6 +9,7 @@ const ROLE_REDIRECT = {
   admin_bimbel: '/admin/dashboard',
   tutor: '/tutor',
   student: '/student',
+  siswa: '/student',
 }
 
 const TEXT = {

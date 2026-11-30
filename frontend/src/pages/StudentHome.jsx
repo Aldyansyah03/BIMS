@@ -1,4 +1,4 @@
-
+import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
 import { getStudentExams } from '../services/examService'
@@ -318,7 +318,7 @@ export default function StudentHome() {
                   const displayKind = isPDF ? 'PDF' : kind === 'VIDEO' ? 'Video' : kind || '—'
 
                   // Buat href ke file atau url jika tersedia
-                  const href = m.url ?? m.file_url ?? '#'
+                  const href = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
 
                   return (
                     <a

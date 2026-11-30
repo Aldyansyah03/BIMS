@@ -17,7 +17,7 @@ const TEXT = {
     tabs: ['Materials', 'CBT Exams', 'Results & Students'],
     // Materials
     publishTitle: 'Publish a material', fTitle: 'Title', titlePh: 'e.g. Integrals — practice set 2',
-    drop: 'Drop a PDF here', dropHint: 'PDF only · up to 20 MB',
+    drop: 'Drop a PDF or Video here', dropHint: 'PDF or Video (MP4, WebM, MOV) · up to 20 MB',
     browse: 'Choose file', removeFile: 'Remove file', or: 'or',
     videoLabel: 'Video link (optional)', videoErr: 'Use a secure link starting with https://',
     publishBtn: 'Publish', publishing: 'Publishing…',
@@ -44,7 +44,7 @@ const TEXT = {
     tabs: ['Materi', 'Ujian CBT', 'Hasil & Siswa'],
     // Materials
     publishTitle: 'Terbitkan materi', fTitle: 'Judul', titlePh: 'mis. Integral — latihan 2',
-    drop: 'Letakkan PDF di sini', dropHint: 'Hanya PDF · maks. 20 MB',
+    drop: 'Letakkan PDF atau Video di sini', dropHint: 'PDF atau Video (MP4, WebM, MOV) · maks. 20 MB',
     browse: 'Pilih berkas', removeFile: 'Hapus berkas', or: 'atau',
     videoLabel: 'Tautan video (opsional)', videoErr: 'Gunakan tautan aman yang diawali https://',
     publishBtn: 'Terbitkan', publishing: 'Menerbitkan…',
@@ -157,11 +157,13 @@ export default function TutorClass() {
       return
     }
 
-    const isPdf = file.type === 'application/pdf' || file.name?.toLowerCase().endsWith('.pdf')
-    if (!isPdf) {
+    const name = file.name?.toLowerCase() || ''
+    const isPdf = file.type === 'application/pdf' || name.endsWith('.pdf')
+    const isVideo = file.type?.startsWith('video/') || /\.(mp4|webm|mov|avi|mkv)$/.test(name)
+    if (!isPdf && !isVideo) {
       setPdfFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
-      setMatError('Hanya berkas berformat PDF yang diperbolehkan.')
+      setMatError('Hanya berkas berformat PDF atau video (MP4, WebM, MOV) yang diperbolehkan.')
       return
     }
 
@@ -169,7 +171,7 @@ export default function TutorClass() {
       const sizeMb = (file.size / (1024 * 1024)).toFixed(1)
       setPdfFile(null)
       if (fileInputRef.current) fileInputRef.current.value = ''
-      setMatError(`Ukuran berkas PDF (${sizeMb} MB) melebihi batas maksimal 20 MB.`)
+      setMatError(`Ukuran berkas (${sizeMb} MB) melebihi batas maksimal 20 MB.`)
       return
     }
 
@@ -553,7 +555,7 @@ export default function TutorClass() {
                     <input
                       ref={fileInputRef}
                       type="file"
-                      accept="application/pdf,.pdf"
+                      accept="application/pdf,.pdf,video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov,.avi,.mkv"
                       className="hidden"
                       onChange={(e) => handleSelectPdf(e.target.files?.[0] ?? null)}
                     />

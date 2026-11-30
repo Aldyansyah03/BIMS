@@ -32,6 +32,7 @@ const ROLE_HOME = {
   admin_bimbel: '/admin/dashboard',
   tutor:        '/tutor',
   student:      '/student',
+  siswa:        '/student',
 }
 
 // ── Shared loading screen ─────────────────────────────────────────────────────
@@ -229,9 +230,9 @@ function AppRoutes() {
       <Route path="/tutor" element={<ProtectedRoute allowedRoles={['tutor']}><TutorClass /></ProtectedRoute>} />
 
       {/* Student */}
-      <Route path="/student"        element={<ProtectedRoute allowedRoles={['student']}><StudentHome /></ProtectedRoute>} />
-      <Route path="/student/exam"   element={<ProtectedRoute allowedRoles={['student']}><Exam /></ProtectedRoute>} />
-      <Route path="/student/result" element={<ProtectedRoute allowedRoles={['student']}><Result /></ProtectedRoute>} />
+      <Route path="/student"        element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentHome /></ProtectedRoute>} />
+      <Route path="/student/exam"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />
+      <Route path="/student/result" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Result /></ProtectedRoute>} />
 
       {/* Workspace status — HANYA untuk pengguna yang login dengan status menunggu/pending */}
       <Route path="/workspace-status" element={<ProtectedRoute allowPending={true}><WorkspaceStatus /></ProtectedRoute>} />
