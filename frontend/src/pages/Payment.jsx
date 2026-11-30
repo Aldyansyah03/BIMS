@@ -112,7 +112,7 @@ export default function Payment() {
   const [selectedPkg, setSelectedPkg] = useState(null)
   const [loading, setLoading] = useState(false)
   const [paying, setPaying] = useState(false)
-  const [, setSnapToken] = useState(null)
+  const [snapToken, setSnapToken] = useState(null)
   const [orderId, setOrderId] = useState(null)
   const [expiresAt, setExpiresAt] = useState(null)
   const [remainingSeconds, setRemainingSeconds] = useState(null)
@@ -139,6 +139,7 @@ export default function Payment() {
         }
         if (res.data?.expired) {
           setPaymentStatus('expired')
+          setSnapToken(null)
           setOrderId(null)
           setExpiresAt(null)
           return
@@ -146,6 +147,9 @@ export default function Payment() {
         if (res.data?.data?.order_id && res.data?.data?.expires_at) {
           setOrderId(res.data.data.order_id)
           setExpiresAt(res.data.data.expires_at)
+          if (res.data.data.snap_token) {
+            setSnapToken(res.data.data.snap_token)
+          }
         }
       })
       .catch(() => {})
@@ -258,11 +262,34 @@ export default function Payment() {
     }
   }, [orderId, paymentStatus, navigate, refreshUser, setUser])
 
+  const openSnapPopup = (token, targetOrderId) => {
+    if (!window.snap || !token) return
+    window.snap.pay(token, {
+      onSuccess: (result) => handlePaymentDone(result?.order_id || targetOrderId, result),
+      onPending: () => {
+        setPaymentStatus('pending')
+      },
+      onError: () => {
+        setPaymentStatus('error')
+        setErrorMessage('Pembayaran gagal atau dibatalkan oleh pengguna.')
+      },
+      onClose: () => {
+        setPaying(false)
+      },
+    })
+  }
+
   const handlePay = async () => {
     if (!selectedPkg) return
-    setPaying(true)
     setErrorMessage('')
 
+    // Jika snap_token masih aktif & belum expired, langsung buka popup tanpa memanggil backend lagi
+    if (snapToken && orderId && expiresAt && paymentStatus !== 'expired' && new Date(expiresAt).getTime() > Date.now()) {
+      openSnapPopup(snapToken, orderId)
+      return
+    }
+
+    setPaying(true)
     try {
       const res = await api.post('/payment/checkout-registration', {
         package_id: selectedPkg.id,
@@ -280,21 +307,7 @@ export default function Payment() {
           setPaymentStatus(null)
         }
 
-        if (window.snap && token) {
-          window.snap.pay(token, {
-            onSuccess: (result) => handlePaymentDone(result?.order_id || newOrderId, result),
-            onPending: () => {
-              setPaymentStatus('pending')
-            },
-            onError: () => {
-              setPaymentStatus('error')
-              setErrorMessage('Pembayaran gagal atau dibatalkan oleh pengguna.')
-            },
-            onClose: () => {
-              setPaying(false)
-            },
-          })
-        }
+        openSnapPopup(token, newOrderId)
       } else {
         setErrorMessage(res.data?.message || 'Gagal memulai transaksi pembayaran.')
       }

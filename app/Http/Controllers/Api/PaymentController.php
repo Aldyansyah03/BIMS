@@ -342,6 +342,7 @@ class PaymentController extends Controller
             'next_step' => 'payment',
             'data'      => $hasSnapToken && $expiresAt ? [
                 'order_id'   => $invoice->invoice_number,
+                'snap_token' => $invoice->snap_token,
                 'expires_at' => $expiresAt->toIso8601String(),
             ] : null,
         ]);
