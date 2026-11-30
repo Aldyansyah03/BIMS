@@ -97,12 +97,19 @@ class PaymentController extends Controller
             ]
         );
 
-        // Jika sudah ada invoice unpaid dengan snap_token yang masih valid & harga sama, gunakan ulang agar tidak menumpuk
+        // Jika sudah ada invoice unpaid dengan snap_token yang masih aktif (belum expired) & harga sama, gunakan ulang
+        $expiryMinutes = 1440; // 24 jam
+        $existingExpiresAt = ($invoice && $invoice->updated_at)
+            ? $invoice->updated_at->copy()->addMinutes($expiryMinutes)
+            : null;
+
         if (
             $invoice &&
             !empty($invoice->snap_token) &&
             !str_starts_with((string) $invoice->snap_token, 'mock_snap_') &&
-            (int) $invoice->amount === (int) $package->price
+            (int) $invoice->amount === (int) $package->price &&
+            $existingExpiresAt &&
+            $existingExpiresAt->isFuture()
         ) {
             return response()->json([
                 'success' => true,
@@ -114,6 +121,7 @@ class PaymentController extends Controller
                     'amount'         => $invoice->amount,
                     'package_name'   => $package->name,
                     'package'        => $package,
+                    'expires_at'     => $existingExpiresAt->toIso8601String(),
                 ]
             ], 200);
         }
@@ -140,7 +148,11 @@ class PaymentController extends Controller
                     'quantity' => 1,
                     'name'     => $package->name,
                 ]
-            ]
+            ],
+            'expiry' => [
+                'unit'     => 'minutes',
+                'duration' => $expiryMinutes,
+            ],
         ];
 
         try {
@@ -160,6 +172,7 @@ class PaymentController extends Controller
                 'snap_token'      => $snapToken,
                 'due_date'        => now()->addDays(1),
             ]);
+            $invoice->refresh();
         } else {
             $invoice = Invoice::create([
                 'user_id'         => $user->id,
@@ -173,6 +186,8 @@ class PaymentController extends Controller
             ]);
         }
 
+        $expiresAt = ($invoice->updated_at ?? now())->copy()->addMinutes($expiryMinutes);
+
         return response()->json([
             'success' => true,
             'message' => 'Snap Token berhasil dibuat.',
@@ -183,6 +198,7 @@ class PaymentController extends Controller
                 'amount'         => $package->price,
                 'package_name'   => $package->name,
                 'package'        => $package,
+                'expires_at'     => $expiresAt->toIso8601String(),
             ]
         ], 200);
     }
@@ -241,7 +257,8 @@ class PaymentController extends Controller
             $isPaid = true;
         }
 
-        if (!$isPaid) {
+        $isExpired = false;
+        if (!$isPaid && !empty($invoice->snap_token)) {
             try {
                 $midtransStatus = \Midtrans\Transaction::status($invoice->invoice_number);
                 $txStatus = $midtransStatus->transaction_status ?? null;
@@ -252,6 +269,8 @@ class PaymentController extends Controller
                     ($fraud === 'accept' || empty($fraud))
                 ) {
                     $isPaid = true;
+                } elseif (in_array($txStatus, ['expire', 'cancel', 'deny'])) {
+                    $isExpired = true;
                 }
             } catch (\Throwable $e) {
                 Log::info('Midtrans check status notice: ' . $e->getMessage());
@@ -290,12 +309,35 @@ class PaymentController extends Controller
             ]);
         }
 
+        $expiryMinutes = 1440;
+        $hasSnapToken = !empty($invoice->snap_token);
+        $expiresAt = ($hasSnapToken && $invoice->updated_at)
+            ? $invoice->updated_at->copy()->addMinutes($expiryMinutes)
+            : null;
+
+        if ($hasSnapToken && ($isExpired || ($expiresAt && $expiresAt->isPast()))) {
+            $invoice->update(['snap_token' => null]);
+            return response()->json([
+                'success'   => true,
+                'paid'      => false,
+                'expired'   => true,
+                'status'    => 'expired',
+                'message'   => 'Batas waktu pembayaran telah berakhir. Silakan buat pembayaran baru.',
+                'next_step' => 'payment',
+            ]);
+        }
+
         return response()->json([
             'success'   => true,
             'paid'      => false,
+            'expired'   => false,
             'status'    => $invoice->status,
             'message'   => 'Pembayaran belum selesai.',
             'next_step' => 'payment',
+            'data'      => $hasSnapToken && $expiresAt ? [
+                'order_id'   => $invoice->invoice_number,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ] : null,
         ]);
     }
 
