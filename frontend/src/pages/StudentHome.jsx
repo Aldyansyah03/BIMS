@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react'
-import { useState, useEffect } from 'react'
+
 import { Link } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
 import { getStudentExams } from '../services/examService'
