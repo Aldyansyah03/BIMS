@@ -22,6 +22,18 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );
+
+        $exceptions->render(function (\Illuminate\Http\Exceptions\PostTooLargeException $e, Request $request) {
+            if ($request->is('api/*') || $request->expectsJson()) {
+                $isEn = str_starts_with(strtolower((string) $request->header('Accept-Language', 'id')), 'en');
+                return response()->json([
+                    'success' => false,
+                    'message' => $isEn
+                        ? 'Uploaded file size exceeds the 20 MB maximum limit.'
+                        : 'Ukuran berkas yang diunggah melebihi batas maksimal 20 MB.',
+                ], 413);
+            }
+        });
     })->create();
 
 if (isset($_SERVER['VERCEL']) || isset($_ENV['VERCEL']) || getenv('VERCEL')) {

@@ -157,7 +157,7 @@ class StudentExamController extends Controller
     public function getQuestions(Request $request, $id)
     {
         $user = auth()->user();
-        $exam = Exam::find($id);
+        $exam = Exam::with('classroom:id,name')->find($id);
 
         if (!$exam) {
             return response()->json([
@@ -195,6 +195,8 @@ class StudentExamController extends Controller
             'data'    => [
                 'exam_id'          => $exam->id,
                 'exam_title'       => $exam->title,
+                'class_name'       => $exam->classroom?->name ?? '',
+                'subject'          => $exam->classroom?->name ?? '',
                 'attempt_status'   => $attempt->status,
                 'deadline_at'      => $attempt->deadline_at,
                 'total_questions'  => $questions->count(),

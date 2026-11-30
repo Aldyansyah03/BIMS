@@ -240,6 +240,10 @@ class UserController extends Controller
 
         $user->update($updateData);
 
+        if ($request->filled('password')) {
+            $user->tokens()->delete();
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Data pengguna berhasil diperbarui.',
@@ -283,6 +287,12 @@ class UserController extends Controller
 
         $user->update(['is_active' => $newStatus]);
 
+        // ── Revoke semua token aktif user (ER-2.3) ─────────────────────────────
+        // Jika dinonaktifkan, paksa logout semua sesi aktif user tersebut
+        if (!$newStatus) {
+            $user->tokens()->delete();
+        }
+
         $statusText = $newStatus ? 'diaktifkan' : 'dinonaktifkan';
 
         return response()->json([
@@ -323,6 +333,9 @@ class UserController extends Controller
             'password' => Hash::make($newPassword),
         ]);
 
+        // Revoke semua token aktif user — paksa login ulang dengan password baru
+        $user->tokens()->delete();
+
         return response()->json([
             'success' => true,
             'message' => "Kata sandi untuk akun {$user->name} berhasil direset.",
@@ -358,6 +371,7 @@ class UserController extends Controller
         }
 
         $userName = $user->name;
+        $user->tokens()->delete();
         $user->delete();
 
         return response()->json([

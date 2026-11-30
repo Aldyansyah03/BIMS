@@ -121,6 +121,30 @@ class Module4MaterialsDistributionTest extends TestCase
 
         $failResponse->assertStatus(422)
             ->assertJsonValidationErrors(['file']);
+
+        // 3. Validasi gagal jika ukuran PDF lebih dari 20 MB (21504 KB > 20480 KB) - QA #8 & QA #7
+        $oversizedPdf = UploadedFile::fake()->create('modul_besar.pdf', 21504, 'application/pdf');
+        $oversizedIdRes = $this->actingAs($this->tutor, 'sanctum')
+            ->withHeader('Accept-Language', 'id')
+            ->postJson("/api/tutor/classes/{$this->classroom->id}/materials", [
+                'title' => 'Modul Terlalu Besar ID',
+                'file'  => $oversizedPdf,
+            ]);
+
+        $oversizedIdRes->assertStatus(422)
+            ->assertJsonValidationErrors(['file']);
+        $this->assertStringContainsString('20 MB', $oversizedIdRes->json('message'));
+
+        $oversizedEnRes = $this->actingAs($this->tutor, 'sanctum')
+            ->withHeader('Accept-Language', 'en')
+            ->postJson("/api/tutor/classes/{$this->classroom->id}/materials", [
+                'title' => 'Modul Terlalu Besar EN',
+                'file'  => $oversizedPdf,
+            ]);
+
+        $oversizedEnRes->assertStatus(422)
+            ->assertJsonValidationErrors(['file']);
+        $this->assertEquals('PDF file size exceeds the 20 MB maximum limit.', $oversizedEnRes->json('errors.file.0'));
     }
 
     public function test_tutor_can_publish_video_material()

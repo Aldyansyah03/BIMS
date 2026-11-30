@@ -61,6 +61,7 @@ class ClassroomController extends Controller
             'academic_year' => 'required|string|max:20',
             'is_active'     => 'nullable|boolean',
             'tenant_id'     => 'nullable|exists:tenants,id',
+            'subject'       => 'nullable|string|max:150', // field info opsional dari frontend, tidak disimpan ke DB
         ]);
 
         $classroomData = [

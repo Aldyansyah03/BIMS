@@ -17,6 +17,8 @@ use Illuminate\Support\Facades\Route;
 
 // Endpoint Publik
 Route::post('/login', [AuthController::class, 'login'])->name('login');
+Route::post('/forgot-password', [AuthController::class, 'forgotPassword']);
+Route::post('/reset-password', [AuthController::class, 'resetPassword']);
 Route::post('/register', [AuthController::class, 'register']);
 Route::post('/verify-email', [AuthController::class, 'verifyEmail']);
 Route::post('/resend-verification', [AuthController::class, 'resendVerification']);
@@ -68,6 +70,35 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::patch('/users/{id}/toggle-active', [UserController::class, 'toggleStatus']);
             Route::patch('/users/{id}/reset-password', [UserController::class, 'resetPassword']);
             Route::delete('/users/{id}', [UserController::class, 'destroy']);
+
+            // ── Alias untuk AdminClasses.jsx & AdminDashboard.jsx ──────────────
+            // GET /admin/classes  → semua kelas tenant
+            Route::get('/classes', [ClassroomController::class, 'index']);
+            Route::post('/classes', [ClassroomController::class, 'store']);
+            Route::put('/classes/{id}', [ClassroomController::class, 'update']);
+            Route::delete('/classes/{id}', [ClassroomController::class, 'destroy']);
+            Route::get('/classes/{id}/students', [\App\Http\Controllers\Api\AdminHelperController::class, 'classStudents']);
+            Route::get('/classes/{id}/tutors', [\App\Http\Controllers\Api\AdminHelperController::class, 'classTutors']);
+            Route::post('/classes/{id}/students', [\App\Http\Controllers\Api\AdminHelperController::class, 'addStudentsToClass']);
+            Route::post('/classes/{id}/tutors', [\App\Http\Controllers\Api\AdminHelperController::class, 'addTutorToClass']);
+            Route::delete('/classes/{id}/tutors/{tutorId}', [\App\Http\Controllers\Api\AdminHelperController::class, 'removeTutorFromClass']);
+
+            // GET /admin/tutors  → daftar tutor tenant (untuk dropdown)
+            Route::get('/tutors', [\App\Http\Controllers\Api\AdminHelperController::class, 'tutors']);
+
+            // GET /admin/students/search  → cari siswa tenant
+            Route::get('/students/search', [\App\Http\Controllers\Api\AdminHelperController::class, 'searchStudents']);
+            Route::patch('/students/{id}/toggle-active', [UserController::class, 'toggleStatus']);
+
+            // GET/POST/PUT/DELETE /admin/subjects
+            Route::get('/subjects', [SubjectController::class, 'index']);
+            Route::post('/subjects', [SubjectController::class, 'store']);
+            Route::put('/subjects/{id}', [SubjectController::class, 'update']);
+            Route::delete('/subjects/{id}', [SubjectController::class, 'destroy']);
+
+            // POST /admin/sessions → tambah jadwal dari dashboard
+            Route::post('/sessions', [\App\Http\Controllers\Api\AdminHelperController::class, 'createSession']);
+            Route::delete('/sessions/{id}', [\App\Http\Controllers\Api\AdminHelperController::class, 'deleteSession']);
         });
 
         // Subjects CRUD
@@ -135,6 +166,14 @@ Route::middleware('auth:sanctum')->group(function () {
 
         // Materi Belajar Siswa (MR-4)
         Route::get('/materials', [MaterialController::class, 'getStudentMaterials']);
+
+        // ── Alias tambahan yang dibutuhkan StudentHome.jsx ──────────────────────
+        // GET /student/classes           → kelas yang diikuti siswa
+        Route::get('/classes', [\App\Http\Controllers\Api\StudentHelperController::class, 'myClasses']);
+        // GET /student/schedule/today    → jadwal hari ini
+        Route::get('/schedule/today', [\App\Http\Controllers\Api\StudentHelperController::class, 'todaySchedule']);
+        // GET /student/scores            → nilai ujian terbaru
+        Route::get('/scores', [\App\Http\Controllers\Api\StudentHelperController::class, 'myScores']);
     });
 
     // ========== FITUR DISTRIBUSI MATERI & REKAP KELAS TUTOR (MODUL 4 & 6) ==========
@@ -147,6 +186,18 @@ Route::middleware('auth:sanctum')->group(function () {
         // Rekap Nilai (MR-6)
         Route::get('/classes/{classId}/results', [ExamResultController::class, 'getClassResults']);
         Route::get('/classes/{classId}/results/export', [ExamResultController::class, 'exportClassResults']);
+
+        // ── Alias tambahan yang dibutuhkan TutorClass.jsx ───────────────────────
+        // GET /tutor/classes                      → kelas yang diampu tutor
+        Route::get('/classes', [\App\Http\Controllers\Api\TutorHelperController::class, 'myClasses']);
+        // GET /tutor/classes/:classId/exams       → ujian di kelas
+        Route::get('/classes/{classId}/exams', [\App\Http\Controllers\Api\TutorHelperController::class, 'classExams']);
+        // POST /tutor/classes/:classId/exams      → buat ujian baru
+        Route::post('/classes/{classId}/exams', [\App\Http\Controllers\Api\TutorHelperController::class, 'createExam']);
+        // PUT /tutor/exams/:examId                → update ujian
+        Route::put('/exams/{examId}', [\App\Http\Controllers\Api\TutorHelperController::class, 'updateExam']);
+        // POST /tutor/exams/:examId/publish       → terbitkan ujian
+        Route::post('/exams/{examId}/publish', [\App\Http\Controllers\Api\TutorHelperController::class, 'publishExam']);
     });
 
     // ========== FITUR DASHBOARD & AUDIT LOG ADMIN (MODUL 6 & 7) ==========
