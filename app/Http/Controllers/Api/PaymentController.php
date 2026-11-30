@@ -86,8 +86,6 @@ class PaymentController extends Controller
             ], 404);
         }
 
-        $orderId = 'REG-' . strtoupper(Str::random(6)) . '-' . time();
-
         // Buat subscription baru atau update yang lama
         $subscription = Subscription::updateOrCreate(
             ['user_id' => $user->id, 'status' => 'menunggu_verifikasi'],
@@ -98,6 +96,31 @@ class PaymentController extends Controller
                 'tenant_id'  => $user->tenant_id,
             ]
         );
+
+        // Jika sudah ada invoice unpaid dengan snap_token yang masih valid & harga sama, gunakan ulang agar tidak menumpuk
+        if (
+            $invoice &&
+            !empty($invoice->snap_token) &&
+            !str_starts_with((string) $invoice->snap_token, 'mock_snap_') &&
+            (int) $invoice->amount === (int) $package->price
+        ) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Snap Token berhasil dimuat.',
+                'data'    => [
+                    'snap_token'     => $invoice->snap_token,
+                    'invoice_number' => $invoice->invoice_number,
+                    'order_id'       => $invoice->invoice_number,
+                    'amount'         => $invoice->amount,
+                    'package_name'   => $package->name,
+                    'package'        => $package,
+                ]
+            ], 200);
+        }
+
+        $orderId = ($invoice && empty($invoice->snap_token) && !empty($invoice->invoice_number))
+            ? $invoice->invoice_number
+            : 'REG-' . strtoupper(Str::random(6)) . '-' . time();
 
         // Parameter Midtrans Snap
         $params = [
@@ -127,17 +150,28 @@ class PaymentController extends Controller
             $snapToken = 'mock_snap_' . $orderId;
         }
 
-        // Simpan data invoice
-        $invoice = Invoice::create([
-            'user_id'         => $user->id,
-            'tenant_id'       => $user->tenant_id,
-            'subscription_id' => $subscription->id,
-            'invoice_number'  => $orderId,
-            'amount'          => $package->price,
-            'status'          => 'unpaid',
-            'snap_token'      => $snapToken,
-            'due_date'        => now()->addDays(1),
-        ]);
+        // Update invoice unpaid yang sudah ada atau buat baru jika belum ada
+        if ($invoice) {
+            $invoice->update([
+                'tenant_id'       => $user->tenant_id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'snap_token'      => $snapToken,
+                'due_date'        => now()->addDays(1),
+            ]);
+        } else {
+            $invoice = Invoice::create([
+                'user_id'         => $user->id,
+                'tenant_id'       => $user->tenant_id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'status'          => 'unpaid',
+                'snap_token'      => $snapToken,
+                'due_date'        => now()->addDays(1),
+            ]);
+        }
 
         return response()->json([
             'success' => true,
