@@ -60,18 +60,18 @@ class MaterialController extends Controller
 
         $request->validate([
             'title'     => 'required|string|max:200',
-            'file'      => 'nullable|file|mimes:pdf|max:20480', // Maksimal 20 MB - ER-4.1
+            'file'      => 'nullable|file|mimes:pdf,mp4,webm,mov,avi,mkv|max:20480', // Maksimal 20 MB - ER-4.1
             'video_url' => 'nullable|url|max:255',
         ], $isEn ? [
             'title.required' => 'Material title is required.',
-            'file.mimes'     => 'Only PDF files are allowed.',
-            'file.max'       => 'PDF file size exceeds the 20 MB maximum limit.',
+            'file.mimes'     => 'Only PDF or video files (MP4, WebM, MOV, AVI, MKV) are allowed.',
+            'file.max'       => 'File size exceeds the 20 MB maximum limit.',
             'file.uploaded'  => 'File size exceeds the 20 MB maximum limit or failed to upload.',
             'video_url.url'  => 'Video link must be a valid URL starting with https://',
         ] : [
             'title.required' => 'Judul materi wajib diisi.',
-            'file.mimes'     => 'Format berkas harus berupa dokumen PDF.',
-            'file.max'       => 'Ukuran file PDF melebihi batas maksimal 20 MB (ER-4.1).',
+            'file.mimes'     => 'Format berkas harus berupa PDF atau video (MP4, WebM, MOV, AVI, MKV).',
+            'file.max'       => 'Ukuran berkas melebihi batas maksimal 20 MB (ER-4.1).',
             'file.uploaded'  => 'Ukuran berkas melebihi batas maksimal 20 MB atau gagal diunggah.',
             'video_url.url'  => 'Tautan video harus berupa URL yang valid (https://...).',
         ]);
@@ -80,8 +80,8 @@ class MaterialController extends Controller
             return response()->json([
                 'success' => false,
                 'message' => $isEn
-                    ? 'Please upload a PDF file or enter a learning video link.'
-                    : 'Silakan unggah berkas PDF atau masukkan tautan video pembelajaran.',
+                    ? 'Please upload a PDF/video file or enter a learning video link.'
+                    : 'Silakan unggah berkas PDF/video atau masukkan tautan video pembelajaran.',
             ], 422);
         }
 
@@ -91,9 +91,12 @@ class MaterialController extends Controller
         $type = 'video';
 
         if ($request->hasFile('file')) {
-            $type = 'pdf';
             $file = $request->file('file');
             $fileSizeKb = (int) round($file->getSize() / 1024);
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');
+            $mimeType = $file->getMimeType() ?: 'application/octet-stream';
+            $isVideoFile = in_array($ext, ['mp4', 'webm', 'mov', 'avi', 'mkv']) || str_starts_with($mimeType, 'video/');
+            $type = $isVideoFile ? 'video' : 'pdf';
 
             // 1. Upload langsung ke Supabase Storage via REST API (bucket 'materials') jika bukan di environment testing
             $supabaseUrl = env('SUPABASE_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co');
@@ -102,10 +105,8 @@ class MaterialController extends Controller
 
             if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
                 try {
-                    $ext = $file->getClientOriginalExtension() ?: 'pdf';
                     $filename = 'materials/' . Str::uuid() . '.' . $ext;
                     $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
-                    $mimeType = $file->getMimeType() ?: 'application/pdf';
 
                     $response = Http::withHeaders([
                         'apikey'        => $supabaseKey,
@@ -172,10 +173,34 @@ class MaterialController extends Controller
             ], 404);
         }
 
-        // Hapus file fisik jika berupa PDF
-        $disk = config('filesystems.default') === 's3' || env('FILESYSTEM_DISK') === 's3' ? 's3' : 'public';
-        if ($material->file_path && Storage::disk($disk)->exists($material->file_path)) {
-            Storage::disk($disk)->delete($material->file_path);
+        // Hapus file fisik (Supabase Storage URL atau disk lokal/S3)
+        if ($material->file_path) {
+            if (str_starts_with($material->file_path, 'http://') || str_starts_with($material->file_path, 'https://')) {
+                $supabaseUrl = env('SUPABASE_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co');
+                $supabaseKey = env('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM');
+                $bucket = env('AWS_BUCKET', 'materials');
+                $publicPrefix = rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/";
+                if (str_starts_with($material->file_path, $publicPrefix)) {
+                    $objectPath = substr($material->file_path, strlen($publicPrefix));
+                    try {
+                        Http::withHeaders([
+                            'apikey'        => $supabaseKey,
+                            'Authorization' => 'Bearer ' . $supabaseKey,
+                        ])->delete(rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$objectPath}");
+                    } catch (\Throwable $e) {
+                        Log::warning('Supabase Storage Material delete exception: ' . $e->getMessage());
+                    }
+                }
+            } else {
+                $disk = config('filesystems.default') === 's3' || env('FILESYSTEM_DISK') === 's3' ? 's3' : 'public';
+                try {
+                    if (Storage::disk($disk)->exists($material->file_path)) {
+                        Storage::disk($disk)->delete($material->file_path);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Local/S3 Material delete exception: ' . $e->getMessage());
+                }
+            }
         }
 
         $materialIdSaved = $material->id;
