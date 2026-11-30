@@ -126,19 +126,17 @@ export default function Payment() {
   }, [packages, selectedPkg, user])
 
   useEffect(() => {
-    if (paymentStatus === 'success') {
-      if (pollingRef.current) clearInterval(pollingRef.current)
+    if (!orderId || paymentStatus === 'success') {
+      if (pollingRef.current) clearTimeout(pollingRef.current)
       return
     }
 
-    pollingRef.current = setInterval(async () => {
+    let cancelled = false
+    const pollStatus = async () => {
       try {
-        const res = await api.post('/payment/check-registration', {
-          ...(orderId ? { order_id: orderId } : {}),
-        })
+        const res = await api.post('/payment/check-registration', { order_id: orderId })
 
         if (res.data?.paid || res.data?.data?.user?.onboarding_step === 'complete_profile') {
-          if (pollingRef.current) clearInterval(pollingRef.current)
           setPaymentStatus('success')
           const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
           if (updatedUser) {
@@ -146,14 +144,22 @@ export default function Payment() {
             if (setUser) setUser(updatedUser)
           }
           navigate('/complete-profile', { replace: true })
+          return
         }
       } catch {
         // Silent poll
       }
-    }, 2000)
+
+      if (!cancelled) {
+        pollingRef.current = setTimeout(pollStatus, 5000)
+      }
+    }
+
+    pollingRef.current = setTimeout(pollStatus, 5000)
 
     return () => {
-      if (pollingRef.current) clearInterval(pollingRef.current)
+      cancelled = true
+      if (pollingRef.current) clearTimeout(pollingRef.current)
     }
   }, [orderId, paymentStatus, navigate, refreshUser, setUser])
 
@@ -176,16 +182,16 @@ export default function Payment() {
         if (window.snap && token) {
           window.snap.pay(token, {
             onSuccess: (result) => handlePaymentDone(result?.order_id || newOrderId, result),
-            onPending: (result) => {
+            onPending: () => {
               setPaymentStatus('pending')
-              handlePaymentDone(newOrderId, { status: 'pending', ...result })
             },
             onError: () => {
               setPaymentStatus('error')
               setErrorMessage('Pembayaran gagal atau dibatalkan oleh pengguna.')
             },
             onClose: () => {
-              handlePaymentDone(newOrderId)
+              setPaying(false)
+              setErrorMessage('Jendela pembayaran ditutup sebelum pembayaran selesai.')
             },
           })
         }
@@ -204,11 +210,10 @@ export default function Payment() {
     try {
       const res = await api.post('/payment/check-registration', {
         order_id: targetOrderId || orderId,
-        status: 'success',
         ...extraData,
       })
 
-      if (res.data?.paid || res.data?.success) {
+      if (res.data?.paid || res.data?.data?.user?.onboarding_step === 'complete_profile') {
         setPaymentStatus('success')
         const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
         if (updatedUser) {
@@ -218,6 +223,8 @@ export default function Payment() {
         navigate('/complete-profile', { replace: true })
       } else if (extraData?.status === 'pending') {
         setPaymentStatus('pending')
+      } else {
+        setErrorMessage(res.data?.message || 'Pembayaran belum selesai.')
       }
     } catch (err) {
       if (refreshUser) {

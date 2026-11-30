@@ -199,13 +199,10 @@ class PaymentController extends Controller
         // Cek status langsung ke API Midtrans (jika webhook belum masuk)
         $isPaid = false;
 
-        $clientStatus = $request->input('status');
-        $clientTxStatus = $request->input('transaction_status');
-
+        // Hanya izinkan mock_confirm jika invoice memang menggunakan mock_snap_ token
         if (
-            $clientStatus === 'success' ||
-            in_array($clientTxStatus, ['capture', 'settlement']) ||
-            $request->boolean('mock_confirm')
+            $request->boolean('mock_confirm') &&
+            str_starts_with((string) $invoice->snap_token, 'mock_snap_')
         ) {
             $isPaid = true;
         }
