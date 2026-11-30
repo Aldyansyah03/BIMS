@@ -292,7 +292,6 @@ export default function Payment() {
             },
             onClose: () => {
               setPaying(false)
-              setErrorMessage('Jendela pembayaran ditutup sebelum pembayaran selesai.')
             },
           })
         }
