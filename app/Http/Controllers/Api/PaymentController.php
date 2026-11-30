@@ -130,7 +130,9 @@ class PaymentController extends Controller
             ? $invoice->invoice_number
             : 'REG-' . strtoupper(Str::random(6)) . '-' . time();
 
-        // Parameter Midtrans Snap
+        $now = now();
+
+        // Parameter Midtrans Snap (samakan start_time Midtrans dengan waktu server)
         $params = [
             'transaction_details' => [
                 'order_id'     => $orderId,
@@ -150,8 +152,9 @@ class PaymentController extends Controller
                 ]
             ],
             'expiry' => [
-                'unit'     => 'minutes',
-                'duration' => $expiryMinutes,
+                'start_time' => $now->format('Y-m-d H:i:s O'),
+                'unit'       => 'minutes',
+                'duration'   => $expiryMinutes,
             ],
         ];
 
@@ -164,17 +167,17 @@ class PaymentController extends Controller
 
         // Update invoice unpaid yang sudah ada atau buat baru jika belum ada
         if ($invoice) {
-            $invoice->update([
+            $invoice->forceFill([
                 'tenant_id'       => $user->tenant_id,
                 'subscription_id' => $subscription->id,
                 'invoice_number'  => $orderId,
                 'amount'          => $package->price,
                 'snap_token'      => $snapToken,
-                'due_date'        => now()->addDays(1),
-            ]);
-            $invoice->refresh();
+                'due_date'        => $now->copy()->addDays(1),
+                'updated_at'      => $now,
+            ])->save(['timestamps' => false]);
         } else {
-            $invoice = Invoice::create([
+            $invoice = new Invoice([
                 'user_id'         => $user->id,
                 'tenant_id'       => $user->tenant_id,
                 'subscription_id' => $subscription->id,
@@ -182,11 +185,14 @@ class PaymentController extends Controller
                 'amount'          => $package->price,
                 'status'          => 'unpaid',
                 'snap_token'      => $snapToken,
-                'due_date'        => now()->addDays(1),
+                'due_date'        => $now->copy()->addDays(1),
             ]);
+            $invoice->created_at = $now;
+            $invoice->updated_at = $now;
+            $invoice->save(['timestamps' => false]);
         }
 
-        $expiresAt = ($invoice->updated_at ?? now())->copy()->addMinutes($expiryMinutes);
+        $expiresAt = $now->copy()->addMinutes($expiryMinutes);
 
         return response()->json([
             'success' => true,
