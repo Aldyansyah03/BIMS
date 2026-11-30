@@ -10,6 +10,30 @@ import OnboardingStepper from '../components/OnboardingStepper'
 const formatPrice = (price) =>
   new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price)
 
+const formatCountdown = (totalSeconds) => {
+  const s = Math.max(0, Math.floor(totalSeconds))
+  const hrs = String(Math.floor(s / 3600)).padStart(2, '0')
+  const mins = String(Math.floor((s % 3600) / 60)).padStart(2, '0')
+  const secs = String(s % 60).padStart(2, '0')
+  return `${hrs}:${mins}:${secs}`
+}
+
+const formatLocalDeadline = (isoString, lang) => {
+  if (!isoString) return ''
+  try {
+    return new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-US', {
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      timeZone: 'Asia/Jakarta',
+    }).format(new Date(isoString)) + ' WIB'
+  } catch {
+    return ''
+  }
+}
+
 const TEXT = {
   en: {
     stepLabel: 'Step 3 of 5',
@@ -35,6 +59,11 @@ const TEXT = {
     awaitingPay: 'Awaiting Payment',
     preparing: 'Preparing Midtrans...',
     payNow: 'Pay Now via Midtrans',
+    repayNow: 'Create New Payment',
+    payDeadline: 'Payment time remaining',
+    deadlinePrefix: 'Expires on',
+    expiredTitle: 'Payment Session Expired',
+    expiredSub: 'Your previous payment window has expired. Click below to start a new payment.',
     secureFoot: 'Transactions are secured & encrypted by Midtrans Payment Gateway',
   },
   id: {
@@ -61,6 +90,11 @@ const TEXT = {
     awaitingPay: 'Menunggu Bayar',
     preparing: 'Menyiapkan Midtrans...',
     payNow: 'Bayar Sekarang via Midtrans',
+    repayNow: 'Buat Pembayaran Baru',
+    payDeadline: 'Sisa waktu pembayaran',
+    deadlinePrefix: 'Berakhir pada',
+    expiredTitle: 'Batas Waktu Pembayaran Berakhir',
+    expiredSub: 'Sesi pembayaran sebelumnya sudah kedaluwarsa. Klik tombol di bawah untuk membuat pembayaran baru.',
     secureFoot: 'Transaksi aman & terenkripsi oleh Midtrans Payment Gateway',
   },
 }
@@ -80,10 +114,71 @@ export default function Payment() {
   const [paying, setPaying] = useState(false)
   const [, setSnapToken] = useState(null)
   const [orderId, setOrderId] = useState(null)
+  const [expiresAt, setExpiresAt] = useState(null)
+  const [remainingSeconds, setRemainingSeconds] = useState(null)
   const [paymentStatus, setPaymentStatus] = useState(null)
   const [errorMessage, setErrorMessage] = useState('')
 
   const pollingRef = useRef(null)
+
+  // Cek apakah sudah ada sesi pembayaran aktif saat halaman dimuat / di-refresh
+  useEffect(() => {
+    let mounted = true
+    api.post('/payment/check-registration')
+      .then(async (res) => {
+        if (!mounted) return
+        if (res.data?.paid || res.data?.data?.user?.onboarding_step === 'complete_profile') {
+          setPaymentStatus('success')
+          const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
+          if (updatedUser) {
+            localStorage.setItem('user', JSON.stringify(updatedUser))
+            if (setUser) setUser(updatedUser)
+          }
+          navigate('/complete-profile', { replace: true })
+          return
+        }
+        if (res.data?.expired) {
+          setPaymentStatus('expired')
+          setOrderId(null)
+          setExpiresAt(null)
+          return
+        }
+        if (res.data?.data?.order_id && res.data?.data?.expires_at) {
+          setOrderId(res.data.data.order_id)
+          setExpiresAt(res.data.data.expires_at)
+        }
+      })
+      .catch(() => {})
+    return () => { mounted = false }
+  }, [navigate, refreshUser, setUser])
+
+  // Countdown batas waktu pembayaran (tetap berjalan sesuai waktu server meski halaman di-refresh)
+  useEffect(() => {
+    if (!expiresAt || paymentStatus === 'success') {
+      setRemainingSeconds(null)
+      return
+    }
+
+    const updateRemaining = () => {
+      const diff = Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)
+      if (diff <= 0) {
+        setRemainingSeconds(0)
+        setPaymentStatus('expired')
+        setOrderId(null)
+        setExpiresAt(null)
+        return false
+      }
+      setRemainingSeconds(diff)
+      return true
+    }
+
+    if (!updateRemaining()) return
+    const timer = setInterval(() => {
+      if (!updateRemaining()) clearInterval(timer)
+    }, 1000)
+
+    return () => clearInterval(timer)
+  }, [expiresAt, paymentStatus])
 
   useEffect(() => {
     if (user && !user.email_verified_at) {
@@ -178,6 +273,12 @@ export default function Payment() {
         const newOrderId = res.data.data.order_id
         setSnapToken(token)
         setOrderId(newOrderId)
+        if (res.data.data.expires_at) {
+          setExpiresAt(res.data.data.expires_at)
+        }
+        if (paymentStatus === 'expired' || paymentStatus === 'error') {
+          setPaymentStatus(null)
+        }
 
         if (window.snap && token) {
           window.snap.pay(token, {
@@ -290,6 +391,27 @@ export default function Payment() {
                 </div>
               )}
 
+              {paymentStatus === 'expired' && (
+                <div role="alert" className="bg-[#FEF2F2] border border-[#FECACA] text-[#991B1B] p-4 rounded-xl mb-6 text-sm">
+                  <div className="font-bold mb-1">⏰ {t.expiredTitle}</div>
+                  <p className="text-xs m-0">{t.expiredSub}</p>
+                </div>
+              )}
+
+              {expiresAt && remainingSeconds !== null && remainingSeconds > 0 && paymentStatus !== 'expired' && (
+                <div className="bg-[#EFF6FF] border border-[#BFDBFE] text-[#1E3A8A] p-4 rounded-xl mb-6 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="text-xs font-bold uppercase tracking-wider text-[#1D4ED8]">{t.payDeadline}</div>
+                    <div className="text-xs text-[#475569] mt-0.5">
+                      {t.deadlinePrefix} {formatLocalDeadline(expiresAt, lang)}
+                    </div>
+                  </div>
+                  <div className="text-2xl font-extrabold font-mono tracking-wider text-[#0D47A1]">
+                    {formatCountdown(remainingSeconds)}
+                  </div>
+                </div>
+              )}
+
               {paymentStatus === 'pending' && (
                 <div role="status" className="bg-[#FFF8E1] border border-[#FFE082] text-[#856404] p-4 rounded-xl mb-6 text-sm">
                   <div className="font-bold flex items-center gap-2 mb-1">
@@ -377,7 +499,7 @@ export default function Payment() {
                       <span>{t.preparing}</span>
                     </>
                   ) : (
-                    <span>{t.payNow}</span>
+                    <span>{paymentStatus === 'expired' ? t.repayNow : t.payNow}</span>
                   )}
                 </button>
               </div>
