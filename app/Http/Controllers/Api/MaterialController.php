@@ -59,9 +59,12 @@ class MaterialController extends Controller
         $isEn = str_starts_with(strtolower((string) $request->header('Accept-Language', 'id')), 'en');
 
         $request->validate([
-            'title'     => 'required|string|max:200',
-            'file'      => 'nullable|file|mimes:pdf,mp4,webm,mov,avi,mkv|max:20480', // Maksimal 20 MB - ER-4.1
-            'video_url' => 'nullable|url|max:255',
+            'title'        => 'required|string|max:200',
+            'file'         => 'nullable|file|mimes:pdf,mp4,webm,mov,avi,mkv|max:20480', // Maksimal 20 MB - ER-4.1
+            'file_url'     => 'nullable|url|max:500',
+            'file_type'    => 'nullable|in:pdf,video',
+            'file_size_kb' => 'nullable|integer|min:0|max:20480',
+            'video_url'    => 'nullable|url|max:255',
         ], $isEn ? [
             'title.required' => 'Material title is required.',
             'file.mimes'     => 'Only PDF or video files (MP4, WebM, MOV, AVI, MKV) are allowed.',
@@ -76,7 +79,7 @@ class MaterialController extends Controller
             'video_url.url'  => 'Tautan video harus berupa URL yang valid (https://...).',
         ]);
 
-        if (!$request->hasFile('file') && !$request->filled('video_url')) {
+        if (!$request->hasFile('file') && !$request->filled('video_url') && !$request->filled('file_url')) {
             return response()->json([
                 'success' => false,
                 'message' => $isEn
@@ -90,7 +93,11 @@ class MaterialController extends Controller
         $fileSizeKb = null;
         $type = 'video';
 
-        if ($request->hasFile('file')) {
+        if ($request->filled('file_url')) {
+            $filePath = $request->file_url;
+            $fileSizeKb = $request->filled('file_size_kb') ? (int) $request->file_size_kb : null;
+            $type = $request->input('file_type') ?: (preg_match('/\.(mp4|webm|mov|avi|mkv)(\?|$)/i', $filePath) ? 'video' : 'pdf');
+        } elseif ($request->hasFile('file')) {
             $file = $request->file('file');
             $fileSizeKb = (int) round($file->getSize() / 1024);
             $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');

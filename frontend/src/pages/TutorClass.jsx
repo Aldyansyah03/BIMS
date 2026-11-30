@@ -201,7 +201,40 @@ export default function TutorClass() {
     try {
       const fd = new FormData()
       fd.append('title', matTitle.trim())
-      if (pdfFile) fd.append('file', pdfFile)
+
+      if (pdfFile) {
+        let uploadedUrl = null
+        try {
+          const supabaseUrl = 'https://isxkzbrswxqdlswmupzt.supabase.co'
+          const supabaseKey = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM'
+          const ext = (pdfFile.name?.split('.').pop() || 'mp4').toLowerCase()
+          const uniqueName = `materials/${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`
+          const uploadRes = await fetch(`${supabaseUrl}/storage/v1/object/materials/${uniqueName}`, {
+            method: 'POST',
+            headers: {
+              apikey: supabaseKey,
+              Authorization: `Bearer ${supabaseKey}`,
+              'Content-Type': pdfFile.type || 'application/octet-stream',
+            },
+            body: pdfFile,
+          })
+          if (uploadRes.ok) {
+            uploadedUrl = `${supabaseUrl}/storage/v1/object/public/materials/${uniqueName}`
+          }
+        } catch {
+          // Fallback ke upload via backend
+        }
+
+        if (uploadedUrl) {
+          const isVideo = pdfFile.type?.startsWith('video/') || /\.(mp4|webm|mov|avi|mkv)$/i.test(pdfFile.name || '')
+          fd.append('file_url', uploadedUrl)
+          fd.append('file_type', isVideo ? 'video' : 'pdf')
+          fd.append('file_size_kb', String(Math.round(pdfFile.size / 1024)))
+        } else {
+          fd.append('file', pdfFile)
+        }
+      }
+
       if (videoUrl && !videoErr) fd.append('video_url', videoUrl)
       const res = await publishMaterial(selClassId, fd)
       setMatTitle('')
