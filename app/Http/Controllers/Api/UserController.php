@@ -240,6 +240,10 @@ class UserController extends Controller
 
         $user->update($updateData);
 
+        if ($request->filled('password')) {
+            $user->tokens()->delete();
+        }
+
         return response()->json([
             'success' => true,
             'message' => 'Data pengguna berhasil diperbarui.',
@@ -367,6 +371,7 @@ class UserController extends Controller
         }
 
         $userName = $user->name;
+        $user->tokens()->delete();
         $user->delete();
 
         return response()->json([

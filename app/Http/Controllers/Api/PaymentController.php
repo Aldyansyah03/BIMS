@@ -86,8 +86,6 @@ class PaymentController extends Controller
             ], 404);
         }
 
-        $orderId = 'REG-' . strtoupper(Str::random(6)) . '-' . time();
-
         // Buat subscription baru atau update yang lama
         $subscription = Subscription::updateOrCreate(
             ['user_id' => $user->id, 'status' => 'menunggu_verifikasi'],
@@ -99,7 +97,42 @@ class PaymentController extends Controller
             ]
         );
 
-        // Parameter Midtrans Snap
+        // Jika sudah ada invoice unpaid dengan snap_token yang masih aktif (belum expired) & harga sama, gunakan ulang
+        $expiryMinutes = 1440; // 24 jam
+        $existingExpiresAt = ($invoice && $invoice->updated_at)
+            ? $invoice->updated_at->copy()->addMinutes($expiryMinutes)
+            : null;
+
+        if (
+            $invoice &&
+            !empty($invoice->snap_token) &&
+            !str_starts_with((string) $invoice->snap_token, 'mock_snap_') &&
+            (int) $invoice->amount === (int) $package->price &&
+            $existingExpiresAt &&
+            $existingExpiresAt->isFuture()
+        ) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Snap Token berhasil dimuat.',
+                'data'    => [
+                    'snap_token'     => $invoice->snap_token,
+                    'invoice_number' => $invoice->invoice_number,
+                    'order_id'       => $invoice->invoice_number,
+                    'amount'         => $invoice->amount,
+                    'package_name'   => $package->name,
+                    'package'        => $package,
+                    'expires_at'     => $existingExpiresAt->toIso8601String(),
+                ]
+            ], 200);
+        }
+
+        $orderId = ($invoice && empty($invoice->snap_token) && !empty($invoice->invoice_number))
+            ? $invoice->invoice_number
+            : 'REG-' . strtoupper(Str::random(6)) . '-' . time();
+
+        $now = now();
+
+        // Parameter Midtrans Snap (samakan start_time Midtrans dengan waktu server)
         $params = [
             'transaction_details' => [
                 'order_id'     => $orderId,
@@ -117,7 +150,12 @@ class PaymentController extends Controller
                     'quantity' => 1,
                     'name'     => $package->name,
                 ]
-            ]
+            ],
+            'expiry' => [
+                'start_time' => $now->format('Y-m-d H:i:s O'),
+                'unit'       => 'minutes',
+                'duration'   => $expiryMinutes,
+            ],
         ];
 
         try {
@@ -127,17 +165,34 @@ class PaymentController extends Controller
             $snapToken = 'mock_snap_' . $orderId;
         }
 
-        // Simpan data invoice
-        $invoice = Invoice::create([
-            'user_id'         => $user->id,
-            'tenant_id'       => $user->tenant_id,
-            'subscription_id' => $subscription->id,
-            'invoice_number'  => $orderId,
-            'amount'          => $package->price,
-            'status'          => 'unpaid',
-            'snap_token'      => $snapToken,
-            'due_date'        => now()->addDays(1),
-        ]);
+        // Update invoice unpaid yang sudah ada atau buat baru jika belum ada
+        if ($invoice) {
+            $invoice->forceFill([
+                'tenant_id'       => $user->tenant_id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'snap_token'      => $snapToken,
+                'due_date'        => $now->copy()->addDays(1),
+                'updated_at'      => $now,
+            ])->save(['timestamps' => false]);
+        } else {
+            $invoice = new Invoice([
+                'user_id'         => $user->id,
+                'tenant_id'       => $user->tenant_id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'status'          => 'unpaid',
+                'snap_token'      => $snapToken,
+                'due_date'        => $now->copy()->addDays(1),
+            ]);
+            $invoice->created_at = $now;
+            $invoice->updated_at = $now;
+            $invoice->save(['timestamps' => false]);
+        }
+
+        $expiresAt = $now->copy()->addMinutes($expiryMinutes);
 
         return response()->json([
             'success' => true,
@@ -149,6 +204,7 @@ class PaymentController extends Controller
                 'amount'         => $package->price,
                 'package_name'   => $package->name,
                 'package'        => $package,
+                'expires_at'     => $expiresAt->toIso8601String(),
             ]
         ], 200);
     }
@@ -199,18 +255,16 @@ class PaymentController extends Controller
         // Cek status langsung ke API Midtrans (jika webhook belum masuk)
         $isPaid = false;
 
-        $clientStatus = $request->input('status');
-        $clientTxStatus = $request->input('transaction_status');
-
+        // Hanya izinkan mock_confirm jika invoice memang menggunakan mock_snap_ token
         if (
-            $clientStatus === 'success' ||
-            in_array($clientTxStatus, ['capture', 'settlement']) ||
-            $request->boolean('mock_confirm')
+            $request->boolean('mock_confirm') &&
+            str_starts_with((string) $invoice->snap_token, 'mock_snap_')
         ) {
             $isPaid = true;
         }
 
-        if (!$isPaid) {
+        $isExpired = false;
+        if (!$isPaid && !empty($invoice->snap_token)) {
             try {
                 $midtransStatus = \Midtrans\Transaction::status($invoice->invoice_number);
                 $txStatus = $midtransStatus->transaction_status ?? null;
@@ -221,6 +275,8 @@ class PaymentController extends Controller
                     ($fraud === 'accept' || empty($fraud))
                 ) {
                     $isPaid = true;
+                } elseif (in_array($txStatus, ['expire', 'cancel', 'deny'])) {
+                    $isExpired = true;
                 }
             } catch (\Throwable $e) {
                 Log::info('Midtrans check status notice: ' . $e->getMessage());
@@ -259,12 +315,36 @@ class PaymentController extends Controller
             ]);
         }
 
+        $expiryMinutes = 1440;
+        $hasSnapToken = !empty($invoice->snap_token);
+        $expiresAt = ($hasSnapToken && $invoice->updated_at)
+            ? $invoice->updated_at->copy()->addMinutes($expiryMinutes)
+            : null;
+
+        if ($hasSnapToken && ($isExpired || ($expiresAt && $expiresAt->isPast()))) {
+            $invoice->update(['snap_token' => null]);
+            return response()->json([
+                'success'   => true,
+                'paid'      => false,
+                'expired'   => true,
+                'status'    => 'expired',
+                'message'   => 'Batas waktu pembayaran telah berakhir. Silakan buat pembayaran baru.',
+                'next_step' => 'payment',
+            ]);
+        }
+
         return response()->json([
             'success'   => true,
             'paid'      => false,
+            'expired'   => false,
             'status'    => $invoice->status,
             'message'   => 'Pembayaran belum selesai.',
             'next_step' => 'payment',
+            'data'      => $hasSnapToken && $expiresAt ? [
+                'order_id'   => $invoice->invoice_number,
+                'snap_token' => $invoice->snap_token,
+                'expires_at' => $expiresAt->toIso8601String(),
+            ] : null,
         ]);
     }
 

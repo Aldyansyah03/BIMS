@@ -39,14 +39,16 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  // Polling /me setiap 30 detik — deteksi token dicabut (nonaktif / ganti password)
+  // Polling /me setiap 30 detik & saat tab kembali aktif — deteksi token dicabut (nonaktif / ganti password / hapus akun)
   useEffect(() => {
     const token = localStorage.getItem('token')
-    if (!token) return
+    if (!token || !user) return
 
-    const interval = setInterval(() => {
+    let isChecking = false
+    const verifySession = () => {
       const currentToken = localStorage.getItem('token')
-      if (!currentToken) { clearInterval(interval); return }
+      if (!currentToken || isChecking) return
+      isChecking = true
 
       api.get('/me')
         .then((res) => {
@@ -58,13 +60,29 @@ export function AuthProvider({ children }) {
         })
         .catch(() => {
           // 401 sudah ditangani oleh interceptor di api.js (auto redirect /login)
-          clearInterval(interval)
         })
-    }, 30_000) // setiap 30 detik
+        .finally(() => {
+          isChecking = false
+        })
+    }
 
-    return () => clearInterval(interval)
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        verifySession()
+      }
+    }
+
+    const interval = setInterval(verifySession, 30_000)
+    window.addEventListener('focus', verifySession)
+    document.addEventListener('visibilitychange', handleVisibility)
+
+    return () => {
+      clearInterval(interval)
+      window.removeEventListener('focus', verifySession)
+      document.removeEventListener('visibilitychange', handleVisibility)
+    }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [loading]) // jalankan setelah initial load selesai
+  }, [user?.id])
 
   const login = async (email, password) => {
     try {
