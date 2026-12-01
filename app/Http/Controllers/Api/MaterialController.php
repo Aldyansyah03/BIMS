@@ -177,6 +177,39 @@ class MaterialController extends Controller
     }
 
     /**
+     * Update metadata materi (judul / minggu ke- / mata pelajaran).
+     * PUT /api/tutor/materials/{materialId}
+     */
+    public function updateMaterial(Request $request, $materialId)
+    {
+        $material = Material::find($materialId);
+        if (!$material) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Materi tidak ditemukan.',
+            ], 404);
+        }
+
+        $request->validate([
+            'title'                => 'sometimes|required|string|max:200',
+            'week_number'          => 'nullable|integer|min:1|max:52',
+            'classroom_subject_id' => 'nullable|exists:classroom_subjects,id',
+        ]);
+
+        $material->update([
+            'title'                => $request->input('title', $material->title),
+            'week_number'          => $request->exists('week_number') ? ($request->filled('week_number') ? (int) $request->week_number : null) : $material->week_number,
+            'classroom_subject_id' => $request->exists('classroom_subject_id') ? ($request->filled('classroom_subject_id') ? (int) $request->classroom_subject_id : null) : $material->classroom_subject_id,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Materi berhasil diperbarui.',
+            'data'    => $material->fresh(),
+        ], 200);
+    }
+
+    /**
      * Hapus materi belajar.
      * Sesuai format tutorService.js -> deleteMaterial(materialId)
      */

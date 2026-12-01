@@ -164,9 +164,10 @@ export default function Result() {
     history = [],
   } = result
 
+  const isGraded = result.is_graded !== false
   const minutesUsed = Math.round(duration_used_seconds / 60)
   const minutesTotal = Math.round(duration_seconds / 60)
-  const scoreDisplay = Math.round(score)
+  const scoreDisplay = isGraded && score != null ? Math.round(score) : null
 
   const stats = [
     { n: correct, label: t.sCorrect, style: 'flex flex-col gap-0.5 p-3.5 rounded-xl bg-[#E6F4EA] text-[#14532D]' },
@@ -184,24 +185,36 @@ export default function Result() {
           aria-labelledby="res-h"
           className="bg-white border border-[#E6E6EA] rounded-[22px] p-8 flex flex-wrap gap-8 items-center"
         >
-          {/* Donut chart */}
-          <div
-            role="img"
-            aria-label={lang === 'id' ? `Skor ${scoreDisplay} dari 100` : `Score ${scoreDisplay} out of 100`}
-            className="flex-none w-[200px] h-[200px] rounded-full flex items-center justify-center"
-            style={{
-              background: `conic-gradient(#0D47A1 0 ${scoreDisplay}%, #DBEAFE ${scoreDisplay}% 100%)`,
-            }}
-          >
-            <div className="w-40 h-40 rounded-full bg-white flex flex-col items-center justify-center">
-              <span className="font-mono text-[60px] font-semibold leading-none">{scoreDisplay}</span>
-              <span className="text-sm text-[#5F6368]">/ 100</span>
+          {isGraded ? (
+            <div
+              role="img"
+              aria-label={lang === 'id' ? `Skor ${scoreDisplay} dari 100` : `Score ${scoreDisplay} out of 100`}
+              className="flex-none w-[200px] h-[200px] rounded-full flex items-center justify-center"
+              style={{
+                background: `conic-gradient(#0D47A1 0 ${scoreDisplay}%, #DBEAFE ${scoreDisplay}% 100%)`,
+              }}
+            >
+              <div className="w-40 h-40 rounded-full bg-white flex flex-col items-center justify-center">
+                <span className="font-mono text-[60px] font-semibold leading-none">{scoreDisplay}</span>
+                <span className="text-sm text-[#5F6368]">/ 100</span>
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="flex-none w-[200px] h-[200px] rounded-full bg-[#FEF3C7] border-4 border-[#F59E0B]/30 flex flex-col items-center justify-center text-center p-4">
+              <span className="text-3xl mb-1">⏳</span>
+              <span className="text-sm font-extrabold text-[#92400E]">
+                {lang === 'id' ? 'Menunggu Koreksi' : 'Pending Grading'}
+              </span>
+            </div>
+          )}
 
           <div className="flex-1 min-w-[300px] flex flex-col gap-3">
-            <span className="self-start text-[13px] font-bold bg-[#E6F4EA] text-[#1E6B3A] px-2.5 py-1.5 rounded-full">
-              {t.finalized}
+            <span className={`self-start text-[13px] font-bold px-2.5 py-1.5 rounded-full ${
+              isGraded ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#FEF3C7] text-[#92400E]'
+            }`}>
+              {isGraded
+                ? t.finalized
+                : (lang === 'id' ? 'Sudah dikumpulkan · menunggu koreksi essay oleh tutor' : 'Submitted · pending tutor essay grading')}
             </span>
             <h1 id="res-h" className="m-0 text-[32px] font-extrabold tracking-[-0.02em]">
               {exam_title ?? subject ?? '—'}
@@ -209,20 +222,31 @@ export default function Result() {
             <span className="text-[15px] text-[#4A4A55]">
               {t.submitted} {formatSubmittedAt(submitted_at, lang)} · {minutesUsed} {t.minUsed} {minutesTotal}
             </span>
-            <div className="grid grid-cols-3 gap-3 mt-2">
-              {stats.map((s) => (
-                <div key={s.label} className={s.style}>
-                  <span className="font-mono text-[28px] font-semibold">{s.n}</span>
-                  <span className="text-[13px] font-semibold">{s.label}</span>
+            {isGraded ? (
+              <>
+                <div className="grid grid-cols-3 gap-3 mt-2">
+                  {stats.map((s) => (
+                    <div key={s.label} className={s.style}>
+                      <span className="font-mono text-[28px] font-semibold">{s.n}</span>
+                      <span className="text-[13px] font-semibold">{s.label}</span>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            <span className="font-mono text-[13px] text-[#5F6368]">
-              {t.scoreFormula(correct, total, scoreDisplay)}
-            </span>
+                <span className="font-mono text-[13px] text-[#5F6368]">
+                  {t.scoreFormula(correct, total, scoreDisplay)}
+                </span>
+              </>
+            ) : (
+              <div className="mt-2 p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-sm text-[#92400E] font-semibold">
+                {lang === 'id'
+                  ? 'Ujian/Quiz ini memiliki soal essay yang perlu diperiksa oleh tutor. Nilai akhir akan otomatis tampil setelah tutor selesai mengoreksi.'
+                  : 'This exam/quiz includes essay questions that require tutor grading. Your final score will appear once graded.'}
+              </div>
+            )}
           </div>
         </section>
 
+        {isGraded && (
         <div className="flex flex-wrap gap-6 items-start">
           {/* Per-question grid */}
           <section aria-labelledby="ov-h" className="flex-[2_1_480px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
@@ -280,6 +304,7 @@ export default function Result() {
             </section>
           )}
         </div>
+        )}
       </main>
     </div>
   )

@@ -105,7 +105,7 @@ class StudentExamController extends Controller
     private function computeFinalGrade($attempts, string $method): ?float
     {
         $completed = $attempts
-            ->filter(fn ($a) => $a->status === 'completed' && $a->result !== null)
+            ->filter(fn ($a) => $a->status === 'completed' && $a->result !== null && ($a->result->is_graded ?? true))
             ->sortBy('id')
             ->values();
 
@@ -199,7 +199,8 @@ class StudentExamController extends Controller
                 'started_at'       => $a->started_at?->toIso8601String(),
                 'finished_at'      => $a->finished_at?->toIso8601String(),
                 'duration_seconds' => $durSec,
-                'grade'            => $a->result ? (float) $a->result->score : null,
+                'is_graded'        => $a->result ? (bool) ($a->result->is_graded ?? true) : null,
+                'grade'            => ($a->result && ($a->result->is_graded ?? true)) ? (float) $a->result->score : null,
                 'result_id'        => $a->result?->id,
             ];
         })->reverse()->values();
@@ -375,7 +376,7 @@ class StudentExamController extends Controller
 
         // Ambil soal dengan opsi, DENGAN MENGECUALIKAN is_correct (ER-5.1)
         $questions = Question::where('exam_id', $exam->id)
-            ->select('id', 'exam_id', 'text')
+            ->select('id', 'exam_id', 'text', 'question_type')
             ->with(['options' => function ($query) {
                 // Jangan select 'is_correct'
                 $query->select('id', 'question_id', 'letter', 'text');
@@ -385,21 +386,25 @@ class StudentExamController extends Controller
         // Ambil jawaban yang sebelumnya sudah tersimpan (jika resume)
         $savedAnswers = StudentAnswer::where('attempt_id', $attempt->id)
             ->pluck('option_id', 'question_id');
+        $savedEssayAnswers = StudentAnswer::where('attempt_id', $attempt->id)
+            ->whereNotNull('essay_answer')
+            ->pluck('essay_answer', 'question_id');
 
         return response()->json([
             'success' => true,
             'data'    => [
-                'exam_id'          => $exam->id,
-                'exam_title'       => $exam->title,
-                'exam_type'        => $exam->exam_type ?: 'exam',
-                'max_attempts'     => ($exam->exam_type ?: 'exam') === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1,
-                'class_name'       => $exam->classroom?->name ?? '',
-                'subject'          => $exam->classroom?->name ?? '',
-                'attempt_status'   => $attempt->status,
-                'deadline_at'      => $attempt->deadline_at,
-                'total_questions'  => $questions->count(),
-                'questions'        => $questions,
-                'saved_answers'    => $savedAnswers,
+                'exam_id'             => $exam->id,
+                'exam_title'          => $exam->title,
+                'exam_type'           => $exam->exam_type ?: 'exam',
+                'max_attempts'        => ($exam->exam_type ?: 'exam') === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1,
+                'class_name'          => $exam->classroom?->name ?? '',
+                'subject'             => $exam->classroom?->name ?? '',
+                'attempt_status'      => $attempt->status,
+                'deadline_at'         => $attempt->deadline_at,
+                'total_questions'     => $questions->count(),
+                'questions'           => $questions,
+                'saved_answers'       => $savedAnswers,
+                'saved_essay_answers' => $savedEssayAnswers,
             ],
         ], 200);
     }
@@ -410,8 +415,9 @@ class StudentExamController extends Controller
     public function saveAnswer(Request $request, $id)
     {
         $request->validate([
-            'question_id' => 'required|exists:questions,id',
-            'option_id'   => 'nullable|exists:options,id',
+            'question_id'  => 'required|exists:questions,id',
+            'option_id'    => 'nullable|exists:options,id',
+            'essay_answer' => 'nullable|string',
         ]);
 
         $user = auth()->user();
@@ -454,8 +460,9 @@ class StudentExamController extends Controller
                 'question_id' => $request->question_id,
             ],
             [
-                'option_id'   => $request->option_id,
-                'answered_at' => now(),
+                'option_id'    => $request->option_id,
+                'essay_answer' => $request->input('essay_answer'),
+                'answered_at'  => now(),
             ]
         );
 
@@ -513,9 +520,19 @@ class StudentExamController extends Controller
             $totalQuestions = $questions->count();
             $correctAnswers = 0;
 
+            $hasEssay = $questions->contains(fn ($q) => ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] '));
+
             foreach ($questions as $question) {
-                $correctOption = $question->options->where('is_correct', true)->first();
                 $studentAnswer = $answers->get($question->id);
+                if (($question->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $question->text, '[ESSAY] ')) {
+                    // Soal essay dikoreksi manual oleh tutor terlebih dahulu
+                    if ($studentAnswer) {
+                        $studentAnswer->update(['is_correct' => false]);
+                    }
+                    continue;
+                }
+
+                $correctOption = $question->options->where('is_correct', true)->first();
 
                 if ($studentAnswer && $correctOption && $studentAnswer->option_id === $correctOption->id) {
                     $correctAnswers++;
@@ -527,6 +544,7 @@ class StudentExamController extends Controller
 
             // Rumus skor: (benar / total_soal) * 100 (ER-5.4)
             $score = $totalQuestions > 0 ? round(($correctAnswers / $totalQuestions) * 100, 2) : 0;
+            $isGraded = !$hasEssay;
 
             // Kunci status attempt
             $attempt->update([
@@ -544,7 +562,8 @@ class StudentExamController extends Controller
                     'total_questions' => $totalQuestions,
                     'correct_answers' => $correctAnswers,
                     'score'           => $score,
-                    'graded_at'       => now(),
+                    'is_graded'       => $isGraded,
+                    'graded_at'       => $isGraded ? now() : null,
                 ]
             );
 
@@ -552,21 +571,25 @@ class StudentExamController extends Controller
             \App\Models\ActivityLog::record('SUBMIT_EXAM', [
                 'exam_id'         => $exam->id,
                 'exam_title'      => $exam->title,
-                'score'           => $score,
+                'score'           => $isGraded ? $score : null,
+                'is_graded'       => $isGraded,
                 'total_questions' => $totalQuestions,
                 'correct_answers' => $correctAnswers,
             ], $user);
 
             return response()->json([
                 'success' => true,
-                'message' => 'Ujian berhasil diselesaikan.',
+                'message' => $isGraded
+                    ? 'Ujian berhasil diselesaikan.'
+                    : 'Ujian berhasil dikumpulkan. Menunggu koreksi soal essay oleh tutor.',
                 'data'    => [
                     'result_id'       => $examResult->id,
                     'exam_id'         => $exam->id,
                     'exam_title'      => $exam->title,
                     'total_questions' => $totalQuestions,
-                    'correct_answers' => $correctAnswers,
-                    'score'           => $score,
+                    'correct_answers' => $isGraded ? $correctAnswers : null,
+                    'score'           => $isGraded ? $score : null,
+                    'is_graded'       => $isGraded,
                     'finished_at'     => $attempt->finished_at,
                 ],
             ], 200);

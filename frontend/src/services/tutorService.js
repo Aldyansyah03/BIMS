@@ -32,6 +32,9 @@ export const publishMaterial = (classId, formData) =>
 export const deleteMaterial = (materialId) =>
   api.delete(`/tutor/materials/${materialId}`)
 
+export const updateMaterial = (materialId, body) =>
+  api.put(`/tutor/materials/${materialId}`, body)
+
 /**
  * Daftar ujian di kelas.
  * GET /api/tutor/classes/:classId/exams
@@ -74,6 +77,14 @@ export const addExamQuestion = (examId, body) =>
 export const deleteExamQuestion = (examId, questionId) =>
   api.delete(`/exams/${examId}/questions/${questionId}`)
 
+export const importExamQuestions = (examId, formData) =>
+  api.post(`/exams/${examId}/questions/import`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  })
+
+export const downloadWordTemplate = () =>
+  api.get('/exams/template/word', { responseType: 'blob' })
+
 /**
  * Daftar siswa + hasil ujian di kelas, filter per exam.
  * GET /api/tutor/classes/:classId/results?exam_id=:examId
@@ -81,6 +92,12 @@ export const deleteExamQuestion = (examId, questionId) =>
  */
 export const getClassResults = (classId, examId) =>
   api.get(`/tutor/classes/${classId}/results`, { params: { exam_id: examId } })
+
+export const getEssaySubmission = (resultId) =>
+  api.get(`/tutor/exam-results/${resultId}/essay`)
+
+export const gradeEssaySubmission = (resultId, body) =>
+  api.post(`/tutor/exam-results/${resultId}/grade`, body)
 
 /**
  * Export nilai kelas ke CSV.

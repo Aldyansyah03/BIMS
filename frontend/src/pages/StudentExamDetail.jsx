@@ -236,7 +236,9 @@ export default function StudentExamDetail() {
                                 <tr>
                                   <td className="px-4 py-2 text-[#6B7280] font-semibold">{t.grade}</td>
                                   <td className="px-4 py-2 font-bold text-[#111827]">
-                                    {a.grade != null ? `${Number(a.grade).toFixed(2)} ${t.outOf}` : '—'}
+                                    {a.is_graded === false
+                                      ? <span className="text-xs font-bold px-2 py-0.5 rounded bg-[#FEF3C7] text-[#92400E]">{lang === 'id' ? 'Menunggu koreksi tutor' : 'Pending grading'}</span>
+                                      : a.grade != null ? `${Number(a.grade).toFixed(2)} ${t.outOf}` : '—'}
                                   </td>
                                 </tr>
                               </tbody>

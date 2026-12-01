@@ -44,13 +44,16 @@ export function useExam(examId) {
 
   // ── Refs ─────────────────────────────────────────────────────────────────────
   const answersRef        = useRef({})
+  const questionsRef      = useRef([])
   const examIdRef         = useRef(null)
   const autoSaveTimerRef  = useRef(null)
+  const essayDebounceRef  = useRef(null)
   const isDirtyRef        = useRef(false)
   const submittingRef     = useRef(false)
   const autoSubmitRef     = useRef(null)
 
   useEffect(() => { answersRef.current = answers }, [answers])
+  useEffect(() => { questionsRef.current = questions }, [questions])
   useEffect(() => { submittingRef.current = submitting }, [submitting])
 
   // ── 1. Start exam → ambil soal ───────────────────────────────────────────────
@@ -79,26 +82,32 @@ export function useExam(examId) {
         // Normalisasi soal ke format yang diharapkan Exam.jsx
         // Backend mengirim options sebagai array { id, letter, text }
         // Exam.jsx mengharapkan options sebagai array { key, text }
-        const normalizedQs = qs.map((q, idx) => ({
-          id:      q.id,
-          number:  idx + 1,
-          text:    q.text,
-          options: (q.options ?? []).map((opt) => ({
-            key:  opt.letter ?? opt.key,
-            text: opt.text,
-            id:   opt.id,
-          })),
-        }))
+        const normalizedQs = qs.map((q, idx) => {
+          const isEssay = q.question_type === 'essay' || String(q.text || '').startsWith('[ESSAY] ')
+          return {
+            id:            q.id,
+            number:        idx + 1,
+            text:          String(q.text || '').replace(/^\[ESSAY\]\s*/, ''),
+            question_type: isEssay ? 'essay' : 'multiple_choice',
+            options:       (q.options ?? []).map((opt) => ({
+              key:  opt.letter ?? opt.key,
+              text: opt.text,
+              id:   opt.id,
+            })),
+          }
+        })
 
-        // Existing answers: { [question_id]: key }
-        // Backend mengirim saved_answers: { [question_id]: option_id }
-        // Kita perlu mapping option_id → key (letter)
+        // Existing answers: { [question_id]: key } atau essay text
         const savedAnswers = qData.saved_answers ?? {}
+        const savedEssay = qData.saved_essay_answers ?? {}
         const existingAnswers = {}
         for (const [qId, optId] of Object.entries(savedAnswers)) {
           const q = normalizedQs.find((q) => String(q.id) === String(qId))
           const opt = q?.options?.find((o) => String(o.id) === String(optId))
           if (opt) existingAnswers[qId] = opt.key
+        }
+        for (const [qId, text] of Object.entries(savedEssay)) {
+          if (text) existingAnswers[qId] = text
         }
 
         examIdRef.current = examId
@@ -151,30 +160,54 @@ export function useExam(examId) {
     return () => clearInterval(timerRef.current)
   }, [timerStarted])
 
+  const saveEssayQuestion = useCallback(async (eId, qId, text) => {
+    const qObj = questionsRef.current.find((item) => String(item.id) === String(qId))
+    const optA = qObj?.options?.find((o) => o.key === 'A')
+    const optB = qObj?.options?.find((o) => o.key === 'B')
+    let fallbackOptId = null
+    if (optA && optB) {
+      const expected = String(optA.text || '').trim().toLowerCase()
+      const typed = String(text || '').trim().toLowerCase()
+      if (typed !== '') {
+        fallbackOptId = (expected === '(jawaban essay)' || typed === expected) ? optA.id : optB.id
+      }
+    }
+    return saveAnswers(eId, {
+      question_id: Number(qId),
+      ...(fallbackOptId != null ? { option_id: fallbackOptId } : {}),
+      essay_answer: String(text || ''),
+    })
+  }, [])
+
   // ── 3. Auto-save tiap N detik ────────────────────────────────────────────────
   const doSave = useCallback(async () => {
     const eId = examIdRef.current
     if (!eId || !isDirtyRef.current) return
     setSaveStatus('saving')
     try {
-      // Simpan satu per satu jawaban yang dirty — kita kirim semua ulang
-      // Backend menerima { question_id, option_id } per request
-      // Untuk efisiensi, kita kirim jawaban terakhir yang diubah
-      // (simple strategy: re-send semua lewat batch)
       const ans = answersRef.current
       for (const [qId, key] of Object.entries(ans)) {
-        // Cari option_id dari key (letter)
-        // questions tersimpan via closure — gunakan window variable
-        const optId = window.__bimsExamOptionMap?.[qId]?.[key]
-        if (optId === undefined) continue
-        await saveAnswers(eId, { question_id: Number(qId), option_id: optId })
+        const qObj = questionsRef.current.find((item) => String(item.id) === String(qId))
+        const isEssay = qObj?.question_type === 'essay'
+        if (isEssay) {
+          if (typeof key === 'string') {
+            await saveEssayQuestion(eId, qId, key)
+          }
+        } else {
+          const optId =
+            qObj?.options?.find((o) => o.key === key)?.id ??
+            window.__bimsExamOptionMap?.[qId]?.[key]
+          if (optId !== undefined) {
+            await saveAnswers(eId, { question_id: Number(qId), option_id: optId })
+          }
+        }
       }
       isDirtyRef.current = false
       setSaveStatus('saved')
     } catch {
       setSaveStatus('error')
     }
-  }, [])
+  }, [saveEssayQuestion])
 
   useEffect(() => {
     if (!sessionId) return
@@ -189,8 +222,12 @@ export function useExam(examId) {
     submittingRef.current = true
     setSubmitting(true)
     clearInterval(autoSaveTimerRef.current)
+    clearTimeout(essayDebounceRef.current)
     clearInterval(timerRef.current)
     try {
+      if (isDirtyRef.current) {
+        await doSave()
+      }
       const res = await submitExam(eId)
       const data = res.data.data ?? res.data
       return data.result_id ?? data.id ?? null
@@ -200,7 +237,7 @@ export function useExam(examId) {
       setSubmitting(false)
       return null
     }
-  }, [])
+  }, [doSave])
 
   autoSubmitRef.current = handleSubmit
 
@@ -217,13 +254,23 @@ export function useExam(examId) {
 
     // Langsung kirim ke backend (auto-save per jawaban)
     const eId = examIdRef.current
-    if (eId && optionId !== undefined) {
+    if (!eId) return
+
+    if (optionId !== undefined) {
       setSaveStatus('saving')
       saveAnswers(eId, { question_id: Number(questionId), option_id: optionId })
         .then(() => { setSaveStatus('saved') })
         .catch(() => { setSaveStatus('error') })
+    } else if (typeof key === 'string') {
+      clearTimeout(essayDebounceRef.current)
+      setSaveStatus('saving')
+      essayDebounceRef.current = setTimeout(() => {
+        saveEssayQuestion(eId, questionId, key)
+          .then(() => { setSaveStatus('saved') })
+          .catch(() => { setSaveStatus('error') })
+      }, 500)
     }
-  }, [])
+  }, [saveEssayQuestion])
 
   const toggleFlag = useCallback((questionId) => {
     setFlags((prev) => ({ ...prev, [questionId]: !prev[questionId] }))

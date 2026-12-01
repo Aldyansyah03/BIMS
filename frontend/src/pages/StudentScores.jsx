@@ -2,23 +2,24 @@ import { useState, useEffect } from 'react'
 import { Link } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
 import { getMyScores } from '../services/studentService'
+import { getStudentExamHistory } from '../services/examService'
 import { useLang } from '../hooks/useLang'
 import { useAuth } from '../hooks/useAuth'
 
 const TEXT = {
   en: {
-    title: 'My Scores', subtitle: 'Your exam results and score history',
-    noScores: 'No exam results yet.', loading: 'Loading…',
-    seeDetail: 'See detail',
-    score: 'Score', date: 'Date', exam: 'Exam', subject: 'Subject',
-    avg: 'Average score', total: 'Total exams', best: 'Best score',
+    title: 'My Scores & History', subtitle: 'Your exam & quiz history and score results',
+    noScores: 'No exam or quiz history yet.', loading: 'Loading…',
+    seeDetail: 'See detail', pending: 'Pending grading',
+    score: 'Score', date: 'Date', exam: 'Exam / Quiz', subject: 'Subject',
+    avg: 'Average score', total: 'Total graded', best: 'Best score',
   },
   id: {
-    title: 'Nilai Saya', subtitle: 'Riwayat nilai dan hasil ujian kamu',
-    noScores: 'Belum ada hasil ujian.', loading: 'Memuat…',
-    seeDetail: 'Lihat detail',
-    score: 'Nilai', date: 'Tanggal', exam: 'Ujian', subject: 'Mata pelajaran',
-    avg: 'Rata-rata nilai', total: 'Total ujian', best: 'Nilai terbaik',
+    title: 'Nilai & Riwayat', subtitle: 'Riwayat pengerjaan ujian, quiz, dan hasil nilai kamu',
+    noScores: 'Belum ada riwayat ujian atau quiz.', loading: 'Memuat…',
+    seeDetail: 'Lihat detail', pending: 'Menunggu koreksi',
+    score: 'Nilai', date: 'Tanggal', exam: 'Ujian / Quiz', subject: 'Mata pelajaran',
+    avg: 'Rata-rata nilai', total: 'Sudah dinilai', best: 'Nilai terbaik',
   },
 }
 
@@ -59,21 +60,27 @@ export default function StudentScores() {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    getMyScores(50)
+    getStudentExamHistory()
       .then((r) => {
         if (alive) {
           const d = r.data.data ?? r.data
           setScores(Array.isArray(d) ? d : [])
         }
       })
-      .catch(() => { if (alive) setScores([]) })
+      .catch(() => getMyScores(50).then((r) => {
+        if (alive) {
+          const d = r.data.data ?? r.data
+          setScores(Array.isArray(d) ? d : [])
+        }
+      }).catch(() => { if (alive) setScores([]) }))
       .finally(() => { if (alive) setLoading(false) })
     return () => { alive = false }
   }, [])
 
-  // Stats
-  const avg  = scores.length ? Math.round(scores.reduce((s, r) => s + (r.score ?? 0), 0) / scores.length) : null
-  const best = scores.length ? Math.round(Math.max(...scores.map((r) => r.score ?? 0))) : null
+  // Stats (hanya yang sudah dinilai / is_graded !== false)
+  const gradedScores = scores.filter((r) => r.is_graded !== false && r.score != null)
+  const avg  = gradedScores.length ? Math.round(gradedScores.reduce((s, r) => s + (r.score ?? 0), 0) / gradedScores.length) : null
+  const best = gradedScores.length ? Math.round(Math.max(...gradedScores.map((r) => r.score ?? 0))) : null
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
@@ -87,10 +94,10 @@ export default function StudentScores() {
         </div>
 
         {/* Summary cards */}
-        {!loading && scores.length > 0 && (
+        {!loading && gradedScores.length > 0 && (
           <div className="grid grid-cols-3 gap-4 mb-6">
             {[
-              { label: t.total, value: scores.length,       mono: false },
+              { label: t.total, value: gradedScores.length, mono: false },
               { label: t.avg,   value: avg ?? '—',          mono: true },
               { label: t.best,  value: best ?? '—',         mono: true },
             ].map(({ label, value, mono }) => (
@@ -123,17 +130,26 @@ export default function StudentScores() {
             </div>
 
             {scores.map((r, idx) => {
-              const sc = Math.round(r.score ?? 0)
-              const { text: stc, bg: sbg } = scoreColor(sc)
+              const isGraded = r.is_graded !== false && r.score != null
+              const isQuiz = (r.exam_type ?? 'exam') === 'quiz'
+              const sc = isGraded ? Math.round(r.score ?? 0) : null
+              const { text: stc, bg: sbg } = isGraded ? scoreColor(sc) : { text: '#92400E', bg: '#FEF3C7' }
               return (
                 <div key={r.id ?? r.result_id}>
                   {idx > 0 && <Divider />}
                   <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-4 hover:bg-[#F9FAFB] transition-colors">
-                    {/* Exam name + subject */}
+                    {/* Exam name + badge + subject */}
                     <div className="min-w-0">
-                      <p className="m-0 font-semibold text-[14px] text-[#111827] truncate">
-                        {r.exam_title ?? r.name ?? '—'}
-                      </p>
+                      <div className="flex items-center gap-2">
+                        <span className={`flex-none font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                          isQuiz ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        }`}>
+                          {isQuiz ? 'Quiz' : (lang === 'id' ? 'Ujian' : 'Exam')}
+                        </span>
+                        <p className="m-0 font-semibold text-[14px] text-[#111827] truncate">
+                          {r.exam_title ?? r.name ?? '—'}
+                        </p>
+                      </div>
                       {r.subject && (
                         <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">{r.subject}</p>
                       )}
@@ -144,19 +160,21 @@ export default function StudentScores() {
                       {r.submitted_at ? fmtDate(r.submitted_at, lang) : r.date ?? '—'}
                     </span>
 
-                    {/* Score */}
+                    {/* Score / Pending */}
                     <span
-                      className="font-mono text-[15px] font-extrabold w-16 text-right px-2.5 py-1 rounded-lg"
+                      className={`font-mono font-extrabold text-right px-2.5 py-1 rounded-lg ${
+                        isGraded ? 'text-[15px] w-16' : 'text-[11px] whitespace-nowrap'
+                      }`}
                       style={{ color: stc, background: sbg }}
                     >
-                      {sc}
+                      {isGraded ? sc : t.pending}
                     </span>
 
                     {/* Action */}
                     <div className="w-24 flex justify-end">
-                      {r.result_id ? (
+                      {(r.result_id ?? r.id) ? (
                         <Link
-                          to={`/student/result?id=${r.result_id}`}
+                          to={`/student/result?id=${r.result_id ?? r.id}`}
                           className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#1565C0] no-underline hover:underline"
                         >
                           {t.seeDetail}

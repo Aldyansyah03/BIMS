@@ -41,3 +41,10 @@ export const submitExam = (examId) =>
  */
 export const getExamResult = (resultId) =>
   api.get(`/student/exam-results/${resultId}`)
+
+/**
+ * Riwayat seluruh ujian & quiz yang pernah dikumpulkan siswa.
+ * GET /api/student/exam-results
+ */
+export const getStudentExamHistory = () =>
+  api.get('/student/exam-results')

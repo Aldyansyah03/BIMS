@@ -3,10 +3,10 @@ import TutorLayout from '../components/layout/TutorLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import {
-  getTutorClasses, getMaterials, publishMaterial, deleteMaterial,
+  getTutorClasses, getMaterials, publishMaterial, updateMaterial, deleteMaterial,
   getExams, createExam, updateExam, publishExam,
-  getExamQuestions, addExamQuestion, deleteExamQuestion,
-  getClassResults, exportResults,
+  getExamQuestions, addExamQuestion, deleteExamQuestion, importExamQuestions,
+  getClassResults, getEssaySubmission, gradeEssaySubmission, exportResults,
 } from '../services/tutorService'
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
@@ -15,7 +15,7 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
 const TEXT = {
   en: {
     myClasses: 'My classes', noClasses: 'No classes assigned.',
-    tabs: ['Materials', 'CBT Exams', 'Results & Students'],
+    tabs: ['Materials', 'CBT Exams', 'Weekly Plan', 'Results & Students'],
     // Materials
     publishTitle: 'Publish a material', fTitle: 'Title', titlePh: 'e.g. Integrals — practice set 2',
     drop: 'Drop a PDF or Video here', dropHint: 'PDF or Video (MP4, WebM, MOV) · up to 20 MB',
@@ -42,7 +42,7 @@ const TEXT = {
   },
   id: {
     myClasses: 'Kelas saya', noClasses: 'Belum ada kelas.',
-    tabs: ['Materi', 'Ujian CBT', 'Hasil & Siswa'],
+    tabs: ['Materi', 'Ujian CBT', 'Struktur Mingguan', 'Hasil & Siswa'],
     // Materials
     publishTitle: 'Terbitkan materi', fTitle: 'Judul', titlePh: 'mis. Integral — latihan 2',
     drop: 'Letakkan PDF atau Video di sini', dropHint: 'PDF atau Video (MP4, WebM, MOV) · maks. 20 MB',
@@ -69,10 +69,11 @@ const TEXT = {
   },
 }
 
-const TABS = ['mat', 'exam', 'stu']
+const TABS = ['mat', 'exam', 'weeks', 'stu']
 const TAB_ICONS = [
   'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z',
   'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z',
+  'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
   'M3 3v18h18 M7 16v-5 M12 16V8 M17 16V5',
 ]
 
@@ -110,6 +111,244 @@ function toLocalInput(iso) {
   } catch {
     return String(iso).slice(0, 16)
   }
+}
+
+function buildDocxBlob(lines) {
+  const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;')
+  const paragraphs = lines.map((line, idx) => {
+    if (!line) return '<w:p/>'
+    const t = esc(line)
+    if (idx === 0) return `<w:p><w:r><w:rPr><w:b/><w:sz w:val="28"/></w:rPr><w:t>${t}</w:t></w:r></w:p>`
+    if (idx === 1) return `<w:p><w:r><w:rPr><w:i/><w:color w:val="555555"/></w:rPr><w:t>${t}</w:t></w:r></w:p>`
+    return `<w:p><w:r><w:t xml:space="preserve">${t}</w:t></w:r></w:p>`
+  }).join('')
+
+  const files = [
+    {
+      name: '[Content_Types].xml',
+      data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>',
+    },
+    {
+      name: '_rels/.rels',
+      data: '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>',
+    },
+    {
+      name: 'word/document.xml',
+      data: `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${paragraphs}<w:sectPr/></w:body></w:document>`,
+    },
+  ]
+
+  const crcTable = new Uint32Array(256)
+  for (let i = 0; i < 256; i++) {
+    let c = i
+    for (let k = 0; k < 8; k++) c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1)
+    crcTable[i] = c >>> 0
+  }
+  const crc32 = (bytes) => {
+    let crc = 0xffffffff
+    for (let i = 0; i < bytes.length; i++) crc = crcTable[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8)
+    return (crc ^ 0xffffffff) >>> 0
+  }
+
+  const enc = new TextEncoder()
+  const localParts = []
+  const centralParts = []
+  let offset = 0
+
+  for (const f of files) {
+    const nameBytes = enc.encode(f.name)
+    const dataBytes = enc.encode(f.data)
+    const crc = crc32(dataBytes)
+
+    const lh = new Uint8Array(30 + nameBytes.length)
+    const lv = new DataView(lh.buffer)
+    lv.setUint32(0, 0x04034b50, true)
+    lv.setUint16(4, 20, true)
+    lv.setUint16(6, 0x0800, true)
+    lv.setUint16(8, 0, true)
+    lv.setUint32(14, crc, true)
+    lv.setUint32(18, dataBytes.length, true)
+    lv.setUint32(22, dataBytes.length, true)
+    lv.setUint16(26, nameBytes.length, true)
+    lh.set(nameBytes, 30)
+
+    const ch = new Uint8Array(46 + nameBytes.length)
+    const cv = new DataView(ch.buffer)
+    cv.setUint32(0, 0x02014b50, true)
+    cv.setUint16(4, 20, true)
+    cv.setUint16(6, 20, true)
+    cv.setUint16(8, 0x0800, true)
+    cv.setUint16(10, 0, true)
+    cv.setUint32(16, crc, true)
+    cv.setUint32(20, dataBytes.length, true)
+    cv.setUint32(24, dataBytes.length, true)
+    cv.setUint16(28, nameBytes.length, true)
+    cv.setUint32(42, offset, true)
+    ch.set(nameBytes, 46)
+
+    localParts.push(lh, dataBytes)
+    centralParts.push(ch)
+    offset += lh.length + dataBytes.length
+  }
+
+  const cdSize = centralParts.reduce((s, p) => s + p.length, 0)
+  const eocd = new Uint8Array(22)
+  const ev = new DataView(eocd.buffer)
+  ev.setUint32(0, 0x06054b50, true)
+  ev.setUint16(8, files.length, true)
+  ev.setUint16(10, files.length, true)
+  ev.setUint32(12, cdSize, true)
+  ev.setUint32(16, offset, true)
+
+  return new Blob([...localParts, ...centralParts, eocd], {
+    type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  })
+}
+
+async function readZipEntryText(file, targetName) {
+  const buf = new Uint8Array(await file.arrayBuffer())
+  const view = new DataView(buf.buffer)
+  let i = 0
+  while (i + 30 < buf.length) {
+    if (view.getUint32(i, true) !== 0x04034b50) break
+    const flags = view.getUint16(i + 6, true)
+    const method = view.getUint16(i + 8, true)
+    const compSize = view.getUint32(i + 18, true)
+    const nameLen = view.getUint16(i + 26, true)
+    const extraLen = view.getUint16(i + 28, true)
+    const name = new TextDecoder().decode(buf.slice(i + 30, i + 30 + nameLen))
+    const dataStart = i + 30 + nameLen + extraLen
+    // If data descriptor (bit 3) and compSize === 0, scan for next PK signature
+    let actualCompSize = compSize
+    if ((flags & 0x08) && actualCompSize === 0) {
+      let j = dataStart
+      while (j + 4 < buf.length && view.getUint32(j, true) !== 0x04034b50 && view.getUint32(j, true) !== 0x02014b50 && view.getUint32(j, true) !== 0x08074b50) j++
+      actualCompSize = j - dataStart
+    }
+    const raw = buf.slice(dataStart, dataStart + actualCompSize)
+    if (name === targetName) {
+      if (method === 0) return new TextDecoder().decode(raw)
+      if (method === 8 && typeof DecompressionStream !== 'undefined') {
+        const ds = new DecompressionStream('deflate-raw')
+        const stream = new Blob([raw]).stream().pipeThrough(ds)
+        return await new Response(stream).text()
+      }
+      throw new Error('Unsupported ZIP compression method')
+    }
+    i = dataStart + actualCompSize
+    if ((flags & 0x08) && compSize === 0 && view.getUint32(i, true) === 0x08074b50) i += 16
+  }
+  throw new Error(`${targetName} not found`)
+}
+
+function parseTextQuestionsClient(lines) {
+  const questions = []
+  let current = null
+  const flush = () => {
+    if (current && current.text && current.options.length >= 2) {
+      if (!current.correct_letter || !current.options.some((o) => o.letter === current.correct_letter)) {
+        current.correct_letter = current.options[0].letter
+      }
+      questions.push(current)
+    }
+    current = null
+  }
+  for (const rawLine of lines) {
+    const line = String(rawLine || '').trim()
+    if (!line) continue
+    const ansMatch = line.match(/^(?:jawaban|kunci(?:\s+jawaban)?|answer)\s*[:=]\s*([A-Ea-e])\b/i)
+    if (ansMatch) {
+      if (current) current.correct_letter = ansMatch[1].toUpperCase()
+      continue
+    }
+    const optMatch = line.match(/^(\*)?\s*([A-Ea-e])\s*[.)]\s*(.+)$/)
+    if (optMatch) {
+      if (!current) continue
+      let starred = Boolean(optMatch[1])
+      const letter = optMatch[2].toUpperCase()
+      let optText = optMatch[3].trim()
+      if (optText.endsWith('*')) {
+        starred = true
+        optText = optText.slice(0, -1).trim()
+      }
+      current.options.push({ letter, text: optText })
+      if (starred) current.correct_letter = letter
+      continue
+    }
+    const numMatch = line.match(/^\d+\s*[.)]\s*(.+)$/)
+    if (current && (current.options.length > 0 || numMatch)) flush()
+    const qText = numMatch ? numMatch[1].trim() : line
+    if (!current) current = { text: qText, options: [], correct_letter: null }
+    else current.text += ' ' + qText
+  }
+  flush()
+  return questions
+}
+
+function parseCsvQuestionsClient(text) {
+  const clean = text.replace(/^\uFEFF/, '')
+  const rows = clean.split(/\r?\n/).filter((l) => l.trim() !== '')
+  const delim = (rows[0] || '').split(';').length > (rows[0] || '').split(',').length ? ';' : ','
+  const splitRow = (row) => {
+    const out = []
+    let cur = '', inQ = false
+    for (let i = 0; i < row.length; i++) {
+      const ch = row[i]
+      if (ch === '"') { inQ = !inQ }
+      else if (ch === delim && !inQ) { out.push(cur.trim()); cur = '' }
+      else { cur += ch }
+    }
+    out.push(cur.trim())
+    return out
+  }
+  const letters = ['A', 'B', 'C', 'D', 'E']
+  const parsed = []
+  rows.forEach((r, idx) => {
+    const cols = splitRow(r)
+    if (cols.length < 3) return
+    const first = (cols[0] || '').toLowerCase()
+    if (idx === 0 && (first.includes('pertanyaan') || first.includes('question') || first.includes('soal') || first === 'no')) return
+    const offset = (/^\d+$/.test(cols[0]) && cols.length >= 5) ? 1 : 0
+    const qText = (cols[offset] || '').trim()
+    if (!qText) return
+    let lastIdx = cols.length - 1
+    while (lastIdx > offset && !cols[lastIdx]) lastIdx--
+    let correct = 'A', optEnd = lastIdx
+    const lastVal = (cols[lastIdx] || '').toUpperCase()
+    if (letters.includes(lastVal) && (lastIdx - offset) >= 3) {
+      correct = lastVal
+      optEnd = lastIdx - 1
+    }
+    const options = []
+    for (let i = offset + 1, li = 0; i <= optEnd && li < 5; i++, li++) {
+      if (cols[i]) options.push({ letter: letters[li], text: cols[i] })
+    }
+    if (options.length >= 2) {
+      if (!options.some((o) => o.letter === correct)) correct = options[0].letter
+      parsed.push({ text: qText, options, correct_letter: correct })
+    }
+  })
+  return parsed
+}
+
+async function parseQuestionsFileClient(file) {
+  const ext = (file.name.split('.').pop() || '').toLowerCase()
+  if (ext === 'docx') {
+    const xmlStr = await readZipEntryText(file, 'word/document.xml')
+    const doc = new DOMParser().parseFromString(xmlStr, 'application/xml')
+    const ps = Array.from(doc.getElementsByTagName('w:p'))
+    const lines = ps.map((p) =>
+      Array.from(p.getElementsByTagName('w:t')).map((t) => t.textContent || '').join('').trim()
+    ).filter(Boolean)
+    return parseTextQuestionsClient(lines)
+  }
+  if (ext === 'csv') {
+    return parseCsvQuestionsClient(await file.text())
+  }
+  if (ext === 'txt') {
+    return parseTextQuestionsClient((await file.text()).split(/\r?\n/))
+  }
+  return null
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
@@ -336,6 +575,8 @@ export default function TutorClass() {
   const [qLoading, setQLoading]   = useState(false)
   const [qSaving, setQSaving]     = useState(false)
   const [qError, setQError]       = useState('')
+  const [qMode, setQMode]         = useState('upload') // 'upload' | 'pilgan' | 'essay'
+  const [essayKey, setEssayKey]   = useState('')
   const [qForm, setQForm]         = useState({
     text: '',
     optA: '',
@@ -365,6 +606,53 @@ export default function TutorClass() {
   const handleAddQuestion = async () => {
     if (!selExamId) return
     setQError('')
+
+    if (!qForm.text.trim()) {
+      setQError(lang === 'id' ? 'Pertanyaan wajib diisi.' : 'Question text is required.')
+      return
+    }
+
+    if (qMode === 'essay') {
+      setQSaving(true)
+      try {
+        await addExamQuestion(selExamId, {
+          text: qForm.text.trim(),
+          question_type: 'essay',
+          essay_answer_key: essayKey.trim() || null,
+        })
+        setQForm((f) => ({ ...f, text: '' }))
+        setEssayKey('')
+        loadQuestions(selExamId)
+        loadExams(selClassId, selCsId)
+      } catch (err) {
+        const msg = extractApiError(err, '')
+        if (err.response?.status === 422 && /options/i.test(msg)) {
+          try {
+            await addExamQuestion(selExamId, {
+              text: `[ESSAY] ${qForm.text.trim()}`,
+              options: [
+                { letter: 'A', text: essayKey.trim() || '(Jawaban Essay)' },
+                { letter: 'B', text: '-' },
+              ],
+              correct_letter: 'A',
+            })
+            setQForm((f) => ({ ...f, text: '' }))
+            setEssayKey('')
+            loadQuestions(selExamId)
+            loadExams(selClassId, selCsId)
+            return
+          } catch (err2) {
+            setQError(extractApiError(err2, lang === 'id' ? 'Gagal menambah soal essay.' : 'Failed to add essay question.'))
+            return
+          }
+        }
+        setQError(extractApiError(err, lang === 'id' ? 'Gagal menambah soal essay.' : 'Failed to add essay question.'))
+      } finally {
+        setQSaving(false)
+      }
+      return
+    }
+
     const opts = [
       { letter: 'A', text: qForm.optA.trim() },
       { letter: 'B', text: qForm.optB.trim() },
@@ -372,10 +660,6 @@ export default function TutorClass() {
       { letter: 'D', text: qForm.optD.trim() },
     ].filter((o) => o.text !== '')
 
-    if (!qForm.text.trim()) {
-      setQError(lang === 'id' ? 'Pertanyaan wajib diisi.' : 'Question text is required.')
-      return
-    }
     if (opts.length < 2) {
       setQError(lang === 'id' ? 'Minimal 2 opsi jawaban harus diisi.' : 'At least 2 options are required.')
       return
@@ -389,6 +673,7 @@ export default function TutorClass() {
     try {
       await addExamQuestion(selExamId, {
         text: qForm.text.trim(),
+        question_type: 'multiple_choice',
         options: opts,
         correct_letter: qForm.correct_letter,
       })
@@ -413,6 +698,169 @@ export default function TutorClass() {
     }
   }
 
+  // ── Bulk Import Word / Excel ─────────────────────────────────────────────────
+  const [importFile, setImportFile] = useState(null)
+  const [importing, setImporting]   = useState(false)
+  const [importMsg, setImportMsg]   = useState('')
+  const importInputRef              = useRef(null)
+
+  const handleImportQuestions = async () => {
+    if (!selExamId || !importFile) return
+    setQError('')
+    setImportMsg('')
+    setImporting(true)
+    try {
+      const fd = new FormData()
+      fd.append('file', importFile)
+      const res = await importExamQuestions(selExamId, fd)
+      const cnt = res.data?.data?.imported_count ?? 0
+      setImportMsg(res.data?.message || (lang === 'id' ? `Berhasil mengimpor ${cnt} soal.` : `Successfully imported ${cnt} questions.`))
+      setImportFile(null)
+      if (importInputRef.current) importInputRef.current.value = ''
+      loadQuestions(selExamId)
+      loadExams(selClassId, selCsId)
+    } catch (err) {
+      const status = err.response?.status
+      if (status === 404 || status === 405) {
+        try {
+          const parsed = await parseQuestionsFileClient(importFile)
+          if (parsed && parsed.length > 0) {
+            for (const q of parsed) {
+              await addExamQuestion(selExamId, q)
+            }
+            setImportMsg(lang === 'id' ? `Berhasil mengimpor ${parsed.length} soal.` : `Successfully imported ${parsed.length} questions.`)
+            setImportFile(null)
+            if (importInputRef.current) importInputRef.current.value = ''
+            loadQuestions(selExamId)
+            loadExams(selClassId, selCsId)
+            return
+          }
+        } catch {
+          // fallback error shown below
+        }
+      }
+      setQError(extractApiError(err, lang === 'id' ? 'Gagal mengimpor soal dari file.' : 'Failed to import questions from file.'))
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  const handleDownloadCsvTemplate = () => {
+    const csv = [
+      'Pertanyaan,Opsi A,Opsi B,Opsi C,Opsi D,Kunci',
+      '"Berapa hasil 2 + 3?","4","5","6","7","B"',
+      '"Ibu kota Indonesia adalah?","Bandung","Jakarta","Surabaya","Medan","B"',
+    ].join('\n')
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'template-soal-bims.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  const handleDownloadWordTemplate = () => {
+    const blob = buildDocxBlob([
+      'TEMPLATE SOAL BIMS (WORD .DOCX)',
+      'Petunjuk: Tulis soal bernomor (1., 2., ...), opsi A-D (atau E), lalu baris "Jawaban: <Huruf>" di bawah setiap soal.',
+      '',
+      '1. Berapa hasil dari 2 + 3?',
+      'A. 4',
+      'B. 5',
+      'C. 6',
+      'D. 7',
+      'Jawaban: B',
+      '',
+      '2. Ibu kota negara Indonesia adalah?',
+      'A. Bandung',
+      'B. Jakarta',
+      'C. Surabaya',
+      'D. Medan',
+      'Jawaban: B',
+      '',
+      '3. Planet terdekat dengan Matahari adalah?',
+      'A. Merkurius',
+      'B. Venus',
+      'C. Bumi',
+      'D. Mars',
+      'Jawaban: A',
+    ])
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    a.download = 'template-soal-bims.docx'
+    a.click()
+    URL.revokeObjectURL(url)
+  }
+
+  // ── Update minggu untuk Materi / Quiz / Ujian ───────────────────────────────
+  const handleUpdateMaterialWeek = async (materialId, weekVal) => {
+    try {
+      await updateMaterial(materialId, { week_number: weekVal ? Number(weekVal) : null })
+      loadMaterials(selClassId, selCsId)
+    } catch { /* ignore */ }
+  }
+
+  const handleUpdateExamWeek = async (examItem, weekVal) => {
+    try {
+      await updateExam(examItem.id, {
+        title: examItem.title,
+        exam_type: examItem.exam_type ?? 'exam',
+        duration_minutes: examItem.duration_minutes,
+        week_number: weekVal ? Number(weekVal) : null,
+      })
+      loadExams(selClassId, selCsId)
+    } catch { /* ignore */ }
+  }
+
+  // ── Koreksi Essay Modal ──────────────────────────────────────────────────────
+  const [gradeModal, setGradeModal]     = useState(null) // { result_id, student_name, exam_title, total_questions, mcq_correct, essay_questions: [] }
+  const [gradeLoading, setGradeLoading] = useState(false)
+  const [gradeSaving, setGradeSaving]   = useState(false)
+  const [customScore, setCustomScore]   = useState('')
+
+  const openGradeModal = async (resultId) => {
+    if (!resultId) return
+    setGradeLoading(true)
+    setCustomScore('')
+    try {
+      const r = await getEssaySubmission(resultId)
+      const d = r.data?.data ?? r.data
+      setGradeModal(d)
+    } catch {
+      setGradeModal(null)
+    } finally {
+      setGradeLoading(false)
+    }
+  }
+
+  const toggleEssayCorrect = (qId, val) => {
+    setGradeModal((m) => m ? ({
+      ...m,
+      essay_questions: m.essay_questions.map((eq) =>
+        eq.question_id === qId ? { ...eq, is_correct: val } : eq
+      ),
+    }) : null)
+  }
+
+  const handleSaveEssayGrade = async () => {
+    if (!gradeModal) return
+    setGradeSaving(true)
+    try {
+      await gradeEssaySubmission(gradeModal.result_id, {
+        grades: gradeModal.essay_questions.map((eq) => ({
+          question_id: eq.question_id,
+          is_correct: Boolean(eq.is_correct),
+        })),
+        ...(customScore !== '' ? { custom_score: Number(customScore) } : {}),
+      })
+      setGradeModal(null)
+      if (selClassId) loadResults(selClassId, filterExamId)
+    } catch { /* ignore */ }
+    finally { setGradeSaving(false) }
+  }
+
   const setEF = (key) => (e) => setExamForm((f) => ({ ...f, [key]: e.target.value }))
 
   const handleSaveDraft = async () => {
@@ -427,11 +875,24 @@ export default function TutorClass() {
         week_number: examForm.week_number ? Number(examForm.week_number) : null,
       }
       if (selExamId) {
-        await updateExam(selExamId, payload)
+        const r = await updateExam(selExamId, payload)
+        const updated = r.data?.data ?? r.data
+        if (updated?.start_time || updated?.opens_at) {
+          setExamForm((f) => ({
+            ...f,
+            opens_at: toLocalInput(updated.opens_at ?? updated.start_time),
+            closes_at: toLocalInput(updated.closes_at ?? updated.end_time),
+          }))
+        }
       } else {
         const r = await createExam(selClassId, payload)
         const newExam = r.data.data ?? r.data
         setSelExamId(newExam.id)
+        setExamForm((f) => ({
+          ...f,
+          opens_at: toLocalInput(newExam.opens_at ?? newExam.start_time),
+          closes_at: toLocalInput(newExam.closes_at ?? newExam.end_time),
+        }))
       }
       setExamSuccess('Tersimpan.')
       loadExams(selClassId, selCsId)
@@ -460,7 +921,8 @@ export default function TutorClass() {
     }
   }
 
-  const canPublish = selExam?.status === 'draft' && selExam?.question_count > 0
+  const isPublished = selExam?.status === 'published' || selExam?.status === 'closed'
+  const canPublish = selExam?.status === 'draft' && (selExam?.question_count > 0 || questions.length > 0)
 
   // ── Results ──────────────────────────────────────────────────────────────────
   const [results, setResults]           = useState([])
@@ -803,11 +1265,29 @@ export default function TutorClass() {
                             {isPDF ? 'PDF' : kind === 'VIDEO' ? 'Video' : kind}
                           </span>
                           <div className="flex-1 min-w-[200px] flex flex-col gap-0.5">
-                            <span className="font-bold text-[15px]">{m.title}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="font-bold text-[15px]">{m.title}</span>
+                              {m.week_number && (
+                                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0]">
+                                  {lang === 'id' ? `Minggu ${String(m.week_number).padStart(2, '0')}` : `Week #${m.week_number}`}
+                                </span>
+                              )}
+                            </div>
                             <span className="text-[13px] text-[#5F6368]">
                               {[m.file_size_label, fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
                             </span>
                           </div>
+                          <select
+                            aria-label={`Week for ${m.title}`}
+                            value={m.week_number ?? ''}
+                            onChange={(e) => handleUpdateMaterialWeek(m.id, e.target.value)}
+                            className="h-9 border border-[#E6E6EA] rounded-lg px-2 text-xs font-semibold text-[#374151] bg-white cursor-pointer"
+                          >
+                            <option value="">{lang === 'id' ? 'Umum' : 'General'}</option>
+                            {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
+                              <option key={w} value={w}>{lang === 'id' ? `Minggu ${String(w).padStart(2, '0')}` : `Week #${w}`}</option>
+                            ))}
+                          </select>
                           <button
                             type="button"
                             aria-label={`${t.more}: ${m.title}`}
@@ -898,13 +1378,15 @@ export default function TutorClass() {
                     {/* Publish readiness */}
                     {selExam && (
                       <div role="status" className={`px-3.5 py-3 rounded-[10px] text-sm leading-relaxed ${
-                        canPublish
+                        isPublished || canPublish
                           ? 'bg-[#E6F4EA] text-[#1E6B3A]'
                           : 'bg-[#FCEFC9] text-[#4A3A12]'
                       }`}>
-                        {canPublish ? t.cantPublishOk : (
-                          <><strong>{t.cantPublish}</strong> {lang === 'id' ? 'Belum ada soal yang ditambahkan.' : 'No questions added yet.'}</>
-                        )}
+                        {isPublished
+                          ? (lang === 'id' ? 'Sudah diterbitkan ke siswa.' : 'Published to students.')
+                          : canPublish
+                            ? t.cantPublishOk
+                            : (<><strong>{t.cantPublish}</strong> {lang === 'id' ? 'Belum ada soal yang ditambahkan.' : 'No questions added yet.'}</>)}
                       </div>
                     )}
 
@@ -1067,20 +1549,212 @@ export default function TutorClass() {
                     {/* Bank Soal / Question Editor */}
                     {selExamId && (
                       <div className="mt-2 pt-5 border-t border-[#E6E6EA] flex flex-col gap-4">
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-3">
                           <h3 className="m-0 text-[16px] font-extrabold text-[#111827]">
                             {lang === 'id' ? `Daftar Soal (${questions.length})` : `Questions (${questions.length})`}
                           </h3>
+                          {/* Option selector: Upload / Pilgan / Essay */}
+                          <div className="inline-flex items-center gap-1 bg-[#F3F4F6] p-1 rounded-xl">
+                            {[
+                              ['upload', lang === 'id' ? 'Upload Word / Excel' : 'Upload File'],
+                              ['pilgan', lang === 'id' ? 'Pilihan Ganda' : 'Multiple Choice'],
+                              ['essay', 'Essay'],
+                            ].map(([mode, label]) => (
+                              <button
+                                key={mode}
+                                type="button"
+                                onClick={() => { setQMode(mode); setQError(''); setImportMsg('') }}
+                                className={`px-3 py-1.5 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
+                                  qMode === mode
+                                    ? 'bg-white text-[#0D47A1] shadow-sm'
+                                    : 'bg-transparent text-[#6B7280] hover:text-[#111827]'
+                                }`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
+
+                        {/* Mode 1: Upload Word / Excel */}
+                        {qMode === 'upload' && (
+                          <div className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-4 flex flex-col gap-3">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[13px] font-extrabold text-[#111827]">
+                                {lang === 'id' ? 'Import Soal Massal (Word .docx / Excel .xlsx / .csv)' : 'Bulk Import Questions (Word .docx / Excel .xlsx / .csv)'}
+                              </span>
+                              <div className="flex flex-wrap gap-2">
+                                <button
+                                  type="button"
+                                  onClick={handleDownloadWordTemplate}
+                                  className="text-xs font-bold text-[#0F766E] bg-[#CCFBF1] hover:opacity-90 px-3 py-1.5 rounded-lg border-0 cursor-pointer"
+                                >
+                                  {lang === 'id' ? 'Unduh Template Word (.docx)' : 'Download Word Template (.docx)'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={handleDownloadCsvTemplate}
+                                  className="text-xs font-bold text-[#1565C0] bg-[#EEF4FF] hover:bg-[#DBEAFE] px-3 py-1.5 rounded-lg border-0 cursor-pointer"
+                                >
+                                  {lang === 'id' ? 'Unduh Template Excel/CSV' : 'Download Excel/CSV Template'}
+                                </button>
+                              </div>
+                            </div>
+                            <p className="m-0 text-[12px] text-[#64748B] leading-relaxed">
+                              {lang === 'id'
+                                ? 'Format Word (.docx): baris soal, lalu A. ..., B. ..., C. ..., D. ..., lalu "Jawaban: B". Format Excel/CSV: kolom Pertanyaan | Opsi A | Opsi B | Opsi C | Opsi D | Kunci.'
+                                : 'Word (.docx): question line, A. ..., B. ..., C. ..., D. ..., then "Answer: B". Excel/CSV: Question | Option A | Option B | Option C | Option D | Key.'}
+                            </p>
+                            <div className="flex flex-wrap items-center gap-2.5">
+                              <input
+                                ref={importInputRef}
+                                type="file"
+                                accept=".docx,.xlsx,.csv,.txt"
+                                onChange={(e) => { setImportFile(e.target.files?.[0] ?? null); setImportMsg(''); setQError('') }}
+                                className="text-xs text-[#374151] file:mr-2.5 file:py-1.5 file:px-3 file:rounded-lg file:border file:border-[#D1D5DB] file:text-xs file:font-bold file:bg-white file:text-[#111827] hover:file:bg-[#F3F4F6]"
+                              />
+                              <button
+                                type="button"
+                                onClick={handleImportQuestions}
+                                disabled={!importFile || importing}
+                                className="h-9 px-4 rounded-lg bg-[#0D47A1] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0a3880] disabled:opacity-50"
+                              >
+                                {importing ? t.saving : (lang === 'id' ? 'Import Soal' : 'Import Questions')}
+                              </button>
+                            </div>
+                            {importMsg && (
+                              <p className="m-0 text-xs font-bold text-[#1E6B3A]">{importMsg}</p>
+                            )}
+                            {qError && (
+                              <p className="m-0 text-xs font-semibold text-red-600">{qError}</p>
+                            )}
+                          </div>
+                        )}
+
+                        {/* Mode 2: Pilihan Ganda */}
+                        {qMode === 'pilgan' && (
+                          <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFF] p-4 flex flex-col gap-3">
+                            <h4 className="m-0 text-[14px] font-extrabold text-[#0D47A1]">
+                              {lang === 'id' ? '+ Tambah Soal Pilihan Ganda' : '+ Add Multiple-Choice Question'}
+                            </h4>
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[12px] font-bold text-[#374151]" htmlFor="q-text">
+                                {lang === 'id' ? 'Pertanyaan' : 'Question'}
+                              </label>
+                              <textarea
+                                id="q-text"
+                                rows={2}
+                                value={qForm.text}
+                                onChange={(e) => setQForm((f) => ({ ...f, text: e.target.value }))}
+                                placeholder={lang === 'id' ? 'Tulis pertanyaan soal…' : 'Enter question text…'}
+                                className="border border-[#C7C7CF] rounded-[10px] p-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1]"
+                              />
+                            </div>
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                              {['A', 'B', 'C', 'D'].map((letter) => (
+                                <div key={letter} className="flex items-center gap-2">
+                                  <input
+                                    type="radio"
+                                    name="q-correct"
+                                    aria-label={`Correct ${letter}`}
+                                    checked={qForm.correct_letter === letter}
+                                    onChange={() => setQForm((f) => ({ ...f, correct_letter: letter }))}
+                                    className="w-4 h-4 accent-[#0D47A1] flex-none cursor-pointer"
+                                  />
+                                  <span className="font-mono text-xs font-bold w-4">{letter}.</span>
+                                  <input
+                                    type="text"
+                                    value={qForm[`opt${letter}`]}
+                                    onChange={(e) => setQForm((f) => ({ ...f, [`opt${letter}`]: e.target.value }))}
+                                    placeholder={lang === 'id' ? `Opsi ${letter}` : `Option ${letter}`}
+                                    className="flex-1 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm bg-white focus:outline-none focus:border-[#0D47A1]"
+                                  />
+                                </div>
+                              ))}
+                            </div>
+                            {qError && (
+                              <p className="m-0 text-xs font-semibold text-red-600">{qError}</p>
+                            )}
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={handleAddQuestion}
+                                disabled={qSaving}
+                                className="h-10 px-4 rounded-[10px] bg-[#1565C0] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0D47A1] disabled:opacity-60"
+                              >
+                                {qSaving ? t.saving : (lang === 'id' ? '+ Tambah Soal Pilgan' : '+ Add Question')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Mode 3: Essay */}
+                        {qMode === 'essay' && (
+                          <div className="rounded-xl border border-[#CCFBF1] bg-[#F0FDFA] p-4 flex flex-col gap-3">
+                            <h4 className="m-0 text-[14px] font-extrabold text-[#0F766E]">
+                              {lang === 'id' ? '+ Tambah Soal Essay' : '+ Add Essay Question'}
+                            </h4>
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[12px] font-bold text-[#374151]" htmlFor="q-essay-text">
+                                {lang === 'id' ? 'Pertanyaan Essay' : 'Essay Question'}
+                              </label>
+                              <textarea
+                                id="q-essay-text"
+                                rows={3}
+                                value={qForm.text}
+                                onChange={(e) => setQForm((f) => ({ ...f, text: e.target.value }))}
+                                placeholder={lang === 'id' ? 'Tulis pertanyaan essay…' : 'Enter essay question…'}
+                                className="border border-[#C7C7CF] rounded-[10px] p-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0F766E]"
+                              />
+                            </div>
+                            <div className="flex flex-col gap-1">
+                              <label className="text-[12px] font-bold text-[#374151]" htmlFor="q-essay-key">
+                                {lang === 'id' ? 'Kunci / Referensi Jawaban (opsional)' : 'Answer Key / Rubric (optional)'}
+                              </label>
+                              <textarea
+                                id="q-essay-key"
+                                rows={2}
+                                value={essayKey}
+                                onChange={(e) => setEssayKey(e.target.value)}
+                                placeholder={lang === 'id' ? 'Kosongkan jika dinilai manual atau bebas…' : 'Leave blank for open-ended grading…'}
+                                className="border border-[#C7C7CF] rounded-[10px] p-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0F766E]"
+                              />
+                            </div>
+                            {qError && (
+                              <p className="m-0 text-xs font-semibold text-red-600">{qError}</p>
+                            )}
+                            <div className="flex justify-end">
+                              <button
+                                type="button"
+                                onClick={handleAddQuestion}
+                                disabled={qSaving}
+                                className="h-10 px-4 rounded-[10px] bg-[#0F766E] text-white font-bold text-xs border-0 cursor-pointer hover:opacity-90 disabled:opacity-60"
+                              >
+                                {qSaving ? t.saving : (lang === 'id' ? '+ Tambah Soal Essay' : '+ Add Essay')}
+                              </button>
+                            </div>
+                          </div>
+                        )}
 
                         {qLoading ? (
                           <Spinner label={t.loading} />
                         ) : questions.length > 0 && (
                           <div className="flex flex-col gap-2.5">
-                            {questions.map((q, idx) => (
+                            {questions.map((q, idx) => {
+                              const isEssayQ = q.question_type === 'essay' || String(q.text || '').startsWith('[ESSAY] ')
+                              const displayQ = String(q.text || '').replace(/^\[ESSAY\]\s*/, '')
+                              const essayRef = q.essay_answer_key || (isEssayQ ? q.options?.[0]?.text : '')
+                              return (
                               <div key={q.id} className="rounded-xl border border-[#E5E7EB] bg-[#FAFAFB] p-3.5 flex flex-col gap-2">
                                 <div className="flex items-start justify-between gap-2">
-                                  <p className="m-0 text-sm font-bold text-[#111827]">{idx + 1}. {q.text}</p>
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
+                                      isEssayQ ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                                    }`}>
+                                      {isEssayQ ? 'Essay' : 'Pilgan'}
+                                    </span>
+                                    <p className="m-0 text-sm font-bold text-[#111827]">{idx + 1}. {displayQ}</p>
+                                  </div>
                                   <button
                                     type="button"
                                     onClick={() => handleDeleteQuestion(q.id)}
@@ -1089,86 +1763,222 @@ export default function TutorClass() {
                                     {lang === 'id' ? 'Hapus' : 'Delete'}
                                   </button>
                                 </div>
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                                  {(q.options ?? []).map((opt) => (
-                                    <div
-                                      key={opt.id ?? opt.letter}
-                                      className={`px-2.5 py-1.5 rounded-lg border ${
-                                        opt.is_correct
-                                          ? 'bg-[#E6F4EA] border-[#CEEAD6] text-[#1E6B3A] font-bold'
-                                          : 'bg-white border-[#E5E7EB] text-[#4B5563]'
-                                      }`}
-                                    >
-                                      <span className="font-mono font-bold mr-1.5">{opt.letter}.</span>
-                                      {opt.text}
-                                      {opt.is_correct && ' ✓'}
-                                    </div>
-                                  ))}
-                                </div>
+                                {isEssayQ ? (
+                                  essayRef && essayRef !== '(Jawaban Essay)' && (
+                                    <p className="m-0 text-xs text-[#4B5563]">
+                                      <strong>{lang === 'id' ? 'Kunci:' : 'Key:'}</strong> {essayRef}
+                                    </p>
+                                  )
+                                ) : (
+                                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                                    {(q.options ?? []).map((opt) => (
+                                      <div
+                                        key={opt.id ?? opt.letter}
+                                        className={`px-2.5 py-1.5 rounded-lg border ${
+                                          opt.is_correct
+                                            ? 'bg-[#E6F4EA] border-[#CEEAD6] text-[#1E6B3A] font-bold'
+                                            : 'bg-white border-[#E5E7EB] text-[#4B5563]'
+                                        }`}
+                                      >
+                                        <span className="font-mono font-bold mr-1.5">{opt.letter}.</span>
+                                        {opt.text}
+                                        {opt.is_correct && ' ✓'}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
-                            ))}
+                              )
+                            })}
                           </div>
                         )}
-
-                        {/* Form Tambah Soal */}
-                        <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFF] p-4 flex flex-col gap-3">
-                          <h4 className="m-0 text-[14px] font-extrabold text-[#0D47A1]">
-                            {lang === 'id' ? '+ Tambah Soal Pilihan Ganda' : '+ Add Multiple-Choice Question'}
-                          </h4>
-                          <div className="flex flex-col gap-1">
-                            <label className="text-[12px] font-bold text-[#374151]" htmlFor="q-text">
-                              {lang === 'id' ? 'Pertanyaan' : 'Question'}
-                            </label>
-                            <textarea
-                              id="q-text"
-                              rows={2}
-                              value={qForm.text}
-                              onChange={(e) => setQForm((f) => ({ ...f, text: e.target.value }))}
-                              placeholder={lang === 'id' ? 'Tulis pertanyaan soal…' : 'Enter question text…'}
-                              className="border border-[#C7C7CF] rounded-[10px] p-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1]"
-                            />
-                          </div>
-                          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                            {['A', 'B', 'C', 'D'].map((letter) => (
-                              <div key={letter} className="flex items-center gap-2">
-                                <input
-                                  type="radio"
-                                  name="q-correct"
-                                  aria-label={`Correct ${letter}`}
-                                  checked={qForm.correct_letter === letter}
-                                  onChange={() => setQForm((f) => ({ ...f, correct_letter: letter }))}
-                                  className="w-4 h-4 accent-[#0D47A1] flex-none cursor-pointer"
-                                />
-                                <span className="font-mono text-xs font-bold w-4">{letter}.</span>
-                                <input
-                                  type="text"
-                                  value={qForm[`opt${letter}`]}
-                                  onChange={(e) => setQForm((f) => ({ ...f, [`opt${letter}`]: e.target.value }))}
-                                  placeholder={lang === 'id' ? `Opsi ${letter}` : `Option ${letter}`}
-                                  className="flex-1 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm bg-white focus:outline-none focus:border-[#0D47A1]"
-                                />
-                              </div>
-                            ))}
-                          </div>
-                          {qError && (
-                            <p className="m-0 text-xs font-semibold text-red-600">{qError}</p>
-                          )}
-                          <div className="flex justify-end">
-                            <button
-                              type="button"
-                              onClick={handleAddQuestion}
-                              disabled={qSaving}
-                              className="h-10 px-4 rounded-[10px] bg-[#1565C0] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0D47A1] disabled:opacity-60"
-                            >
-                              {qSaving ? t.saving : (lang === 'id' ? '+ Tambah Soal' : '+ Add Question')}
-                            </button>
-                          </div>
-                        </div>
                       </div>
                     )}
                   </section>
                 )}
               </div>
+            )}
+
+            {/* ── Tab: Weekly Plan (Struktur Mingguan LMS) ─────────────── */}
+            {tab === 'weeks' && (
+              <section className="flex flex-col gap-4">
+                <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h2 className="m-0 text-[19px] font-extrabold text-[#111827]">
+                      {lang === 'id' ? 'Struktur Pembelajaran Per Minggu' : 'Weekly Course Structure'}
+                    </h2>
+                    <p className="m-0 text-[13px] text-[#5F6368] mt-0.5">
+                      {lang === 'id'
+                        ? 'Atur penempatan Materi, Quiz, dan Ujian pada masing-masing minggu.'
+                        : 'Organize Materials, Quizzes, and Exams into weekly sections.'}
+                    </p>
+                  </div>
+                </div>
+
+                {(() => {
+                  const weekMap = new Map()
+                  for (let w = 1; w <= 16; w++) {
+                    weekMap.set(w, { week: w, materials: [], quizzes: [], exams: [] })
+                  }
+                  weekMap.set(0, { week: 0, materials: [], quizzes: [], exams: [] })
+
+                  for (const m of materials) {
+                    const wk = m.week_number ? Number(m.week_number) : 0
+                    if (!weekMap.has(wk)) weekMap.set(wk, { week: wk, materials: [], quizzes: [], exams: [] })
+                    weekMap.get(wk).materials.push(m)
+                  }
+                  for (const e of exams) {
+                    const wk = e.week_number ? Number(e.week_number) : 0
+                    if (!weekMap.has(wk)) weekMap.set(wk, { week: wk, materials: [], quizzes: [], exams: [] })
+                    if ((e.exam_type ?? 'exam') === 'quiz') weekMap.get(wk).quizzes.push(e)
+                    else weekMap.get(wk).exams.push(e)
+                  }
+
+                  const nonEmptyWeeks = Array.from(weekMap.values()).filter(
+                    (w) => w.week <= 4 || w.materials.length > 0 || w.quizzes.length > 0 || w.exams.length > 0
+                  )
+
+                  return nonEmptyWeeks.map(({ week, materials: wMats, quizzes: wQuizzes, exams: wExams }) => {
+                    const label = week === 0
+                      ? (lang === 'id' ? 'Umum (Belum Masuk Minggu)' : 'General (Unassigned)')
+                      : (lang === 'id' ? `Minggu Ke-${String(week).padStart(2, '0')}` : `Week #${String(week).padStart(2, '0')}`)
+
+                    return (
+                      <div key={week} className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
+                        <div className="px-6 py-4 bg-[#FFF8F6] border-b border-[#ECECF0] flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5">
+                            <span className="font-extrabold text-[16px] text-[#111827]">{label}</span>
+                            <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white border border-[#E5E7EB] text-[#4B5563]">
+                              {wMats.length} Materi · {wQuizzes.length} Quiz · {wExams.length} Ujian
+                            </span>
+                          </div>
+                          {week > 0 && (
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() => { setMatWeek(String(week)); setTab('mat') }}
+                                className="h-8 px-3 rounded-lg bg-white border border-[#D1D5DB] text-[#111827] text-xs font-bold cursor-pointer hover:border-[#0D47A1]"
+                              >
+                                + Materi
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelExamId(null)
+                                  setShowNewExam(true)
+                                  setExamForm({ title: '', exam_type: 'quiz', week_number: String(week), duration_minutes: 15, opens_at: '', closes_at: '', max_attempts: 2, grading_method: 'highest', count_toward_grade: true })
+                                  setTab('exam')
+                                }}
+                                className="h-8 px-3 rounded-lg bg-[#CCFBF1] border-0 text-[#0F766E] text-xs font-bold cursor-pointer hover:opacity-90"
+                              >
+                                + Quiz
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelExamId(null)
+                                  setShowNewExam(true)
+                                  setExamForm({ title: '', exam_type: 'exam', week_number: String(week), duration_minutes: 60, opens_at: '', closes_at: '', max_attempts: 1, grading_method: 'highest', count_toward_grade: true })
+                                  setTab('exam')
+                                }}
+                                className="h-8 px-3 rounded-lg bg-[#DBEAFE] border-0 text-[#1D4ED8] text-xs font-bold cursor-pointer hover:opacity-90"
+                              >
+                                + Ujian
+                              </button>
+                            </div>
+                          )}
+                        </div>
+
+                        <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                          {/* Column 1: Materi */}
+                          <div className="rounded-xl border border-[#E5E7EB] p-3.5 bg-[#FAFAFB] flex flex-col gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#6B7280]">
+                              {lang === 'id' ? 'Materi' : 'Materials'} ({wMats.length})
+                            </span>
+                            {wMats.length === 0 ? (
+                              <span className="text-xs text-[#9CA3AF]">—</span>
+                            ) : wMats.map((m) => (
+                              <div key={m.id} className="bg-white border border-[#E5E7EB] rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                <span className="text-xs font-bold text-[#111827] truncate">{m.title}</span>
+                                <select
+                                  value={m.week_number ?? ''}
+                                  onChange={(e) => handleUpdateMaterialWeek(m.id, e.target.value)}
+                                  className="h-7 border border-[#E5E7EB] rounded text-[11px] px-1 bg-white"
+                                >
+                                  <option value="">Umum</option>
+                                  {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
+                                    <option key={n} value={n}>M{n}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Column 2: Quiz */}
+                          <div className="rounded-xl border border-[#CCFBF1] p-3.5 bg-[#F0FDFA] flex flex-col gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#0F766E]">
+                              Quiz ({wQuizzes.length})
+                            </span>
+                            {wQuizzes.length === 0 ? (
+                              <span className="text-xs text-[#9CA3AF]">—</span>
+                            ) : wQuizzes.map((q) => (
+                              <div key={q.id} className="bg-white border border-[#99F6E4] rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => { setSelExamId(q.id); setShowNewExam(false); setTab('exam') }}
+                                  className="text-xs font-bold text-[#111827] hover:text-[#0F766E] bg-transparent border-0 p-0 text-left cursor-pointer truncate"
+                                >
+                                  {q.title}
+                                </button>
+                                <select
+                                  value={q.week_number ?? ''}
+                                  onChange={(e) => handleUpdateExamWeek(q, e.target.value)}
+                                  className="h-7 border border-[#E5E7EB] rounded text-[11px] px-1 bg-white"
+                                >
+                                  <option value="">Umum</option>
+                                  {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
+                                    <option key={n} value={n}>M{n}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))}
+                          </div>
+
+                          {/* Column 3: Ujian */}
+                          <div className="rounded-xl border border-[#DBEAFE] p-3.5 bg-[#EFF6FF] flex flex-col gap-2">
+                            <span className="text-xs font-extrabold uppercase tracking-wider text-[#1D4ED8]">
+                              {lang === 'id' ? 'Ujian' : 'Exams'} ({wExams.length})
+                            </span>
+                            {wExams.length === 0 ? (
+                              <span className="text-xs text-[#9CA3AF]">—</span>
+                            ) : wExams.map((ex) => (
+                              <div key={ex.id} className="bg-white border border-[#BFDBFE] rounded-lg p-2.5 flex items-center justify-between gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => { setSelExamId(ex.id); setShowNewExam(false); setTab('exam') }}
+                                  className="text-xs font-bold text-[#111827] hover:text-[#1D4ED8] bg-transparent border-0 p-0 text-left cursor-pointer truncate"
+                                >
+                                  {ex.title}
+                                </button>
+                                <select
+                                  value={ex.week_number ?? ''}
+                                  onChange={(e) => handleUpdateExamWeek(ex, e.target.value)}
+                                  className="h-7 border border-[#E5E7EB] rounded text-[11px] px-1 bg-white"
+                                >
+                                  <option value="">Umum</option>
+                                  {Array.from({ length: 16 }, (_, i) => i + 1).map((n) => (
+                                    <option key={n} value={n}>M{n}</option>
+                                  ))}
+                                </select>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                })()}
+              </section>
             )}
 
             {/* ── Tab: Results & Students ────────────────────────────────── */}
@@ -1219,23 +2029,54 @@ export default function TutorClass() {
                           <th className="px-6 py-3 font-bold">{t.colName}</th>
                           <th className="px-3 py-3 font-bold">{t.colStatus}</th>
                           <th className="px-6 py-3 font-bold">{t.colScore}</th>
+                          <th className="px-6 py-3 font-bold text-right">{lang === 'id' ? 'Aksi' : 'Action'}</th>
                         </tr>
                       </thead>
                       <tbody>
                         {results.map((r) => {
+                          const needsGrading = r.status === 'needs_grading'
                           const submitted = r.status === 'submitted'
                           return (
                             <tr key={r.id} className="border-t border-[#F2F2F5]">
-                              <td className="px-6 py-3.5 font-semibold">{r.name}</td>
+                              <td className="px-6 py-3.5">
+                                <div className="font-semibold text-[#111827]">{r.name}</div>
+                                {r.exam_title && <div className="text-xs text-[#6B7280]">{r.exam_title}</div>}
+                              </td>
                               <td className="px-3 py-3.5">
                                 <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${
-                                  submitted ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#FDE7E5] text-[#8A1C12]'
+                                  needsGrading
+                                    ? 'bg-[#FEF3C7] text-[#92400E]'
+                                    : submitted
+                                      ? 'bg-[#E6F4EA] text-[#1E6B3A]'
+                                      : 'bg-[#FDE7E5] text-[#8A1C12]'
                                 }`}>
-                                  {submitted ? t.sSubmitted : t.sNotTaken}
+                                  {needsGrading
+                                    ? (lang === 'id' ? 'Perlu Koreksi Essay' : 'Needs Essay Grading')
+                                    : submitted ? t.sSubmitted : t.sNotTaken}
                                 </span>
                               </td>
                               <td className="px-6 py-3.5 font-mono font-semibold">
-                                {r.score != null ? r.score : '—'}
+                                {needsGrading
+                                  ? (lang === 'id' ? 'Menunggu' : 'Pending')
+                                  : (r.score != null ? r.score : '—')}
+                              </td>
+                              <td className="px-6 py-3.5 text-right">
+                                {r.result_id && (
+                                  <button
+                                    type="button"
+                                    onClick={() => openGradeModal(r.result_id)}
+                                    disabled={gradeLoading}
+                                    className={`h-8 px-3 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
+                                      needsGrading
+                                        ? 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
+                                        : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
+                                    }`}
+                                  >
+                                    {needsGrading
+                                      ? (lang === 'id' ? 'Koreksi Essay' : 'Grade Essay')
+                                      : (lang === 'id' ? 'Lihat / Edit Koreksi' : 'Review / Edit')}
+                                  </button>
+                                )}
                               </td>
                             </tr>
                           )
@@ -1245,6 +2086,112 @@ export default function TutorClass() {
                   </div>
                 )}
               </section>
+            )}
+
+            {/* Modal Koreksi Essay */}
+            {gradeModal && (
+              <div className="fixed inset-0 bg-[#1D1D1F]/55 flex items-center justify-center p-4 z-50">
+                <div className="w-full max-w-[640px] max-h-[85vh] overflow-y-auto bg-white rounded-2xl p-6 flex flex-col gap-4 shadow-2xl">
+                  <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
+                    <div>
+                      <h3 className="m-0 text-lg font-extrabold text-[#111827]">
+                        {lang === 'id' ? 'Koreksi Jawaban Essay' : 'Grade Essay Answers'}
+                      </h3>
+                      <p className="m-0 text-xs text-[#6B7280] mt-0.5">
+                        {gradeModal.student_name} · {gradeModal.exam_title} · PG Benar: {gradeModal.mcq_correct}/{gradeModal.total_questions}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setGradeModal(null)}
+                      className="text-sm font-bold text-[#6B7280] hover:text-[#111827] bg-transparent border-0 cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  </div>
+
+                  {gradeModal.essay_questions.length === 0 ? (
+                    <p className="m-0 text-sm text-[#6B7280]">
+                      {lang === 'id' ? 'Tidak ada soal essay pada ujian ini.' : 'No essay questions in this exam.'}
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-3">
+                      {gradeModal.essay_questions.map((eq, idx) => (
+                        <div key={eq.question_id} className="rounded-xl border border-[#E5E7EB] p-4 bg-[#FAFAFB] flex flex-col gap-2">
+                          <p className="m-0 text-sm font-bold text-[#111827]">Essay {idx + 1}: {eq.text}</p>
+                          {eq.essay_answer_key && (
+                            <p className="m-0 text-xs text-[#4B5563]">
+                              <strong>{lang === 'id' ? 'Kunci / Referensi:' : 'Reference:'}</strong> {eq.essay_answer_key}
+                            </p>
+                          )}
+                          <div className="p-3 rounded-lg bg-white border border-[#D1D5DB] text-sm text-[#111827] whitespace-pre-wrap">
+                            {eq.student_answer || <span className="text-[#9CA3AF] italic">(Kosong)</span>}
+                          </div>
+                          <div className="flex items-center gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleEssayCorrect(eq.question_id, true)}
+                              className={`h-8 px-3 rounded-lg text-xs font-bold border cursor-pointer ${
+                                eq.is_correct
+                                  ? 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A]'
+                                  : 'bg-white border-[#D1D5DB] text-[#4B5563]'
+                              }`}
+                            >
+                              ✓ {lang === 'id' ? 'Benar' : 'Correct'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => toggleEssayCorrect(eq.question_id, false)}
+                              className={`h-8 px-3 rounded-lg text-xs font-bold border cursor-pointer ${
+                                !eq.is_correct
+                                  ? 'bg-[#FDE7E5] border-[#B42318] text-[#B42318]'
+                                  : 'bg-white border-[#D1D5DB] text-[#4B5563]'
+                              }`}
+                            >
+                              ✕ {lang === 'id' ? 'Salah' : 'Wrong'}
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="border-t border-[#E5E7EB] pt-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <label className="text-xs font-bold text-[#374151]" htmlFor="custom-score">
+                        {lang === 'id' ? 'Nilai Akhir (opsional):' : 'Final Score (optional):'}
+                      </label>
+                      <input
+                        id="custom-score"
+                        type="number"
+                        min={0}
+                        max={100}
+                        placeholder={String(Math.round(((gradeModal.mcq_correct + gradeModal.essay_questions.filter((e) => e.is_correct).length) / Math.max(1, gradeModal.total_questions)) * 100))}
+                        value={customScore}
+                        onChange={(e) => setCustomScore(e.target.value)}
+                        className="w-24 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm font-mono"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setGradeModal(null)}
+                        className="h-10 px-4 rounded-xl border border-[#D1D5DB] bg-white text-[#374151] font-bold text-xs cursor-pointer"
+                      >
+                        {lang === 'id' ? 'Batal' : 'Cancel'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleSaveEssayGrade}
+                        disabled={gradeSaving}
+                        className="h-10 px-5 rounded-xl bg-[#0D47A1] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0a3880] disabled:opacity-60"
+                      >
+                        {gradeSaving ? t.saving : (lang === 'id' ? 'Simpan & Terbitkan Nilai' : 'Save & Publish Grade')}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </div>
             )}
           </>
         )}

@@ -157,6 +157,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Khusus Tutor, Admin Bimbel, Super Admin
     Route::middleware('role:tutor,admin_bimbel,super_admin')->group(function () {
         Route::get('/exams', [ExamController::class, 'index']);
+        Route::get('/exams/template/word', [ExamController::class, 'downloadWordTemplate']);
         Route::post('/exams', [ExamController::class, 'store']);
         Route::get('/exams/{id}', [ExamController::class, 'show']);
         Route::put('/exams/{id}', [ExamController::class, 'update']);
@@ -166,6 +167,7 @@ Route::middleware('auth:sanctum')->group(function () {
         // Bank Soal
         Route::get('/exams/{id}/questions', [ExamController::class, 'getQuestions']);
         Route::post('/exams/{id}/questions', [ExamController::class, 'addQuestion']);
+        Route::post('/exams/{id}/questions/import', [ExamController::class, 'importQuestions']);
         Route::delete('/exams/{id}/questions/{questionId}', [ExamController::class, 'deleteQuestion']);
 
         // Rekap Nilai
@@ -202,11 +204,14 @@ Route::middleware('auth:sanctum')->group(function () {
         // Materi Belajar (MR-4)
         Route::get('/classes/{classId}/materials', [MaterialController::class, 'getMaterialsByClass']);
         Route::post('/classes/{classId}/materials', [MaterialController::class, 'publishMaterial']);
+        Route::put('/materials/{materialId}', [MaterialController::class, 'updateMaterial']);
         Route::delete('/materials/{materialId}', [MaterialController::class, 'deleteMaterial']);
 
         // Rekap Nilai (MR-6)
         Route::get('/classes/{classId}/results', [ExamResultController::class, 'getClassResults']);
         Route::get('/classes/{classId}/results/export', [ExamResultController::class, 'exportClassResults']);
+        Route::get('/exam-results/{resultId}/essay', [ExamResultController::class, 'getEssaySubmission']);
+        Route::post('/exam-results/{resultId}/grade', [ExamResultController::class, 'gradeEssaySubmission']);
 
         // ── Alias tambahan yang dibutuhkan TutorClass.jsx ───────────────────────
         // GET /tutor/classes                      → kelas yang diampu tutor

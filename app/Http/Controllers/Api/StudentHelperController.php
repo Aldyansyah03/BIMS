@@ -133,6 +133,7 @@ class StudentHelperController extends Controller
         $limit = (int) $request->query('limit', 5);
 
         $results = ExamResult::where('user_id', $user->id)
+            ->where('is_graded', true)
             ->whereHas('exam', fn($q) => $q->where('count_toward_grade', true))
             ->with('exam:id,title,exam_type')
             ->orderBy('graded_at', 'desc')
