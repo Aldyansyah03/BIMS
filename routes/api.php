@@ -44,6 +44,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ========== FITUR INVOICE & LANGGANAN (MODUL 1) ==========
     Route::post('/checkout', [PaymentController::class, 'checkout']);
+    Route::post('/checkout/check', [PaymentController::class, 'checkCheckoutStatus']);
     Route::get('/my-invoices', [PaymentController::class, 'myInvoices']);      // Untuk Admin Bimbel
     Route::get('/admin/invoices', [PaymentController::class, 'allInvoices']);   // Untuk Super Admin
     

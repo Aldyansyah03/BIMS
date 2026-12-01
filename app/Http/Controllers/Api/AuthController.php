@@ -103,6 +103,26 @@ class AuthController extends Controller
             ], 401);
         }
 
+        // Sertakan langganan terbaru tenant & cek apakah sudah kedaluwarsa (TC-08)
+        if ($user->role !== 'super_admin' && $user->tenant) {
+            $latestSub = \App\Models\Subscription::with('package')
+                ->where('tenant_id', $user->tenant_id)
+                ->whereIn('status', ['aktif', 'kedaluwarsa', 'nonaktif', 'expired'])
+                ->latest('id')
+                ->first();
+
+            if ($latestSub && $latestSub->end_date && \Carbon\Carbon::parse($latestSub->end_date)->endOfDay()->isPast()) {
+                if ($latestSub->status === 'aktif') {
+                    $latestSub->update(['status' => 'kedaluwarsa']);
+                }
+                if ($user->tenant->status === 'aktif') {
+                    $user->tenant->update(['status' => 'nonaktif']);
+                }
+            }
+
+            $user->tenant->setRelation('latest_subscription', $latestSub);
+        }
+
         return response()->json([
             'success' => true,
             'data'    => $user

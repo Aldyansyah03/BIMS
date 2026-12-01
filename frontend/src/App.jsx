@@ -78,6 +78,27 @@ function Forbidden() {
   )
 }
 
+// ── Helper: cek apakah workspace pengguna dibatasi (pending / expired / rejected) ──
+function isWorkspaceRestricted(user) {
+  if (!user || user.role === 'super_admin') return false
+  const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
+  const subStatus = (user.tenant?.latest_subscription?.status || '').toLowerCase()
+  const endDate = user.tenant?.latest_subscription?.end_date
+  const isEndDatePast = endDate ? new Date(endDate).setHours(23, 59, 59, 999) < Date.now() : false
+
+  const isPending = status === 'menunggu' || status === 'pending'
+  const isExpired =
+    status === 'nonaktif' ||
+    status === 'expired' ||
+    status === 'kedaluwarsa' ||
+    subStatus === 'kedaluwarsa' ||
+    subStatus === 'expired' ||
+    isEndDatePast
+  const isRejected = status === 'ditolak' || status === 'rejected'
+
+  return isPending || isExpired || isRejected
+}
+
 // ── GuestRoute: redirect ke dashboard/onboarding kalau sudah login ────────────
 function GuestRoute({ children }) {
   const { user, loading } = useAuth()
@@ -90,8 +111,7 @@ function GuestRoute({ children }) {
       if (user.onboarding_step === 'complete_profile') return <Navigate to="/complete-profile" replace />
     }
 
-    const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-    if (user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')) {
+    if (isWorkspaceRestricted(user)) {
       return <Navigate to="/workspace-status" replace />
     }
     if (user.role === 'admin_bimbel') {
@@ -119,15 +139,15 @@ function ProtectedRoute({ children, allowedRoles, allowPending = false }) {
     if (user.onboarding_step === 'complete_profile') return <Navigate to="/complete-profile" replace />
   }
 
-  // Validasi status ruang kerja
+  // Validasi status ruang kerja (pending / kedaluwarsa / ditolak) — TC-08
   const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-  const isPending = user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')
+  const restricted = isWorkspaceRestricted(user)
 
-  if (isPending && !allowPending) {
+  if (restricted && !allowPending) {
     return <Navigate to="/workspace-status" replace />
   }
 
-  if (!isPending && allowPending && (status === 'aktif' || status === 'active')) {
+  if (!restricted && allowPending && (status === 'aktif' || status === 'active')) {
     const slug = user.tenant?.slug || (user.tenant?.name ? user.tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
     const dest = user.role === 'admin_bimbel' ? (slug ? `/${slug}/admin/dashboard` : '/admin/dashboard') : (ROLE_HOME[user.role] ?? '/')
     return <Navigate to={dest} replace />

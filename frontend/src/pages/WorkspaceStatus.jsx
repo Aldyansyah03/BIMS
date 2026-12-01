@@ -3,7 +3,12 @@ import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { getAdminBasePath } from '../utils/tenant'
+import { usePackages } from '../hooks/usePackages'
+import { extractApiError } from '../utils/i18n'
 import api from '../services/api'
+
+const formatPrice = (price) =>
+  new Intl.NumberFormat('id-ID', { style: 'currency', currency: 'IDR', minimumFractionDigits: 0 }).format(price)
 
 const TEXT = {
   en: {
@@ -13,7 +18,11 @@ const TEXT = {
     contact: 'Contact BIMS support',
     renewTitle: 'Renewal information',
     plan: 'Plan', perMonth: '/ month', ended: 'Ended on', billing: 'Billing', unpaid: 'Due',
-    renewHow: 'Transfer the monthly fee using the payment details in your invoice email. The Super Admin records it and your workspace reopens straight away.',
+    renewHow: 'Select a subscription package below and pay via Midtrans. Your workspace and all existing data reactivate automatically once payment succeeds.',
+    choosePkg: 'Choose renewal package',
+    renewBtn: 'Renew via Midtrans',
+    renewing: 'Opening Midtrans…',
+    tutorExpiredNote: 'Please contact your Bimbel Admin to renew the subscription.',
     tabs: {
       pending: 'Pending',
       expired: 'Expired',
@@ -58,7 +67,11 @@ const TEXT = {
     contact: 'Hubungi tim BIMS',
     renewTitle: 'Informasi perpanjangan',
     plan: 'Paket', perMonth: '/ bulan', ended: 'Berakhir pada', billing: 'Tagihan', unpaid: 'Jatuh tempo',
-    renewHow: 'Transfer biaya bulanan sesuai rincian pembayaran di email tagihan. Super Admin mencatatnya dan ruang kerja langsung dibuka kembali.',
+    renewHow: 'Pilih paket langganan di bawah dan bayar melalui Midtrans. Ruang kerja serta seluruh data lama otomatis aktif kembali setelah pembayaran berhasil.',
+    choosePkg: 'Pilih paket perpanjangan',
+    renewBtn: 'Perpanjang via Midtrans',
+    renewing: 'Membuka Midtrans…',
+    tutorExpiredNote: 'Silakan hubungi Admin Bimbel Anda untuk memperpanjang langganan.',
     tabs: {
       pending: 'Menunggu',
       expired: 'Kedaluwarsa',
@@ -123,17 +136,75 @@ const STATE_CONFIG = {
 
 export default function WorkspaceStatus() {
   const { lang, setLang } = useLang()
-  const { logout } = useAuth()
+  const { user, setUser, refreshUser, logout } = useAuth()
   const navigate = useNavigate()
+  const { packages } = usePackages()
 
   // Fetch workspace status dari BE berdasarkan tenant user yang login.
-  // Kalau user belum login atau tidak ada tenant, tampilkan status dari URL param / default.
-  const [wsStatus, setWsStatus]     = useState(null)   // data dari BE
+  const [wsStatus, setWsStatus]           = useState(null)
   const [statusLoading, setStatusLoading] = useState(true)
-  // Untuk prototype: bisa switch manual, tapi status real dari BE diutamakan
-  const [s, setS] = useState('pending') // prototype switcher
-  const realStatus = wsStatus?.status  // 'pending' | 'expired' | 'rejected' | 'denied' | null
-  const activeState = realStatus ?? s   // real status diutamakan kalau ada
+  const [selectedPkgId, setSelectedPkgId] = useState('')
+  const [renewing, setRenewing]           = useState(false)
+  const [renewError, setRenewError]       = useState('')
+  const [renewSuccess, setRenewSuccess]   = useState('')
+
+  useEffect(() => {
+    const snapScript = 'https://app.sandbox.midtrans.com/snap/snap.js'
+    const clientKey = import.meta.env.VITE_MIDTRANS_CLIENT_KEY || 'Mid-client-MGwYn96vhavRomEQ'
+    if (!document.querySelector(`script[src="${snapScript}"]`)) {
+      const script = document.createElement('script')
+      script.src = snapScript
+      script.setAttribute('data-client-key', clientKey)
+      script.async = true
+      document.body.appendChild(script)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (packages.length > 0 && !selectedPkgId) {
+      const lastPkgId = wsStatus?.package_id || user?.tenant?.latest_subscription?.package_id
+      const match = lastPkgId ? packages.find((p) => String(p.id) === String(lastPkgId)) : null
+      const chosen = match || packages.find((p) => p.is_featured) || packages[0]
+      if (chosen) setSelectedPkgId(String(chosen.id))
+    }
+  }, [packages, selectedPkgId, wsStatus?.package_id, user?.tenant?.latest_subscription?.package_id])
+
+  const redirectToHome = (userData) => {
+    const role = userData?.role
+    const tenant = userData?.tenant
+    if (role === 'admin_bimbel') {
+      const slug = tenant?.slug || (tenant?.name ? tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
+      navigate(slug ? `/${slug}/admin/dashboard` : '/admin/dashboard', { replace: true })
+    } else if (role === 'tutor') {
+      navigate('/tutor', { replace: true })
+    } else if (role === 'siswa' || role === 'student') {
+      navigate('/student', { replace: true })
+    } else {
+      navigate('/', { replace: true })
+    }
+  }
+
+  const mapTenantState = (tenant) => {
+    const raw = (tenant?.status || '').toLowerCase()
+    const subStatus = (tenant?.latest_subscription?.status || '').toLowerCase()
+    const endDate = tenant?.latest_subscription?.end_date
+    const isEndDatePast = endDate ? new Date(endDate).setHours(23, 59, 59, 999) < Date.now() : false
+
+    if (raw === 'ditolak' || raw === 'rejected') return 'rejected'
+    if (
+      raw === 'nonaktif' ||
+      raw === 'expired' ||
+      raw === 'kedaluwarsa' ||
+      subStatus === 'kedaluwarsa' ||
+      subStatus === 'expired' ||
+      isEndDatePast
+    ) {
+      return 'expired'
+    }
+    if (raw === 'menunggu' || raw === 'pending') return 'pending'
+    if (raw === 'aktif' || raw === 'active') return 'active'
+    return 'pending'
+  }
 
   const checkStatus = useCallback(() => {
     setStatusLoading(true)
@@ -142,21 +213,23 @@ export default function WorkspaceStatus() {
         const userData = r.data.data ?? r.data
         const tenant = userData?.tenant
         if (tenant?.status) {
-          const raw = (tenant.status || '').toLowerCase()
-          let mapped = 'pending'
-          if (raw === 'aktif' || raw === 'active') mapped = 'active'
-          else if (raw === 'ditolak' || raw === 'rejected') mapped = 'rejected'
-          else if (raw === 'nonaktif' || raw === 'expired') mapped = 'expired'
-          else if (raw === 'menunggu' || raw === 'pending') mapped = 'pending'
+          const mapped = mapTenantState(tenant)
 
           if (mapped === 'active') {
-            navigate(`${getAdminBasePath(userData)}/dashboard`, { replace: true })
+            if (setUser) setUser(userData)
+            localStorage.setItem('user', JSON.stringify(userData))
+            redirectToHome(userData)
             return
           }
 
+          const latestSub = tenant.latest_subscription
           setWsStatus({
             status: mapped,
             tenant_name: tenant.name,
+            package_id: latestSub?.package_id,
+            plan_name: latestSub?.package?.name,
+            plan_price: latestSub?.package?.price ? formatPrice(latestSub.package.price) : null,
+            expired_at: latestSub?.end_date ? String(latestSub.end_date).slice(0, 10) : null,
           })
           setS(mapped)
         }
@@ -168,22 +241,76 @@ export default function WorkspaceStatus() {
   useEffect(() => {
     checkStatus()
 
-    // Polling berkala jika statusnya masih pending / menunggu
+    // Polling berkala jika statusnya masih pending / expired
     const interval = setInterval(() => {
       api.get('/me')
         .then((r) => {
           const userData = r.data.data ?? r.data
           const tenant = userData?.tenant
-          const raw = (tenant?.status || '').toLowerCase()
-          if (raw === 'aktif' || raw === 'active') {
-            navigate(`${getAdminBasePath(userData)}/dashboard`, { replace: true })
+          if (tenant && mapTenantState(tenant) === 'active') {
+            if (setUser) setUser(userData)
+            localStorage.setItem('user', JSON.stringify(userData))
+            redirectToHome(userData)
           }
         })
         .catch(() => {})
-    }, 3000)
+    }, 5000)
 
     return () => clearInterval(interval)
-  }, [checkStatus, navigate])
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const handleRenew = async () => {
+    if (!selectedPkgId) return
+    setRenewing(true)
+    setRenewError('')
+    setRenewSuccess('')
+    try {
+      const res = await api.post('/checkout', { package_id: Number(selectedPkgId) })
+      const token = res.data?.data?.snap_token
+      const orderId = res.data?.data?.order_id || res.data?.data?.invoice_number
+
+      if (!window.snap || !token) {
+        setRenewError('Midtrans Snap belum siap. Muat ulang halaman dan coba lagi.')
+        return
+      }
+
+      window.snap.pay(token, {
+        onSuccess: async () => {
+          try {
+            const checkRes = await api.post('/checkout/check', { order_id: orderId })
+            if (checkRes.data?.paid) {
+              const updatedUser = checkRes.data?.data?.user || (refreshUser ? await refreshUser() : null)
+              if (updatedUser) {
+                localStorage.setItem('user', JSON.stringify(updatedUser))
+                if (setUser) setUser(updatedUser)
+              }
+              setRenewSuccess(checkRes.data?.message || 'Perpanjangan berhasil!')
+              redirectToHome(updatedUser || user)
+            }
+          } catch (e) {
+            setRenewError(extractApiError(e, 'Gagal memverifikasi pembayaran perpanjangan.'))
+          }
+        },
+        onPending: () => {},
+        onError: () => {
+          setRenewError('Pembayaran perpanjangan gagal atau dibatalkan.')
+        },
+        onClose: () => {
+          setRenewing(false)
+        },
+      })
+    } catch (err) {
+      setRenewError(extractApiError(err, 'Gagal memulai transaksi perpanjangan.'))
+    } finally {
+      setRenewing(false)
+    }
+  }
+
+  // Untuk prototype: bisa switch manual, tapi status real dari BE diutamakan
+  const realStatus = wsStatus?.status  // 'pending' | 'expired' | 'rejected' | 'denied' | null
+  const [s, setS] = useState('pending') // prototype switcher
+  const activeState = realStatus ?? s   // real status diutamakan kalau ada
 
   const t = TEXT[lang]
   const cur = t.states[activeState] ?? t.states.pending
@@ -272,19 +399,52 @@ export default function WorkspaceStatus() {
 
           {/* Renewal info — hanya untuk expired */}
           {activeState === 'expired' && (
-            <div className="w-full flex flex-col gap-2.5 p-5 rounded-[14px] bg-[#F3F6FA]">
+            <div className="w-full flex flex-col gap-3 p-5 rounded-[14px] bg-[#F3F6FA]">
               <span className="font-extrabold text-[15px]">{t.renewTitle}</span>
               <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-sm">
                 <dt className="text-[#5F6368]">{t.plan}</dt>
                 <dd className="m-0 font-bold">
-                  {wsStatus?.plan_name ?? '—'}{wsStatus?.plan_price ? ` · ${wsStatus.plan_price} ${t.perMonth}` : ''}
+                  {wsStatus?.plan_name ?? '—'}{wsStatus?.plan_price ? ` · ${wsStatus.plan_price}` : ''}
                 </dd>
                 <dt className="text-[#5F6368]">{t.ended}</dt>
                 <dd className="m-0 font-mono">{wsStatus?.expired_at ?? '—'}</dd>
                 <dt className="text-[#5F6368]">{t.billing}</dt>
                 <dd className="m-0 font-bold text-[#8A1C12]">{t.unpaid}</dd>
               </dl>
-              <span className="text-[13px] leading-relaxed text-[#4A4A55]">{t.renewHow}</span>
+              <span className="text-[13px] leading-relaxed text-[#4A4A55]">
+                {user?.role === 'admin_bimbel' ? t.renewHow : t.tutorExpiredNote}
+              </span>
+
+              {user?.role === 'admin_bimbel' && packages.length > 0 && (
+                <div className="flex flex-col gap-2 pt-2 border-t border-[#E2E8F0]">
+                  <label htmlFor="renew-pkg" className="text-xs font-bold uppercase tracking-wider text-[#475569]">
+                    {t.choosePkg}
+                  </label>
+                  <select
+                    id="renew-pkg"
+                    value={selectedPkgId}
+                    onChange={(e) => setSelectedPkgId(e.target.value)}
+                    className="h-11 rounded-xl border border-[#CBD5E1] bg-white px-3 text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#0D47A1]"
+                  >
+                    {packages.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name} — {formatPrice(p.price)} ({p.duration_days} {lang === 'id' ? 'hari' : 'days'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {renewError && (
+                <div role="alert" className="p-3 rounded-xl bg-[#FEE2E2] text-[#B91C1C] text-xs font-semibold">
+                  {renewError}
+                </div>
+              )}
+              {renewSuccess && (
+                <div role="status" className="p-3 rounded-xl bg-[#DCFCE7] text-[#166534] text-xs font-semibold">
+                  {renewSuccess}
+                </div>
+              )}
             </div>
           )}
 
@@ -300,6 +460,26 @@ export default function WorkspaceStatus() {
                 {statusLoading
                   ? (lang === 'id' ? 'Memeriksa...' : 'Checking...')
                   : (lang === 'id' ? '🔄 Cek Status Persetujuan' : '🔄 Check Approval Status')}
+              </button>
+            ) : activeState === 'expired' && user?.role === 'admin_bimbel' ? (
+              <button
+                type="button"
+                onClick={handleRenew}
+                disabled={renewing || !selectedPkgId}
+                className="inline-flex items-center h-12 px-5 rounded-xl bg-[#0D47A1] text-white font-bold hover:bg-[#0a3880] transition cursor-pointer border-0 disabled:opacity-50"
+              >
+                {renewing ? t.renewing : t.renewBtn}
+              </button>
+            ) : activeState === 'expired' ? (
+              <button
+                type="button"
+                onClick={checkStatus}
+                disabled={statusLoading}
+                className="inline-flex items-center h-12 px-5 rounded-xl bg-[#0D47A1] text-white font-bold hover:bg-[#0a3880] transition cursor-pointer border-0 disabled:opacity-50"
+              >
+                {statusLoading
+                  ? (lang === 'id' ? 'Memeriksa...' : 'Checking...')
+                  : (lang === 'id' ? '🔄 Cek Status Langganan' : '🔄 Check Subscription Status')}
               </button>
             ) : (
               <Link

@@ -411,7 +411,7 @@ class PaymentController extends Controller
         ], 200);
     }
 
-    // 1. Buat Tagihan & Dapatkan Snap Token Midtrans (Untuk Admin Bimbel yang sudah aktif)
+    // 1. Buat Tagihan & Dapatkan Snap Token Midtrans (Untuk Perpanjangan Mandiri Admin Bimbel)
     public function checkout(Request $request)
     {
         $request->validate([
@@ -420,14 +420,50 @@ class PaymentController extends Controller
 
         $user = $request->user();
         $package = SubscriptionPackage::findOrFail($request->package_id);
-        $orderId = 'INV-' . time() . '-' . ($user->tenant_id ?? $user->id);
+        $expiryMinutes = 1440;
+
+        // Reuse invoice perpanjangan unpaid yang masih aktif jika harga sama
+        $existingInvoice = Invoice::where('tenant_id', $user->tenant_id)
+            ->where('status', 'unpaid')
+            ->where('invoice_number', 'like', 'INV-%')
+            ->latest('id')
+            ->first();
+
+        $existingExpiresAt = ($existingInvoice && $existingInvoice->updated_at)
+            ? $existingInvoice->updated_at->copy()->addMinutes($expiryMinutes)
+            : null;
+
+        if (
+            $existingInvoice &&
+            !empty($existingInvoice->snap_token) &&
+            !str_starts_with((string) $existingInvoice->snap_token, 'mock_snap_') &&
+            (int) $existingInvoice->amount === (int) $package->price &&
+            $existingExpiresAt &&
+            $existingExpiresAt->isFuture()
+        ) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Snap Token berhasil dimuat.',
+                'data'    => [
+                    'snap_token'     => $existingInvoice->snap_token,
+                    'invoice_number' => $existingInvoice->invoice_number,
+                    'order_id'       => $existingInvoice->invoice_number,
+                    'amount'         => $existingInvoice->amount,
+                    'package_name'   => $package->name,
+                    'expires_at'     => $existingExpiresAt->toIso8601String(),
+                ]
+            ], 200);
+        }
+
+        $now = now();
+        $orderId = 'INV-' . $now->timestamp . '-' . ($user->tenant_id ?? $user->id);
 
         $subscription = Subscription::create([
             'tenant_id'   => $user->tenant_id,
             'user_id'     => $user->id,
             'package_id'  => $package->id,
-            'start_date'  => now(),
-            'end_date'    => now()->addDays($package->duration_days),
+            'start_date'  => $now,
+            'end_date'    => $now->copy()->addDays($package->duration_days),
             'status'      => 'menunggu_verifikasi',
         ]);
 
@@ -448,7 +484,12 @@ class PaymentController extends Controller
                     'quantity' => 1,
                     'name'     => $package->name,
                 ]
-            ]
+            ],
+            'expiry' => [
+                'start_time' => $now->format('Y-m-d H:i:s O'),
+                'unit'       => 'minutes',
+                'duration'   => $expiryMinutes,
+            ],
         ];
 
         try {
@@ -457,16 +498,33 @@ class PaymentController extends Controller
             $snapToken = 'mock_snap_' . $orderId;
         }
 
-        $invoice = Invoice::create([
-            'tenant_id'       => $user->tenant_id,
-            'user_id'         => $user->id,
-            'subscription_id' => $subscription->id,
-            'invoice_number'  => $orderId,
-            'amount'          => $package->price,
-            'status'          => 'unpaid',
-            'snap_token'      => $snapToken,
-            'due_date'        => now()->addDays(1),
-        ]);
+        if ($existingInvoice) {
+            $existingInvoice->forceFill([
+                'user_id'         => $user->id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'snap_token'      => $snapToken,
+                'due_date'        => $now->copy()->addDays(1),
+                'updated_at'      => $now,
+            ])->save(['timestamps' => false]);
+        } else {
+            $invoice = new Invoice([
+                'tenant_id'       => $user->tenant_id,
+                'user_id'         => $user->id,
+                'subscription_id' => $subscription->id,
+                'invoice_number'  => $orderId,
+                'amount'          => $package->price,
+                'status'          => 'unpaid',
+                'snap_token'      => $snapToken,
+                'due_date'        => $now->copy()->addDays(1),
+            ]);
+            $invoice->created_at = $now;
+            $invoice->updated_at = $now;
+            $invoice->save(['timestamps' => false]);
+        }
+
+        $expiresAt = $now->copy()->addMinutes($expiryMinutes);
 
         return response()->json([
             'success' => true,
@@ -474,10 +532,108 @@ class PaymentController extends Controller
             'data'    => [
                 'snap_token'     => $snapToken,
                 'invoice_number' => $orderId,
+                'order_id'       => $orderId,
                 'amount'         => $package->price,
                 'package_name'   => $package->name,
+                'expires_at'     => $expiresAt->toIso8601String(),
             ]
         ], 201);
+    }
+
+    /**
+     * Cek status pembayaran perpanjangan mandiri & aktifkan kembali tenant/langganan otomatis (FR-REG-24).
+     */
+    public function checkCheckoutStatus(Request $request)
+    {
+        $user = $request->user();
+        $orderId = $request->input('order_id') ?? $request->input('invoice_number');
+
+        $query = Invoice::with(['subscription.package', 'tenant']);
+        if ($orderId) {
+            $query->where('invoice_number', $orderId);
+        } else {
+            $query->where('tenant_id', $user->tenant_id)->latest('id');
+        }
+
+        $invoice = $query->first();
+        if (!$invoice) {
+            return response()->json([
+                'success' => false,
+                'paid'    => false,
+                'message' => 'Invoice perpanjangan tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($invoice->status === 'paid') {
+            return response()->json([
+                'success' => true,
+                'paid'    => true,
+                'status'  => 'paid',
+                'message' => 'Langganan Anda sudah aktif kembali.',
+                'data'    => [
+                    'invoice' => $invoice,
+                    'user'    => $user->fresh(['tenant', 'subscriptions.package']),
+                ],
+            ]);
+        }
+
+        $isPaid = false;
+        if ($request->boolean('mock_confirm') && str_starts_with((string) $invoice->snap_token, 'mock_snap_')) {
+            $isPaid = true;
+        }
+
+        if (!$isPaid && !empty($invoice->snap_token)) {
+            try {
+                $midtransStatus = \Midtrans\Transaction::status($invoice->invoice_number);
+                $txStatus = $midtransStatus->transaction_status ?? null;
+                $fraud = $midtransStatus->fraud_status ?? null;
+
+                if (($txStatus === 'capture' || $txStatus === 'settlement') && ($fraud === 'accept' || empty($fraud))) {
+                    $isPaid = true;
+                }
+            } catch (\Throwable $e) {
+                Log::info('Midtrans renewal check notice: ' . $e->getMessage());
+            }
+        }
+
+        if ($isPaid) {
+            $now = now();
+            $invoice->update([
+                'status'  => 'paid',
+                'paid_at' => $now,
+            ]);
+
+            if ($invoice->subscription) {
+                $days = $invoice->subscription->package?->duration_days ?? 30;
+                $invoice->subscription->update([
+                    'status'     => 'aktif',
+                    'start_date' => $now,
+                    'end_date'   => $now->copy()->addDays($days),
+                ]);
+            }
+
+            if ($invoice->tenant) {
+                $invoice->tenant->update(['status' => 'aktif']);
+            }
+
+            return response()->json([
+                'success' => true,
+                'paid'    => true,
+                'status'  => 'paid',
+                'message' => 'Perpanjangan langganan berhasil dan akun telah aktif kembali!',
+                'data'    => [
+                    'invoice' => $invoice->fresh(['subscription.package']),
+                    'user'    => $user->fresh(['tenant', 'subscriptions.package']),
+                ],
+            ]);
+        }
+
+        return response()->json([
+            'success' => true,
+            'paid'    => false,
+            'status'  => $invoice->status,
+            'message' => 'Pembayaran perpanjangan belum selesai.',
+        ]);
     }
 
     // 2. Konfirmasi Pembayaran Registrasi (Legacy Fallback)
