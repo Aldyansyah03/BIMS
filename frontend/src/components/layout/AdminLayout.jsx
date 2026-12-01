@@ -1,59 +1,60 @@
 import { Link, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
 import { getImageUrl } from '../../services/api'
+import { getAdminBasePath } from '../../utils/tenant'
 
 const NAV_GROUPS = {
   en: [
     {
       items: [
-        { label: 'Dashboard',        path: 'dashboard', icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+        { label: 'Dashboard', path: 'dashboard', icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
       ],
     },
     {
       label: 'Manage',
       items: [
-        { label: 'Students & tutors', path: 'users',    icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8' },
-        { label: 'Classes',           path: 'classes',  icon: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8' },
+        { label: 'Students & tutors', path: 'users', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8' },
+        { label: 'Classes', path: 'classes', icon: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8' },
       ],
     },
     {
       label: 'Finance',
       items: [
         { label: 'Invoices',          path: 'invoices',  icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-        { label: 'Subscription',      path: 'dashboard', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
+        { label: 'Subscription',      path: 'dashboard', hash: '#subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
       ],
     },
     {
       label: 'Settings',
       items: [
-        { label: 'Bimbel profile',    path: 'profile',   icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+        { label: 'Bimbel profile', path: 'profile', icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
       ],
     },
   ],
   id: [
     {
       items: [
-        { label: 'Dasbor',           path: 'dashboard', icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+        { label: 'Dasbor', path: 'dashboard', icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
       ],
     },
     {
       label: 'Kelola',
       items: [
-        { label: 'Siswa & tutor',    path: 'users',    icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8' },
-        { label: 'Kelas',            path: 'classes',  icon: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8' },
+        { label: 'Siswa & tutor', path: 'users', icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M22 21v-2a4 4 0 0 0-3-3.9 M16 3.1a4 4 0 0 1 0 7.8' },
+        { label: 'Kelas', path: 'classes', icon: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8' },
       ],
     },
     {
       label: 'Keuangan',
       items: [
         { label: 'Tagihan',          path: 'invoices',  icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-        { label: 'Langganan',        path: 'dashboard', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
+        { label: 'Langganan',        path: 'dashboard', hash: '#subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
       ],
     },
     {
       label: 'Pengaturan',
       items: [
-        { label: 'Profil bimbel',    path: 'profile',   icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
+        { label: 'Profil bimbel', path: 'profile', icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
       ],
     },
   ],
@@ -61,18 +62,17 @@ const NAV_GROUPS = {
 
 export default function AdminLayout({ children, lang, setLang }) {
   const { user, logout } = useAuth()
-  const navigate  = useNavigate()
-  const location  = useLocation()
+  const navigate = useNavigate()
+  const location = useLocation()
   const { slug: routeSlug } = useParams()
 
-  const tenantSlug = routeSlug || user?.tenant?.slug || (user?.tenant?.name ? user.tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
-  const baseAdmin  = tenantSlug ? `/${tenantSlug}/admin` : '/admin'
+  const baseAdmin  = getAdminBasePath(user, routeSlug)
 
   const bimbelName = user?.tenant?.name || user?.tenant_name || 'Bimbel'
-  const userName   = user?.name || 'Admin'
-  const initials   = userName.split(' ').slice(0, 2).map((w) => w[0].toUpperCase()).join('')
+  const userName = user?.name || 'Admin'
+  const initials = userName.split(' ').slice(0, 2).map((w) => w[0].toUpperCase()).join('')
 
-  const btnOn  = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
+  const btnOn = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer transition-all'
   const btnOff = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer transition-all'
 
   const handleLogout = async () => {
@@ -166,17 +166,20 @@ export default function AdminLayout({ children, lang, setLang }) {
                 </span>
               )}
               {group.items.map((item) => {
-                const targetHref = `${baseAdmin}/${item.path}`
-                const active = location.pathname === targetHref || location.pathname.endsWith('/admin/' + item.path)
+                const targetPath = `${baseAdmin}/${item.path}`
+                const targetHref = `${targetPath}${item.hash || ''}`
+                const pathMatches = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
+                const active = item.hash
+                  ? pathMatches && location.hash === item.hash
+                  : pathMatches && location.hash !== '#subscription'
                 return (
                   <Link
                     key={item.label}
                     to={targetHref}
-                    className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[10px] no-underline text-[14px] transition-all ${
-                      active
-                        ? 'bg-[#EEF4FF] text-[#0D47A1] font-bold'
-                        : 'text-[#4A4A55] font-medium hover:bg-[#F3F6FA] hover:text-[#1F2937]'
-                    }`}
+                    className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[10px] no-underline text-[14px] transition-all ${active
+                      ? 'bg-[#EEF4FF] text-[#0D47A1] font-bold'
+                      : 'text-[#4A4A55] font-medium hover:bg-[#F3F6FA] hover:text-[#1F2937]'
+                      }`}
                   >
                     <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
                       <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />

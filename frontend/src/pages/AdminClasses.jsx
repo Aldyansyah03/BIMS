@@ -1,49 +1,26 @@
 import { useState, useEffect, useCallback } from 'react'
 import AdminLayout from '../components/layout/AdminLayout'
-import api from '../services/api'
-
-// ── API helpers ───────────────────────────────────────────────────────────────
-// Menggunakan route standar /classrooms dan /users yang sudah ada di backend
-const getClasses         = ()           => api.get('/classrooms')
-const getClassDetail     = (id)         => api.get(`/classrooms/${id}`)
-const updateClass        = (id, body)   => api.put(`/classrooms/${id}`, body)
-const createClass        = (body)       => api.post('/classrooms', body)
-const deleteClass        = (id)         => api.delete(`/classrooms/${id}`)
-
-// Anggota kelas — via /classrooms/:id/members (GET) dan /classrooms/:id/members (POST)
-const getClassMembers    = (id)         => api.get(`/classrooms/${id}/members`)
-const addMemberToClass   = (id, userId, role) =>
-  api.post(`/classrooms/${id}/members`, { user_id: userId, role_in_class: role })
-const removeMemberFromClass = (id, userId) => api.delete(`/classrooms/${id}/members/${userId}`)
-
-// Tambah banyak siswa sekaligus — loop ke /classrooms/:id/members
-const addStudents = async (classId, studentIds) => {
-  await Promise.allSettled(
-    studentIds.map(uid =>
-      api.post(`/classrooms/${classId}/members`, { user_id: uid, role_in_class: 'siswa' })
-    )
-  )
-  return { data: { success: true } }
-}
-
-// Cari siswa — via /users?role=siswa&search=q
-const searchStudents     = (q)          => api.get('/users', { params: { role: 'siswa', search: q } })
-
-// Daftar tutor — via /users?role=tutor
-const getAllTutors        = ()           => api.get('/users', { params: { role: 'tutor' } })
-
-// Tugaskan tutor ke kelas
-const assignTutor        = (id, tid)    =>
-  api.post(`/classrooms/${id}/members`, { user_id: tid, role_in_class: 'tutor' })
-const removeTutorFromCls = (id, tid)    => api.delete(`/classrooms/${id}/members/${tid}`)
-
-// Toggle status user
-const toggleMemberStatus = (uid)        => api.patch(`/admin/users/${uid}/toggle-active`)
+import { useLang } from '../hooks/useLang'
+import { translateNotif, extractApiError } from '../utils/i18n'
+import {
+  getAdminClasses,
+  createAdminClass,
+  updateAdminClass,
+  deleteAdminClass,
+  getClassStudents,
+  getClassTutors,
+  addStudentsToClass,
+  addTutorToClass,
+  removeTutorFromClass,
+  getAdminTutors,
+  searchAdminStudents,
+  toggleStudentActive,
+} from '../services/adminService'
 
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
   en: {
-    classes: 'Classes', newClass: 'New class', students: 'students',
+    classes: 'Classes', newClass: 'New class', students: 'students', tutorLabel: 'tutor',
     className: 'Class name', academicYear: 'Academic year', subject: 'Subject (optional)',
     save: 'Save', saving: 'Saving…', saved: 'Saved.',
     deleteClass: 'Delete class', deleteConfirm: 'Delete this class and remove all its members?',
@@ -58,12 +35,13 @@ const TEXT = {
     deactNote: 'Students with exam results cannot be deleted. Deactivating keeps their scores in reports and stops them from logging in.',
     loading: 'Loading…', errorRetry: 'Try again', noClass: 'No classes yet.',
     noMembers: 'No students in this class yet.',
+    noSearchMatch: 'No matching students found.', typeToSearch: 'Type to search.',
     pick: 'Pick class to see details.',
     newClassPh: 'e.g. Class 12 Science',
     academicYearPh: 'e.g. 2025/2026',
   },
   id: {
-    classes: 'Kelas', newClass: 'Kelas baru', students: 'siswa',
+    classes: 'Kelas', newClass: 'Kelas baru', students: 'siswa', tutorLabel: 'tutor',
     className: 'Nama kelas', academicYear: 'Tahun ajaran', subject: 'Mata pelajaran (opsional)',
     save: 'Simpan', saving: 'Menyimpan…', saved: 'Tersimpan.',
     deleteClass: 'Hapus kelas', deleteConfirm: 'Hapus kelas ini beserta seluruh anggotanya?',
@@ -78,25 +56,28 @@ const TEXT = {
     deactNote: 'Siswa yang sudah memiliki nilai tidak dapat dihapus. Menonaktifkan akun menjaga nilainya di laporan dan mencegahnya login.',
     loading: 'Memuat…', errorRetry: 'Coba lagi', noClass: 'Belum ada kelas.',
     noMembers: 'Belum ada siswa di kelas ini.',
+    noSearchMatch: 'Tidak ditemukan.', typeToSearch: 'Ketik untuk mencari.',
     pick: 'Pilih kelas untuk melihat detail.',
     newClassPh: 'mis. Kelas 12 IPA',
     academicYearPh: 'mis. 2025/2026',
   },
 }
 
-function Spinner() {
+function Spinner({ label }) {
   return (
     <div className="flex items-center gap-2 py-5 text-[#5F6368]">
       <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span className="text-sm">Memuat…</span>
+      <span className="text-sm">{label}</span>
     </div>
   )
 }
 
 // ── Main component ────────────────────────────────────────────────────────────
 export default function AdminClasses() {
-  const [lang, setLang] = useState('id')
+  const { lang, setLang } = useLang()
   const t = TEXT[lang]
+  const [notice, setNotice] = useState('')
+  const [actionError, setActionError] = useState('')
 
   // ── Classes list ─────────────────────────────────────────────────────────────
   const [classes, setClasses] = useState([])
@@ -105,12 +86,15 @@ export default function AdminClasses() {
 
   const loadClasses = useCallback(() => {
     setClassesLoading(true)
-    getClasses()
+    getAdminClasses()
       .then((r) => {
         const data = r.data.data ?? r.data ?? []
         setClasses(Array.isArray(data) ? data : [])
       })
-      .catch(() => setClasses([]))
+      .catch((err) => {
+        setClasses([])
+        setActionError(extractApiError(err, 'Gagal memuat daftar kelas.'))
+      })
       .finally(() => setClassesLoading(false))
   }, [])
 
@@ -128,34 +112,27 @@ export default function AdminClasses() {
     if (!classId) return
     setMembersLoading(true)
     setTutorsLoading(true)
-    getClassMembers(classId)
-      .then((r) => {
-        // Response: { data: { classroom_id, members: [{ id, role_in_class, user: {id,name,email,...} }] } }
-        const payload = r.data.data ?? r.data ?? {}
-        const rawMembers = Array.isArray(payload)
-          ? payload
-          : (payload.members ?? [])
+    Promise.all([getClassStudents(classId), getClassTutors(classId)])
+      .then(([sRes, tRes]) => {
+        const rawStudents = sRes.data.data ?? sRes.data ?? []
+        const rawTutors = tRes.data.data ?? tRes.data ?? []
 
-        const students = []
-        const tutors   = []
-
-        rawMembers.forEach((m) => {
-          // role_in_class ada di pivot record (m), user detail ada di m.user
-          const role   = m.role_in_class
-          const person = m.user ?? m          // fallback kalau flat
-          const entry  = {
-            id:        person.id ?? m.user_id,
-            name:      person.name,
-            email:     person.email,
-            is_active: person.is_active ?? true,
-            active:    person.is_active ?? true,
-          }
-          if (role === 'tutor')       tutors.push(entry)
-          else if (role === 'siswa')  students.push(entry)
-        })
-
-        setMembers(students)
-        setClassTutors(tutors)
+        setMembers(
+          (Array.isArray(rawStudents) ? rawStudents : []).map((s) => ({
+            id: s.id,
+            name: s.name,
+            email: s.email,
+            is_active: s.is_active ?? true,
+            active: s.is_active ?? true,
+          }))
+        )
+        setClassTutors(
+          (Array.isArray(rawTutors) ? rawTutors : []).map((tu) => ({
+            id: tu.id,
+            name: tu.name,
+            email: tu.email,
+          }))
+        )
       })
       .catch(() => { setMembers([]); setClassTutors([]) })
       .finally(() => { setMembersLoading(false); setTutorsLoading(false) })
@@ -183,8 +160,10 @@ export default function AdminClasses() {
   const handleSaveClass = async () => {
     if (!selClass) return
     setSaveState('saving')
+    setActionError('')
+    setNotice('')
     try {
-      await updateClass(selClass.id, {
+      await updateAdminClass(selClass.id, {
         name: editName,
         subject: editSubject,
         academic_year: editAcYear || selClass.academic_year || new Date().getFullYear() + '/' + (new Date().getFullYear() + 1),
@@ -192,8 +171,9 @@ export default function AdminClasses() {
       setSaveState('saved')
       loadClasses()
       setTimeout(() => setSaveState('idle'), 2000)
-    } catch {
+    } catch (err) {
       setSaveState('error')
+      setActionError(extractApiError(err, 'Gagal menyimpan perubahan kelas.'))
     }
   }
 
@@ -204,12 +184,18 @@ export default function AdminClasses() {
     if (!selClass) return
     if (!window.confirm(t.deleteConfirm)) return
     setDeleting(true)
+    setActionError('')
+    setNotice('')
     try {
-      await deleteClass(selClass.id)
+      await deleteAdminClass(selClass.id)
       setSelIdx(0)
+      setNotice('Kelas berhasil dihapus.')
       loadClasses()
-    } catch { /* silent */ }
-    finally { setDeleting(false) }
+    } catch (err) {
+      setActionError(extractApiError(err, 'Gagal menghapus kelas.'))
+    } finally {
+      setDeleting(false)
+    }
   }
 
   // ── New class ────────────────────────────────────────────────────────────────
@@ -230,29 +216,21 @@ export default function AdminClasses() {
     const acYear = newAcYear.trim() || defaultAcYear()
     setCreating(true)
     setCreateError('')
+    setActionError('')
+    setNotice('')
     try {
-      await createClass({ name: newName.trim(), academic_year: acYear, subject: newSubject.trim() || undefined })
+      await createAdminClass({ name: newName.trim(), academic_year: acYear, subject: newSubject.trim() || undefined })
       setShowNew(false)
       setNewName('')
       setNewSubject('')
       setNewAcYear('')
+      setNotice('Kelas berhasil dibuat.')
       loadClasses()
     } catch (err) {
-      // Tangkap semua kemungkinan format error dari Laravel
-      const data = err.response?.data
-      let msg = 'Gagal membuat kelas.'
-      if (data?.message) {
-        msg = data.message
-      } else if (data?.errors) {
-        // Laravel validation errors: { errors: { field: ['msg'] } }
-        const firstKey = Object.keys(data.errors)[0]
-        msg = data.errors[firstKey]?.[0] ?? msg
-      } else if (err.message) {
-        msg = err.message
-      }
-      setCreateError(msg)
+      setCreateError(extractApiError(err, 'Gagal membuat kelas.'))
+    } finally {
+      setCreating(false)
     }
-    finally { setCreating(false) }
   }
 
   // ── Add students picker ──────────────────────────────────────────────────────
@@ -272,7 +250,7 @@ export default function AdminClasses() {
     const timer = setTimeout(async () => {
       setSearching(true)
       try {
-        const r = await searchStudents(search)
+        const r = await searchAdminStudents(search)
         setCandidates(r.data.data ?? r.data ?? [])
       } catch {
         setCandidates([])
@@ -291,31 +269,35 @@ export default function AdminClasses() {
     if (!selClass || nPicked === 0) return
     setAdding(true)
     setAddError('')
+    setActionError('')
+    setNotice('')
     const ids = Object.entries(picked).filter(([, v]) => v).map(([k]) => Number(k))
     try {
-      await addStudents(selClass.id, ids)
+      const res = await addStudentsToClass(selClass.id, ids)
       setShowPicker(false)
+      setNotice(res.data?.message || 'Anggota berhasil ditambahkan ke kelas.')
       loadDetail(selClass.id)
+      loadClasses()
     } catch (err) {
-      const data = err.response?.data
-      let msg = data?.message ?? err.message ?? 'Gagal menambahkan siswa.'
-      if (data?.errors) {
-        const firstKey = Object.keys(data.errors)[0]
-        msg = data.errors[firstKey]?.[0] ?? msg
-      }
-      setAddError(msg)
+      setAddError(extractApiError(err, 'Gagal menambahkan siswa.'))
+    } finally {
+      setAdding(false)
     }
-    finally { setAdding(false) }
   }
 
   // ── Toggle member active/inactive ────────────────────────────────────────────
   const handleToggleActive = async (member) => {
+    setActionError('')
+    setNotice('')
     try {
-      await toggleMemberStatus(member.id)
+      await toggleStudentActive(member.id)
       setMembers((prev) =>
         prev.map((m) => m.id === member.id ? { ...m, active: !m.active, is_active: !m.is_active } : m)
       )
-    } catch { /* silent */ }
+      setNotice('Status akun berhasil diperbarui.')
+    } catch (err) {
+      setActionError(extractApiError(err, 'Gagal mengubah status akun.'))
+    }
   }
 
   // ── Add tutor dropdown ───────────��────────────────────────────────────────────
@@ -326,7 +308,7 @@ export default function AdminClasses() {
   const [tutorError, setTutorError]     = useState('')
 
   useEffect(() => {
-    getAllTutors()
+    getAdminTutors()
       .then((r) => setAllTutors(r.data.data ?? r.data ?? []))
       .catch(() => {})
   }, [])
@@ -334,33 +316,51 @@ export default function AdminClasses() {
   const handleAddTutor = async () => {
     if (!selClass || !selTutorId) return
     setTutorError('')
+    setActionError('')
+    setNotice('')
     try {
-      await assignTutor(selClass.id, Number(selTutorId))
+      const res = await addTutorToClass(selClass.id, Number(selTutorId))
       setShowAddTutor(false)
       setSelTutorId('')
+      setNotice(res.data?.message || 'Tutor berhasil ditambahkan ke kelas.')
       loadDetail(selClass.id)
+      loadClasses()
     } catch (err) {
-      const data = err.response?.data
-      let msg = data?.message ?? err.message ?? 'Gagal menambahkan tutor.'
-      if (data?.errors) {
-        const firstKey = Object.keys(data.errors)[0]
-        msg = data.errors[firstKey]?.[0] ?? msg
-      }
-      setTutorError(msg)
+      setTutorError(extractApiError(err, 'Gagal menambahkan tutor.'))
     }
   }
 
   const handleRemoveTutor = async (tutorId) => {
     if (!selClass) return
+    setActionError('')
+    setNotice('')
     try {
-      await removeTutorFromCls(selClass.id, tutorId)
+      const res = await removeTutorFromClass(selClass.id, tutorId)
+      setNotice(res.data?.message || 'Tutor berhasil dilepas dari kelas.')
       loadDetail(selClass.id)
-    } catch { /* silent */ }
+      loadClasses()
+    } catch (err) {
+      setActionError(extractApiError(err, 'Gagal menghapus tutor dari kelas.'))
+    }
   }
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-wrap gap-6 items-start">
+      <div className="p-6 flex flex-col gap-4">
+        {notice && (
+          <div className="px-4 py-3 rounded-xl bg-[#E6F4EA] text-[#1E6B3A] font-semibold text-sm flex items-center justify-between gap-2">
+            <span>{translateNotif(notice, lang)}</span>
+            <button type="button" onClick={() => setNotice('')} className="border-0 bg-transparent text-[#1E6B3A] cursor-pointer font-bold">×</button>
+          </div>
+        )}
+        {actionError && (
+          <div className="px-4 py-3 rounded-xl bg-[#FDE7E5] text-[#8A1C12] font-semibold text-sm flex items-center justify-between gap-2">
+            <span>{translateNotif(actionError, lang)}</span>
+            <button type="button" onClick={() => setActionError('')} className="border-0 bg-transparent text-[#8A1C12] cursor-pointer font-bold">×</button>
+          </div>
+        )}
+
+      <div className="flex flex-wrap gap-6 items-start">
 
         {/* ── Left: class list ─────────────────────────────────────────────── */}
         <section aria-labelledby="cl-h" className="flex-1 min-w-[220px] max-w-[280px] flex flex-col gap-3">
@@ -403,7 +403,7 @@ export default function AdminClasses() {
                 className="h-10 border border-[#C7C7CF] rounded-[9px] px-2.5 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1]"
               />
               {createError && (
-                <span className="text-[12px] text-red-600 font-semibold">{createError}</span>
+                <span className="text-[12px] text-red-600 font-semibold">{translateNotif(createError, lang)}</span>
               )}
               <div className="flex gap-2">
                 <button
@@ -426,28 +426,36 @@ export default function AdminClasses() {
           )}
 
           {classesLoading ? (
-            <Spinner />
+            <Spinner label={t.loading} />
           ) : classes.length === 0 ? (
             <p className="text-[14px] text-[#5F6368]">{t.noClass}</p>
           ) : (
-            classes.map((c, i) => (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => setSelIdx(i)}
-                aria-current={i === selIdx ? 'true' : 'false'}
-                className={`flex flex-col items-start gap-1 p-4 rounded-[14px] cursor-pointer text-left font-['Plus_Jakarta_Sans',sans-serif] w-full transition ${
-                  i === selIdx
-                    ? 'border-2 border-[#0D47A1] bg-white'
-                    : 'border border-[#E6E6EA] bg-white hover:border-[#0D47A1]/30'
-                }`}
-              >
-                <span className="font-extrabold text-[15px] text-[#1F2937]">{c.name}</span>
-                <span className="text-[13px] text-[#5F6368]">
-                  {c.tutor_name ?? (classTutors[0]?.name ?? '—')} · {c.student_count ?? 0} {t.students}
-                </span>
-              </button>
-            ))
+            classes.map((c, i) => {
+              const tutorSummary =
+                c.tutor_name ||
+                (i === selIdx && classTutors.length > 0
+                  ? classTutors.map((tu) => tu.name).join(', ')
+                  : `${c.tutors_count ?? 0} ${t.tutorLabel}`)
+              const studentTotal = c.students_count ?? c.student_count ?? 0
+              return (
+                <button
+                  key={c.id}
+                  type="button"
+                  onClick={() => setSelIdx(i)}
+                  aria-current={i === selIdx ? 'true' : 'false'}
+                  className={`flex flex-col items-start gap-1 p-4 rounded-[14px] cursor-pointer text-left font-['Plus_Jakarta_Sans',sans-serif] w-full transition ${
+                    i === selIdx
+                      ? 'border-2 border-[#0D47A1] bg-white'
+                      : 'border border-[#E6E6EA] bg-white hover:border-[#0D47A1]/30'
+                  }`}
+                >
+                  <span className="font-extrabold text-[15px] text-[#1F2937]">{c.name}</span>
+                  <span className="text-[13px] text-[#5F6368]">
+                    {tutorSummary} · {studentTotal} {t.students}
+                  </span>
+                </button>
+              )
+            })
           )}
         </section>
 
@@ -522,7 +530,7 @@ export default function AdminClasses() {
               <div className="flex flex-col gap-2.5">
                 <h2 id="cd-h" className="m-0 text-[17px] font-extrabold">{t.tutors}</h2>
                 {tutorsLoading ? (
-                  <Spinner />
+                  <Spinner label={t.loading} />
                 ) : (
                   <div className="flex flex-wrap gap-2 items-center">
                     {classTutors.map((tu) => (
@@ -552,7 +560,7 @@ export default function AdminClasses() {
                           onChange={(e) => setSelTutorId(e.target.value)}
                           className="h-10 border border-[#C7C7CF] rounded-full px-3 text-sm font-medium bg-white focus:outline-none focus:border-[#0D47A1]"
                         >
-                          <option value="">— {t.fTutor ?? t.addTutor} —</option>
+                          <option value="">— {t.addTutor} —</option>
                           {allTutors.map((tu) => (
                             <option key={tu.id} value={tu.id}>{tu.name}</option>
                           ))}
@@ -590,7 +598,7 @@ export default function AdminClasses() {
                       <span className="text-[13px] text-[#5F6368]">{t.tutorRule}</span>
                     )}
                     {tutorError && (
-                      <span className="w-full text-[12px] font-semibold text-red-600 mt-1">{tutorError}</span>
+                      <span className="w-full text-[12px] font-semibold text-red-600 mt-1">{translateNotif(tutorError, lang)}</span>
                     )}
                   </div>
                 )}
@@ -629,9 +637,9 @@ export default function AdminClasses() {
                     />
 
                     {searching ? (
-                      <Spinner />
+                      <Spinner label={t.loading} />
                     ) : candidates.length === 0 ? (
-                      <p className="text-[13px] text-[#5F6368] m-0">{search ? 'Tidak ditemukan.' : 'Ketik untuk mencari.'}</p>
+                      <p className="text-[13px] text-[#5F6368] m-0">{search ? t.noSearchMatch : t.typeToSearch}</p>
                     ) : (
                       candidates.map((c) => {
                         const isMember = members.some((m) => m.id === c.id)
@@ -656,7 +664,7 @@ export default function AdminClasses() {
 
                     <span className="text-[12px] text-[#5F6368]">{t.sameTenant}</span>
                     {addError && (
-                      <span className="text-[12px] font-semibold text-red-600">{addError}</span>
+                      <span className="text-[12px] font-semibold text-red-600">{translateNotif(addError, lang)}</span>
                     )}
                     <div className="flex gap-2">
                       <button
@@ -680,7 +688,7 @@ export default function AdminClasses() {
 
                 {/* Members table */}
                 {membersLoading ? (
-                  <Spinner />
+                  <Spinner label={t.loading} />
                 ) : members.length === 0 ? (
                   <p className="text-[14px] text-[#5F6368] m-0">{t.noMembers}</p>
                 ) : (
@@ -732,6 +740,7 @@ export default function AdminClasses() {
             </>
           )}
         </section>
+      </div>
       </div>
     </AdminLayout>
   )

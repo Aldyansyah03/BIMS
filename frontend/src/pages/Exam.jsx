@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { useExam } from '../hooks/useExam'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
@@ -142,13 +142,21 @@ export default function Exam() {
         </svg>
         <p className="font-bold text-[18px]">{t.errorTitle}</p>
         <p className="text-[#5F6368] text-[15px] max-w-[360px]">{translateNotif(error, lang)}</p>
-        <button
-          type="button"
-          onClick={() => window.location.reload()}
-          className="h-11 px-5 rounded-[10px] bg-[#0D47A1] text-white font-bold cursor-pointer border-0 hover:bg-[#0a3880] transition"
-        >
-          {t.retry}
-        </button>
+        <div className="flex flex-wrap items-center justify-center gap-3">
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="h-11 px-5 rounded-[10px] bg-[#0D47A1] text-white font-bold cursor-pointer border-0 hover:bg-[#0a3880] transition"
+          >
+            {t.retry}
+          </button>
+          <Link
+            to="/student"
+            className="h-11 px-5 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold no-underline inline-flex items-center justify-center hover:bg-[#F3F6FA] transition"
+          >
+            {lang === 'id' ? 'Kembali ke beranda' : 'Back to home'}
+          </Link>
+        </div>
       </div>
     )
   }

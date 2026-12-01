@@ -1,30 +1,24 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
+import { getRoleHomePath } from '../../utils/tenant'
 
 const NAV_ITEMS = {
   en: [
-    { label: 'Overview',             href: '/super-admin',          icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
-    { label: 'Bimbel registrations', href: '/super-admin',          icon: 'M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 14l2 2 4-4' },
-    { label: 'Invoices',             href: '/super-admin/invoices', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-    { label: 'Plans',                href: '/super-admin/packages', icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
-    { label: 'Service health',       href: '/super-admin',          icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
-    { label: 'Backups',              href: '/super-admin',          icon: 'M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
+    { label: 'Overview',             href: '/super-admin',               matchPath: '/super-admin',          matchHash: '',               icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+    { label: 'Bimbel registrations', href: '/super-admin#registrations', matchPath: '/super-admin',          matchHash: '#registrations', icon: 'M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 14l2 2 4-4' },
+    { label: 'Invoices',             href: '/super-admin/invoices',      matchPath: '/super-admin/invoices', matchHash: null,             icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+    { label: 'Plans',                href: '/super-admin/packages',      matchPath: '/super-admin/packages', matchHash: null,             icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
+    { label: 'Service health',       href: '/super-admin#tenants',       matchPath: '/super-admin',          matchHash: '#tenants',       icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
+    { label: 'Backups',              href: '/super-admin#backups',       matchPath: '/super-admin',          matchHash: '#backups',       icon: 'M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
   ],
   id: [
-    { label: 'Ringkasan',           href: '/super-admin',          icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
-    { label: 'Pendaftaran bimbel',  href: '/super-admin',          icon: 'M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 14l2 2 4-4' },
-    { label: 'Tagihan',             href: '/super-admin/invoices', icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-    { label: 'Paket',               href: '/super-admin/packages', icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
-    { label: 'Kondisi layanan',     href: '/super-admin',          icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
-    { label: 'Backup',              href: '/super-admin',          icon: 'M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
+    { label: 'Ringkasan',           href: '/super-admin',               matchPath: '/super-admin',          matchHash: '',               icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+    { label: 'Pendaftaran bimbel',  href: '/super-admin#registrations', matchPath: '/super-admin',          matchHash: '#registrations', icon: 'M9 3h6a1 1 0 0 1 1 1v2H8V4a1 1 0 0 1 1-1z M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2h-2 M9 14l2 2 4-4' },
+    { label: 'Tagihan',             href: '/super-admin/invoices',      matchPath: '/super-admin/invoices', matchHash: null,             icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+    { label: 'Paket',               href: '/super-admin/packages',      matchPath: '/super-admin/packages', matchHash: null,             icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
+    { label: 'Kondisi layanan',     href: '/super-admin#tenants',       matchPath: '/super-admin',          matchHash: '#tenants',       icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
+    { label: 'Backup',              href: '/super-admin#backups',       matchPath: '/super-admin',          matchHash: '#backups',       icon: 'M4 6c0 1.7 3.6 3 8 3s8-1.3 8-3-3.6-3-8-3-8 1.3-8 3z M4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6 M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3' },
   ],
-}
-
-const ROLE_HOME = {
-  super_admin:  '/super-admin',
-  admin_bimbel: '/admin/dashboard',
-  tutor:        '/tutor',
-  student:      '/student',
 }
 
 export default function SuperAdminLayout({ children, lang, setLang }) {
@@ -47,7 +41,7 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
       {/* Header — dark */}
       <header className="bg-[#1F2937] text-white flex-none z-40">
         <div className="px-6 py-3 flex flex-wrap items-center gap-3 gap-x-5">
-          <Link to={ROLE_HOME[user?.role] ?? '/super-admin'} className="flex items-center no-underline flex-none">
+          <Link to={getRoleHomePath(user)} className="flex items-center no-underline flex-none">
             <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain bg-white rounded-lg px-1.5 py-0.5" />
           </Link>
 
@@ -82,7 +76,9 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
           className="w-[220px] flex-none bg-white border-r border-[#E6E6EA] p-4 flex flex-col gap-1 overflow-y-auto"
         >
           {navItems.map((item) => {
-            const active = location.pathname === item.href
+            const active =
+              location.pathname === item.matchPath &&
+              (item.matchHash === null || location.hash === item.matchHash)
             return (
               <Link
                 key={item.label}
