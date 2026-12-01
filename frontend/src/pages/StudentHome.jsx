@@ -6,411 +6,456 @@ import { getMyClasses, getMyMaterials, getTodaySchedule, getMyScores } from '../
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 
-// ── Text strings ──────────────────────────────────────────────────────────────
+// ── i18n ──────────────────────────────────────────────────────────────────────
 const TEXT = {
   en: {
-    opens: 'Open now', closes: 'Closes at', attempts: 'Attempts', start: 'Start exam',
-    myClasses: 'My classes', materials: 'materials',
-    newMat: 'New materials', today: "Today's schedule", scores: 'Recent scores',
-    myExams: 'My exams',
+    morning: 'Good morning', afternoon: 'Good afternoon', evening: 'Good evening',
+    tagline: 'Keep up the great work today!',
+    openNow: 'OPEN NOW', closes: 'Closes at', attempts: 'Attempts', startExam: 'Start exam',
+    myClasses: 'My classes', materials: 'materials', viewAll: 'View all',
+    myExams: 'My exams', newMat: 'New materials',
+    today: "Today's schedule", scores: 'Recent scores',
     sOpen: 'Open', sSoon: 'Opens soon', sDone: 'Submitted', sClosed: 'Closed',
     ctaStart: 'Start exam', ctaScore: 'See score',
-    noClass: 'No classes yet.', noMat: 'No materials yet.',
+    noClass: 'No classes yet.', noMat: 'No new materials.',
     noSchedule: 'No schedule today.', noScores: 'No scores yet.', noExam: 'No exams yet.',
-    loading: 'Loading…', min: 'min', questions: 'questions',
+    loading: 'Loading…', min: 'min', questions: 'questions', cbt: 'CBT',
   },
   id: {
-    opens: 'Dibuka sekarang', closes: 'Ditutup pukul', attempts: 'Percobaan', start: 'Mulai ujian',
-    myClasses: 'Kelas saya', materials: 'materi',
-    newMat: 'Materi terbaru', today: 'Jadwal hari ini', scores: 'Nilai terbaru',
-    myExams: 'Ujian saya',
+    morning: 'Selamat pagi', afternoon: 'Selamat siang', evening: 'Selamat malam',
+    tagline: 'Semangat belajar hari ini!',
+    openNow: 'DIBUKA', closes: 'Ditutup pukul', attempts: 'Percobaan', startExam: 'Mulai ujian',
+    myClasses: 'Kelas saya', materials: 'materi', viewAll: 'Lihat semua',
+    myExams: 'Ujian saya', newMat: 'Materi terbaru',
+    today: 'Jadwal hari ini', scores: 'Nilai terbaru',
     sOpen: 'Dibuka', sSoon: 'Akan dibuka', sDone: 'Selesai', sClosed: 'Ditutup',
     ctaStart: 'Mulai ujian', ctaScore: 'Lihat nilai',
-    noClass: 'Belum ada kelas.', noMat: 'Belum ada materi.',
+    noClass: 'Belum ada kelas.', noMat: 'Belum ada materi terbaru.',
     noSchedule: 'Tidak ada jadwal hari ini.', noScores: 'Belum ada nilai.', noExam: 'Belum ada ujian.',
-    loading: 'Memuat…', min: 'menit', questions: 'soal',
+    loading: 'Memuat…', min: 'menit', questions: 'soal', cbt: 'CBT',
   },
 }
 
-const STATUS_BADGE = {
-  open:   'bg-[#E6F4EA] text-[#1E6B3A]',
-  soon:   'bg-[#F1F1F4] text-[#1F2937]',
-  done:   'bg-[#FCEFC9] text-[#6B4A00]',
-  closed: 'bg-[#F2F2F5] text-[#4A4A55]',
+const CLASS_COLORS = [
+  { bg: '#1565C0', light: '#E8F0FE' },
+  { bg: '#E65100', light: '#FFF3E0' },
+  { bg: '#1B5E20', light: '#E8F5E9' },
+  { bg: '#4A148C', light: '#F3E5F5' },
+  { bg: '#880E4F', light: '#FCE4EC' },
+  { bg: '#006064', light: '#E0F7FA' },
+]
+
+const SUBJECT_ICONS = {
+  math:    'M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M8 12h8 M12 8v8',
+  physics: 'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
+  chem:    'M9 3h6l1 7H8z M8 10c0 6 8 10 4 10s4-4 4-10',
+  default: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z',
 }
 
-const STATUS_ICON = {
-  open:   'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M12 7v5l3 2',
-  soon:   'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z',
-  done:   'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M8 12l3 3 5-6',
-  closed: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4',
+function getSubjectIcon(name = '') {
+  const n = name.toLowerCase()
+  if (n.includes('mat') || n.includes('math')) return SUBJECT_ICONS.math
+  if (n.includes('fis') || n.includes('phys')) return SUBJECT_ICONS.physics
+  if (n.includes('kim') || n.includes('chem')) return SUBJECT_ICONS.chem
+  return SUBJECT_ICONS.default
 }
 
-// Warna avatar fallback untuk kelas (cycling)
-const CLASS_COLORS = ['#0D47A1', '#1B5E20', '#4A148C', '#E65100', '#880E4F', '#006064']
+const STATUS_CFG = {
+  open:   { badge: 'bg-[#E8F5E9] text-[#1B5E20]', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M12 6v6l4 2' },
+  soon:   { badge: 'bg-[#F1F5F9] text-[#475569]', icon: 'M8 2v4 M16 2v4 M3 10h18 M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z' },
+  done:   { badge: 'bg-[#FFF8E1] text-[#795548]', icon: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z M8 12l3 3 5-6' },
+  closed: { badge: 'bg-[#F1F5F9] text-[#64748B]', icon: 'M5 11h14v10H5z M8 11V7a4 4 0 0 1 8 0v4' },
+}
 
-// ── Spinner kecil ─────────────────────────────────────────────────────────────
-function Spinner({ label }) {
+function fmtTime(val) {
+  if (!val) return '—'
+  if (/^\d{2}:\d{2}/.test(val)) return val.slice(0, 5)
+  try { return new Date(val).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) }
+  catch { return val }
+}
+
+function fmtDate(iso, lang) {
+  if (!iso) return ''
+  try {
+    return new Date(iso).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'short' })
+  } catch { return iso }
+}
+
+function getGreeting(lang) {
+  const h = new Date().getHours()
+  const t = TEXT[lang]
+  if (h < 12) return t.morning
+  if (h < 18) return t.afternoon
+  return t.evening
+}
+
+function Spinner() {
   return (
-    <div className="flex items-center gap-2.5 py-4 px-1 text-[#5F6368] text-sm">
-      <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span>{label}</span>
+    <div className="flex items-center gap-2 py-5">
+      <div className="w-4 h-4 border-2 border-[#1565C0] border-t-transparent rounded-full animate-spin flex-none" />
+      <span className="text-sm text-[#9CA3AF]">Memuat…</span>
     </div>
   )
 }
 
-// ── Hook generic untuk fetch data ─────────────────────────────────────────────
-function useFetch(fn, deps = []) {
+function Empty({ text }) {
+  return <p className="py-4 text-sm text-[#9CA3AF] m-0">{text}</p>
+}
+
+function Divider() {
+  return <div className="border-t border-[#F3F4F6]" />
+}
+
+function useFetch(fn) {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
-  const [error, setError] = useState(null)
-
   useEffect(() => {
-    let cancelled = false
-    setLoading(true)
+    let alive = true
     fn()
-      .then((res) => {
-        if (!cancelled) setData(res.data.data ?? res.data)
-      })
-      .catch((err) => {
-        if (!cancelled) setError(err.response?.data?.message ?? err.message)
-      })
-      .finally(() => { if (!cancelled) setLoading(false) })
-    return () => { cancelled = true }
-    // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, deps) // deps di-pass dari caller, tidak perlu exhaustive check di sini
-
-  return { data, loading, error }
+      .then((res) => { if (alive) setData(res.data.data ?? res.data) })
+      .catch(() => { if (alive) setData([]) })
+      .finally(() => { if (alive) setLoading(false) })
+    return () => { alive = false }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+  return { data, loading }
 }
 
-// ── Format waktu dari string "HH:MM:SS" atau ISO ───────────────────────────────
-function fmtTime(val, locale) {
-  if (!val) return '—'
-  // Kalau format "HH:MM" atau "HH:MM:SS", kembalikan langsung dua bagian pertama
-  if (/^\d{2}:\d{2}/.test(val)) return val.slice(0, 5)
-  try {
-    return new Date(val).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })
-  } catch { return val }
-}
-
-// ── Format tanggal relatif singkat ────────────────────────────────────────────
-function fmtDate(iso, lang) {
-  if (!iso) return ''
-  try {
-    return new Date(iso).toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
-      day: 'numeric', month: 'short',
-    })
-  } catch { return iso }
-}
-
-// ── Main component ────────────────────────────────────────────────────────────
+// ═════════════════════════════════════════════════════════════════════════════
 export default function StudentHome() {
   const { lang, setLang } = useLang()
   const t = TEXT[lang]
   const { user } = useAuth()
-  const locale = lang === 'id' ? 'id-ID' : 'en-US'
 
-  // ── Fetch semua data paralel ─────────────────────────────────────────────────
-  const { data: examsRaw, loading: examsLoading } = useFetch(getStudentExams)
-  const { data: classesRaw, loading: classesLoading } = useFetch(getMyClasses)
-  const { data: materialsRaw, loading: matsLoading } = useFetch(getMyMaterials)
-  const { data: scheduleRaw, loading: schedLoading } = useFetch(getTodaySchedule)
-  const { data: scoresRaw, loading: scoresLoading } = useFetch(getMyScores)
+  const { data: examsRaw,     loading: examsLoading     } = useFetch(getStudentExams)
+  const { data: classesRaw,   loading: classesLoading   } = useFetch(getMyClasses)
+  const { data: materialsRaw, loading: matsLoading      } = useFetch(getMyMaterials)
+  const { data: scheduleRaw,  loading: schedLoading     } = useFetch(getTodaySchedule)
+  const { data: scoresRaw,    loading: scoresLoading    } = useFetch(getMyScores)
 
-  // Normalisasi ke array
   const exams     = Array.isArray(examsRaw)     ? examsRaw     : []
   const classes   = Array.isArray(classesRaw)   ? classesRaw   : []
   const materials = Array.isArray(materialsRaw) ? materialsRaw : []
   const schedule  = Array.isArray(scheduleRaw)  ? scheduleRaw  : []
   const scores    = Array.isArray(scoresRaw)    ? scoresRaw    : []
 
-  // Banner: exam pertama yang statusnya open
-  const openExam = exams.find((e) => e.status === 'open')
+  const openExam   = exams.find((e) => e.status === 'open')
+  const bimbelName = user?.tenant?.name ?? 'BIMS'
+  const className  = user?.class_name ?? ''
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-6 py-8 pb-14 flex flex-col gap-7">
+      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
 
-        {/* ── Greeting ─────────────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-[15px] text-[#5F6368]">
-            {user?.tenant?.name ?? 'BIMS'} · {user?.class_name ?? (lang === 'id' ? 'Siswa' : 'Student')}
-          </span>
-          <h1 className="m-0 text-[34px] font-extrabold tracking-[-0.02em]">
-            {lang === 'id' ? `Halo, ${user?.name ?? 'Siswa'}` : `Hello, ${user?.name ?? 'Student'}`}
-          </h1>
+        {/* ── Hero greeting card ── */}
+        <div className="mb-6 rounded-2xl overflow-hidden relative bg-gradient-to-br from-[#1565C0] to-[#1E3A8A] shadow-[0_4px_24px_rgba(21,101,192,.18)]">
+          {/* Dekorasi lingkaran background */}
+          <div className="absolute -top-10 -right-10 w-52 h-52 rounded-full bg-white/5 pointer-events-none" />
+          <div className="absolute bottom-0 right-16 w-32 h-32 rounded-full bg-white/5 pointer-events-none" />
+          <div className="absolute top-6 right-32 w-16 h-16 rounded-full bg-white/5 pointer-events-none" />
+
+          <div className="relative px-7 py-6 flex flex-wrap items-center justify-between gap-4">
+            {/* Kiri: salam + nama */}
+            <div className="flex flex-col gap-1">
+              <span className="text-[13px] font-semibold text-[#93C5FD]">
+                {bimbelName}{className ? ` · ${className}` : ''}
+              </span>
+              <h1 className="m-0 text-[26px] font-extrabold text-white tracking-tight leading-snug">
+                {getGreeting(lang)}, {user?.name ?? (lang === 'id' ? 'Siswa' : 'Student')} 👋
+              </h1>
+              <p className="m-0 text-[13px] text-[#BFDBFE] mt-0.5">{t.tagline}</p>
+            </div>
+
+            {/* Kanan: jam & tanggal */}
+            <div className="flex flex-col items-end gap-0.5 flex-none">
+              <span className="font-mono text-[28px] font-bold text-white leading-none">
+                {new Date().toLocaleTimeString(lang === 'id' ? 'id-ID' : 'en-US', { hour: '2-digit', minute: '2-digit' })}
+              </span>
+              <span className="text-[13px] text-[#93C5FD]">
+                {new Date().toLocaleDateString(lang === 'id' ? 'id-ID' : 'en-US', {
+                  weekday: 'long', day: 'numeric', month: 'long',
+                })}
+              </span>
+            </div>
+          </div>
         </div>
 
-        {/* ── Open exam banner ─────────────────────────────────────────────── */}
+        {/* ── Open exam banner ── */}
         {!examsLoading && openExam && (
-          <section
-            aria-labelledby="up-h"
-            className="bg-[#0D47A1] text-white rounded-[20px] p-7 flex flex-wrap items-center gap-5 gap-x-8"
-          >
-            <div className="flex-1 min-w-[280px] flex flex-col gap-2.5">
-              <span className="self-start font-mono text-[12px] font-semibold tracking-widest uppercase bg-[#3EB6FF] text-[#0a3880] px-2.5 py-1.5 rounded-md">
-                {t.opens}
+          <div className="mb-6 bg-[#1565C0] rounded-2xl px-6 py-5 flex flex-wrap items-center gap-4 gap-x-8 shadow-[0_4px_20px_rgba(21,101,192,.20)]">
+            <div className="flex-1 min-w-[200px] flex flex-col gap-1.5">
+              <span className="self-start bg-[#F59E0B] text-[#78350F] text-[11px] font-extrabold tracking-widest uppercase px-2.5 py-1 rounded-md">
+                {t.openNow}
               </span>
-              <h2 id="up-h" className="m-0 text-[26px] font-extrabold">
+              <h2 className="m-0 text-white text-[20px] font-extrabold leading-snug">
                 {openExam.title ?? openExam.name}
               </h2>
-              <span className="text-[15px] text-[#93C5FD]">
+              <span className="text-[#93C5FD] text-[13px]">
                 {[
                   openExam.total_questions != null && `${openExam.total_questions} ${t.questions}`,
                   openExam.duration_seconds != null && `${Math.round(openExam.duration_seconds / 60)} ${t.min}`,
-                  openExam.subject,
+                  openExam.tutor_name && `Tutor: ${openExam.tutor_name}`,
                 ].filter(Boolean).join(' · ')}
               </span>
             </div>
-
-            <div className="flex flex-wrap gap-6 text-sm">
+            <div className="flex gap-6">
               {openExam.closes_at && (
                 <div className="flex flex-col gap-0.5">
-                  <span className="text-[#93C5FD]">{t.closes}</span>
-                  <span className="font-mono text-[18px] font-semibold">
-                    {fmtTime(openExam.closes_at, locale)}
-                  </span>
+                  <span className="text-[#93C5FD] text-[11px] font-semibold uppercase tracking-wide">{t.closes}</span>
+                  <span className="text-white font-mono text-[18px] font-bold">{fmtTime(openExam.closes_at)} WIB</span>
                 </div>
               )}
               <div className="flex flex-col gap-0.5">
-                <span className="text-[#93C5FD]">{t.attempts}</span>
-                <span className="font-mono text-[18px] font-semibold">
+                <span className="text-[#93C5FD] text-[11px] font-semibold uppercase tracking-wide">{t.attempts}</span>
+                <span className="text-white font-mono text-[18px] font-bold">
                   {openExam.attempts_used ?? 0} / {openExam.max_attempts ?? 1}
                 </span>
               </div>
             </div>
-
             <Link
               to={`/student/exam?id=${openExam.id}`}
-              className="inline-flex items-center gap-2 h-[52px] px-[26px] rounded-xl bg-white text-[#0D47A1] no-underline font-extrabold text-base hover:bg-[#F3F6FA] transition"
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-white text-[#1565C0] font-extrabold text-[13px] no-underline hover:bg-[#F0F7FF] transition-colors shadow-sm flex-none"
             >
-              {t.start}
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+              {t.startExam}
+              <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
             </Link>
-          </section>
+          </div>
         )}
 
-        <div className="flex flex-wrap gap-6 items-start">
-          {/* ── Left column ─────────────────────────────────────────────────── */}
-          <div className="flex-[2_1_520px] min-w-0 flex flex-col gap-6">
+        {/* ── Main 2-column grid ── */}
+        <div className="grid grid-cols-[1fr_320px] gap-5 items-start">
 
-            {/* My classes */}
-            <section aria-labelledby="cls-h" className="flex flex-col gap-3.5">
-              <h2 id="cls-h" className="m-0 text-[20px] font-extrabold">{t.myClasses}</h2>
+          {/* ══ LEFT ══ */}
+          <div className="flex flex-col gap-5 min-w-0">
+
+            {/* My Classes */}
+            <section>
+              <div className="flex items-center justify-between mb-3">
+                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.myClasses}</h2>
+                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                  {t.viewAll} →
+                </Link>
+              </div>
               {classesLoading ? (
-                <Spinner label={t.loading} />
+                <Spinner />
               ) : classes.length === 0 ? (
-                <p className="text-[14px] text-[#5F6368] m-0">{t.noClass}</p>
+                <Empty text={t.noClass} />
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3.5">
-                  {classes.map((c, idx) => {
-                    const bg = c.color ?? CLASS_COLORS[idx % CLASS_COLORS.length]
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
+                  {classes.slice(0, 4).map((c, idx) => {
+                    const { bg, light } = CLASS_COLORS[idx % CLASS_COLORS.length]
+                    const name = c.name ?? c.subject ?? '—'
                     return (
-                      <div
+                      <Link
                         key={c.id}
-                        className="flex flex-col gap-2 p-[18px] rounded-2xl bg-white border border-[#E6E6EA] hover:shadow-[0_4px_16px_rgba(13,71,161,0.08)] hover:border-[#BFDBFE] transition"
+                        to="/student/classes"
+                        className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col gap-2.5 no-underline text-inherit hover:shadow-md hover:border-[#C7D2FE] transition-all"
                       >
-                        <span
-                          className="w-11 h-11 rounded-xl flex items-center justify-center flex-none"
-                          style={{ background: bg }}
-                        >
-                          <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z" fill="none" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
+                          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d={getSubjectIcon(name)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
                         </span>
-                        <span className="font-extrabold text-[17px]">{c.name ?? c.subject}</span>
-                        <span className="text-[13px] text-[#5F6368]">
-                          {c.tutor_name ? `Tutor: ${c.tutor_name}` : '—'}
-                        </span>
-                        <span className="text-[13px] font-semibold text-[#0D47A1]">
+                        <div>
+                          <p className="m-0 font-extrabold text-[14px] text-[#111827] leading-snug">{name}</p>
+                          <p className="m-0 text-[12px] text-[#6B7280] mt-0.5">
+                            {c.tutor_name ? `Tutor: ${c.tutor_name}` : '—'}
+                          </p>
+                        </div>
+                        <span className="text-[12px] font-bold" style={{ color: bg }}>
                           {c.material_count ?? 0} {t.materials}
                         </span>
-                      </div>
+                      </Link>
                     )
                   })}
                 </div>
               )}
             </section>
 
-            {/* My exams */}
-            <section aria-labelledby="ex-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-              <h2 id="ex-h" className="m-0 px-[22px] py-[18px] text-[18px] font-extrabold border-b border-[#ECECF0]">
-                {t.myExams}
-              </h2>
-
+            {/* My Exams */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.myExams}</h2>
+                <Link to="/student/exams" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                  {t.viewAll} →
+                </Link>
+              </div>
               {examsLoading ? (
-                <div className="px-[22px] py-2"><Spinner label={t.loading} /></div>
+                <div className="px-5"><Spinner /></div>
               ) : exams.length === 0 ? (
-                <p className="px-[22px] py-5 text-[14px] text-[#5F6368] m-0">{t.noExam}</p>
+                <div className="px-5"><Empty text={t.noExam} /></div>
               ) : (
-                exams.map((e) => {
+                exams.slice(0, 4).map((e, idx) => {
                   const status = e.status ?? 'soon'
+                  const cfg    = STATUS_CFG[status] ?? STATUS_CFG.soon
                   const name   = e.title ?? e.name ?? '—'
-
-                  // Build meta string dari field yang tersedia
                   const metaParts = e.meta
                     ? [e.meta]
                     : [
-                        e.opens_at     && fmtDate(e.opens_at, lang),
+                        e.opens_at && fmtDate(e.opens_at, lang),
                         e.duration_seconds && `${Math.round(e.duration_seconds / 60)} ${t.min}`,
-                        e.max_attempts && `${e.attempts_used ?? 0}/${e.max_attempts} ${lang === 'id' ? 'percobaan' : 'attempts'}`,
+                        e.max_attempts && `${e.attempts_used ?? 0}/${e.max_attempts} ${lang === 'id' ? 'percobaan' : 'attempt'}`,
                       ].filter(Boolean)
-
-                  const href = status === 'open'
-                    ? `/student/exam?id=${e.id}`
-                    : status === 'done' && e.result_id
-                    ? `/student/result?id=${e.result_id}`
-                    : null
-
+                  const href =
+                    status === 'open'  ? `/student/exam?id=${e.id}` :
+                    status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : null
                   return (
-                    <div
-                      key={e.id}
-                      className="flex flex-wrap items-center gap-2.5 gap-x-4 px-[22px] py-3.5 border-b border-[#F2F2F5] last:border-0"
-                    >
-                      <div className="flex-1 min-w-[180px] flex flex-col gap-0.5">
-                        <span className="font-bold text-[15px]">{name}</span>
-                        {metaParts.length > 0 && (
-                          <span className="text-[13px] text-[#5F6368]">{metaParts.join(' · ')}</span>
+                    <div key={e.id}>
+                      {idx > 0 && <Divider />}
+                      <div className="flex items-center gap-3 px-5 py-3.5">
+                        <div className="flex-1 min-w-0">
+                          <p className="m-0 font-bold text-[14px] text-[#111827] truncate">{name}</p>
+                          {metaParts.length > 0 && (
+                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">{metaParts.join(' · ')}</p>
+                          )}
+                        </div>
+                        <span className={`flex-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${cfg.badge}`}>
+                          <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                            <path d={cfg.icon} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          {t[`s${status.charAt(0).toUpperCase()}${status.slice(1)}`] ?? status}
+                        </span>
+                        {href && (
+                          <Link to={href} className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#1565C0] text-white no-underline font-bold text-[12px] hover:bg-[#1255A8] transition-colors">
+                            {status === 'open' ? t.ctaStart : t.ctaScore}
+                          </Link>
                         )}
                       </div>
-
-                      <span className={`flex-none text-[12px] font-bold px-2.5 py-1.5 rounded-full flex items-center gap-1.5 ${STATUS_BADGE[status] ?? STATUS_BADGE.soon}`}>
-                        <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                          <path
-                            d={STATUS_ICON[status] ?? STATUS_ICON.soon}
-                            fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round"
-                          />
-                        </svg>
-                        {t[`s${status.charAt(0).toUpperCase()}${status.slice(1)}`] ?? status}
-                      </span>
-
-                      {href && (
-                        <Link
-                          to={href}
-                          className="inline-flex items-center h-11 px-4 rounded-[10px] bg-[#0D47A1] text-white no-underline font-bold text-sm hover:bg-[#0a3880] transition"
-                        >
-                          {status === 'open' ? t.ctaStart : t.ctaScore}
-                        </Link>
-                      )}
                     </div>
                   )
                 })
               )}
             </section>
 
-            {/* New materials */}
-            <section aria-labelledby="mat-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-              <h2 id="mat-h" className="m-0 px-[22px] py-[18px] text-[18px] font-extrabold border-b border-[#ECECF0]">
-                {t.newMat}
-              </h2>
-
+            {/* New Materials */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.newMat}</h2>
+                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                  {t.viewAll} →
+                </Link>
+              </div>
               {matsLoading ? (
-                <div className="px-[22px] py-2"><Spinner label={t.loading} /></div>
+                <div className="px-5"><Spinner /></div>
               ) : materials.length === 0 ? (
-                <p className="px-[22px] py-5 text-[14px] text-[#5F6368] m-0">{t.noMat}</p>
+                <div className="px-5"><Empty text={t.noMat} /></div>
               ) : (
-                materials.map((m) => {
-                  // type bisa 'pdf', 'video', 'PDF', 'Video' — normalisasi
-                  const kind = (m.type ?? m.kind ?? '').toUpperCase()
-                  const isPDF = kind === 'PDF'
-                  const displayKind = isPDF ? 'PDF' : kind === 'VIDEO' ? 'Video' : kind || '—'
-
-                  // Buat href ke file atau url jika tersedia
-                  const href = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
-
+                materials.slice(0, 5).map((m, idx) => {
+                  const kind    = (m.type ?? m.kind ?? '').toUpperCase()
+                  const isPDF   = kind === 'PDF'
+                  const isVideo = kind === 'VIDEO'
+                  const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
+                  const href    = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
                   return (
-                    <a
-                      key={m.id}
-                      href={href}
-                      target={href !== '#' ? '_blank' : undefined}
-                      rel="noopener noreferrer"
-                      className="flex items-center gap-3.5 px-[22px] py-3.5 border-b border-[#F2F2F5] last:border-0 text-[#1F2937] no-underline min-h-[44px] hover:bg-[#F3F6FA] transition"
-                    >
-                      <span className={`flex-none font-mono text-[12px] font-semibold px-2 py-1.5 rounded-md min-w-[44px] text-center ${
-                        isPDF ? 'bg-[#FDE7E5] text-[#8A1C12]' : 'bg-[#F1F1F4] text-[#1F2937]'
-                      }`}>
-                        {displayKind}
-                      </span>
-                      <div className="flex-1 flex flex-col gap-0.5">
-                        <span className="font-bold text-[15px]">{m.title}</span>
-                        <span className="text-[13px] text-[#5F6368]">
-                          {[m.subject, m.created_at && fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
-                        </span>
-                      </div>
-                      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true" className="flex-none">
-                        <path d="M7 4l5 5-5 5" fill="none" stroke="#5F6368" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                    </a>
+                    <div key={m.id}>
+                      {idx > 0 && <Divider />}
+                      <a
+                        href={href}
+                        target={href !== '#' ? '_blank' : undefined}
+                        rel="noopener noreferrer"
+                        className="flex items-center gap-3 px-5 py-3.5 no-underline text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
+                      >
+                        <span className={`flex-none w-11 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
+                          isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
+                        }`}>{label}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="m-0 font-semibold text-[14px] text-[#111827] truncate">{m.title}</p>
+                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                            {[m.subject, m.created_at && fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
+                          <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </a>
+                    </div>
                   )
                 })
               )}
             </section>
           </div>
 
-          {/* ── Right column ─────────────────────────────────────────────────── */}
-          <aside className="flex-1 min-w-[280px] flex flex-col gap-6">
+          {/* ══ RIGHT SIDEBAR ══ */}
+          <div className="flex flex-col gap-5">
 
-            {/* Today's schedule */}
-            <section aria-labelledby="today-h" className="bg-white border border-[#E6E6EA] rounded-[18px] px-[22px] py-[18px] flex flex-col gap-3">
-              <h2 id="today-h" className="m-0 text-[18px] font-extrabold">{t.today}</h2>
-
-              {schedLoading ? (
-                <Spinner label={t.loading} />
-              ) : schedule.length === 0 ? (
-                <p className="text-[14px] text-[#5F6368] m-0 pt-2">{t.noSchedule}</p>
-              ) : (
-                schedule.map((s) => {
-                  const timeStr = s.start_time && s.end_time
-                    ? `${fmtTime(s.start_time, locale)}–${fmtTime(s.end_time, locale)}`
-                    : s.time ?? '—'
-                  return (
-                    <div key={s.id ?? timeStr} className="flex gap-3.5 py-3 border-t border-[#F2F2F5]">
-                      <span className="font-mono text-[13px] font-semibold text-[#0D47A1] w-24 flex-none">
-                        {timeStr}
-                      </span>
-                      <div className="flex flex-col gap-0.5">
-                        <span className="font-bold text-[15px]">{s.subject ?? s.title ?? '—'}</span>
-                        <span className="text-[13px] text-[#5F6368]">
-                          {s.type === 'exam' ? 'CBT' : s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
-                        </span>
+            {/* Today's Schedule */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6]">
+                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.today}</h2>
+              </div>
+              <div className="px-5 py-1">
+                {schedLoading ? (
+                  <Spinner />
+                ) : schedule.length === 0 ? (
+                  <Empty text={t.noSchedule} />
+                ) : (
+                  schedule.map((s, idx) => {
+                    const timeStr = s.start_time && s.end_time
+                      ? `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`
+                      : s.time ?? '—'
+                    const isExam = s.type === 'exam'
+                    return (
+                      <div key={s.id ?? timeStr}>
+                        {idx > 0 && <Divider />}
+                        <div className="flex gap-3 py-3">
+                          <span className="font-mono text-[12px] font-semibold text-[#1565C0] w-[86px] flex-none leading-tight pt-0.5">
+                            {timeStr}
+                          </span>
+                          <div>
+                            <p className="m-0 font-bold text-[14px] text-[#111827]">{s.subject ?? s.title ?? '—'}</p>
+                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                              {isExam ? t.cbt : s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
+                            </p>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                  )
-                })
-              )}
+                    )
+                  })
+                )}
+              </div>
             </section>
 
-            {/* Recent scores */}
-            <section aria-labelledby="sc-h" className="bg-white border border-[#E6E6EA] rounded-[18px] px-[22px] py-[18px] flex flex-col gap-3">
-              <h2 id="sc-h" className="m-0 text-[18px] font-extrabold">{t.scores}</h2>
-
-              {scoresLoading ? (
-                <Spinner label={t.loading} />
-              ) : scores.length === 0 ? (
-                <p className="text-[14px] text-[#5F6368] m-0 pt-2">{t.noScores}</p>
-              ) : (
-                scores.map((r) => (
-                  <Link
-                    key={r.id ?? r.result_id}
-                    to={r.result_id ? `/student/result?id=${r.result_id}` : '#'}
-                    className="flex items-center gap-3 py-2.5 border-t border-[#F2F2F5] text-[#1F2937] no-underline min-h-[44px] hover:opacity-80 transition"
-                  >
-                    <div className="flex-1 flex flex-col gap-0.5">
-                      <span className="font-bold text-sm">{r.exam_title ?? r.name ?? '—'}</span>
-                      <span className="text-[12px] text-[#5F6368]">
-                        {r.submitted_at ? fmtDate(r.submitted_at, lang) : r.date ?? ''}
-                      </span>
+            {/* Recent Scores */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.scores}</h2>
+                <Link to="/student/scores" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                  {t.viewAll} →
+                </Link>
+              </div>
+              <div className="px-5 py-1">
+                {scoresLoading ? (
+                  <Spinner />
+                ) : scores.length === 0 ? (
+                  <Empty text={t.noScores} />
+                ) : (
+                  scores.map((r, idx) => (
+                    <div key={r.id ?? r.result_id}>
+                      {idx > 0 && <Divider />}
+                      <Link
+                        to={r.result_id ? `/student/result?id=${r.result_id}` : '#'}
+                        className="flex items-center gap-3 py-3 no-underline text-[#1F2937] hover:opacity-75 transition-opacity"
+                      >
+                        <div className="flex-1 min-w-0">
+                          <p className="m-0 font-semibold text-[13px] text-[#111827] truncate">
+                            {r.exam_title ?? r.name ?? '—'}
+                          </p>
+                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                            {r.submitted_at ? fmtDate(r.submitted_at, lang) : r.date ?? ''}
+                          </p>
+                        </div>
+                        <span className="font-mono text-[22px] font-extrabold text-[#1565C0] flex-none">
+                          {Math.round(r.score)}
+                        </span>
+                      </Link>
                     </div>
-                    <span className="font-mono text-[22px] font-semibold text-[#0D47A1]">
-                      {Math.round(r.score)}
-                    </span>
-                  </Link>
-                ))
-              )}
+                  ))
+                )}
+              </div>
             </section>
-          </aside>
+          </div>
         </div>
       </div>
     </StudentLayout>
