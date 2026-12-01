@@ -21,15 +21,9 @@ const NAV_ITEMS = {
 const DROP_MENU = {
   en: [
     { label: 'My profile', href: '/student/profile', icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
-    { label: 'My classes',  href: '/student/classes', icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
-    { label: 'My exams',    href: '/student/exams',   icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
-    { label: 'My scores',   href: '/student/scores',  icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
   ],
   id: [
     { label: 'Profil saya', href: '/student/profile', icon: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z' },
-    { label: 'Kelas saya',  href: '/student/classes', icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
-    { label: 'Ujian saya',  href: '/student/exams',   icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
-    { label: 'Nilai saya',  href: '/student/scores',  icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
   ],
 }
 
