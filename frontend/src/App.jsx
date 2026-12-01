@@ -18,6 +18,9 @@ import AdminUsers from './pages/AdminUsers'
 import AdminProfile from './pages/AdminProfile'
 import TutorClass from './pages/TutorClass'
 import StudentHome from './pages/StudentHome'
+import StudentClasses from './pages/StudentClasses'
+import StudentExams from './pages/StudentExams'
+import StudentScores from './pages/StudentScores'
 import Exam from './pages/Exam'
 import Result from './pages/Result'
 import SuperAdmin from './pages/SuperAdmin'
@@ -230,9 +233,12 @@ function AppRoutes() {
       <Route path="/tutor" element={<ProtectedRoute allowedRoles={['tutor']}><TutorClass /></ProtectedRoute>} />
 
       {/* Student */}
-      <Route path="/student"        element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentHome /></ProtectedRoute>} />
-      <Route path="/student/exam"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />
-      <Route path="/student/result" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Result /></ProtectedRoute>} />
+      <Route path="/student"         element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentHome /></ProtectedRoute>} />
+      <Route path="/student/classes" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
+      <Route path="/student/exams"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
+      <Route path="/student/scores"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentScores /></ProtectedRoute>} />
+      <Route path="/student/exam"    element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />
+      <Route path="/student/result"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Result /></ProtectedRoute>} />
 
       {/* Workspace status — HANYA untuk pengguna yang login dengan status menunggu/pending */}
       <Route path="/workspace-status" element={<ProtectedRoute allowPending={true}><WorkspaceStatus /></ProtectedRoute>} />
