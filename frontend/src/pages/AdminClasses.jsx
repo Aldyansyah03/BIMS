@@ -202,17 +202,18 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
 // ── PANEL 2: Mata pelajaran di kelas ──────────────────────────────────────────
 function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, subjectsLoading, allSubjects, allTutors, onAdd, onDelete, onChangeTutor, t }) {
   const [showForm, setShowForm] = useState(false)
-  const [subjectId, setSubjectId] = useState('')
+  const [subjectName, setSubjectName] = useState('')
   const [tutorId, setTutorId]    = useState('')
   const [adding, setAdding]      = useState(false)
   const [err, setErr]            = useState('')
+  const lang = t === TEXT.en ? 'en' : 'id'
 
   const handleAdd = async () => {
-    if (!subjectId || !tutorId) { setErr('Pilih mata pelajaran dan tutor.'); return }
+    if (!subjectName.trim() || !tutorId) { setErr(lang === 'id' ? 'Isi nama mata pelajaran dan pilih tutor.' : 'Enter a subject name and select a tutor.'); return }
     setAdding(true); setErr('')
     try {
-      await onAdd(classroomId, { subject_id: parseInt(subjectId), tutor_id: parseInt(tutorId) })
-      setSubjectId(''); setTutorId(''); setShowForm(false)
+      await onAdd(classroomId, { subject_name: subjectName.trim(), tutor_id: parseInt(tutorId) })
+      setSubjectName(''); setTutorId(''); setShowForm(false)
     } catch (e) {
       setErr(extractApiError(e, 'Gagal menambahkan.'))
     } finally { setAdding(false) }
@@ -243,11 +244,12 @@ function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, su
             <Alert type="error" msg={err} onClose={() => setErr('')} />
             <div className="flex flex-col gap-1.5">
               <label className="text-[12px] font-semibold text-[#374151]">{t.subjectLabel}</label>
-              <select value={subjectId} onChange={e => setSubjectId(e.target.value)}
-                className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] text-[13px] bg-white focus:outline-none focus:border-[#1565C0]">
-                <option value="">{t.selectSubject}</option>
-                {allSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
+              <input
+                value={subjectName}
+                onChange={e => setSubjectName(e.target.value)}
+                placeholder={t === TEXT.id ? 'mis. Matematika, Fisika…' : 'e.g. Mathematics, Physics…'}
+                className="h-9 px-3 rounded-lg border border-[#D1D5DB] text-[13px] focus:outline-none focus:border-[#1565C0]"
+              />
             </div>
             <div className="flex flex-col gap-1.5">
               <label className="text-[12px] font-semibold text-[#374151]">{t.tutorLabel}</label>
@@ -522,6 +524,7 @@ export default function AdminClasses() {
 
   // ── Subject CRUD ───────────────────────────────────────────────────────────
   const handleAddSubject = async (classroomId, payload) => {
+    // payload sudah berisi { subject_name, tutor_id }
     const r = await addSubjectToClassroom(classroomId, payload)
     const newCs = r.data.data
     setSubjects(prev => [...prev, newCs])

@@ -81,7 +81,9 @@ class ClassroomSubjectController extends Controller
     /**
      * POST /api/admin/classrooms/:classroomId/subjects
      * Tambah mapel ke kelas.
-     * Body: { subject_id, tutor_id }
+     * Body: { subject_name, tutor_id }
+     *   - subject_name : nama mapel bebas (string). Auto-create Subject jika belum ada di tenant.
+     *   - tutor_id     : ID tutor penanggung jawab.
      */
     public function store(Request $request, int $classroomId)
     {
@@ -91,13 +93,27 @@ class ClassroomSubjectController extends Controller
         }
 
         $request->validate([
-            'subject_id' => 'required|integer|exists:subjects,id',
-            'tutor_id'   => 'required|integer|exists:users,id',
+            'subject_name' => 'required|string|max:100',
+            'tutor_id'     => 'required|integer|exists:users,id',
         ]);
+
+        $tenantId = $this->tenantId() ?? $classroom->tenant_id;
+
+        // Cari atau buat Subject berdasarkan nama (case-insensitive) di tenant ini
+        $subject = Subject::where('tenant_id', $tenantId)
+            ->whereRaw('LOWER(name) = ?', [strtolower(trim($request->subject_name))])
+            ->first();
+
+        if (!$subject) {
+            $subject = Subject::create([
+                'tenant_id' => $tenantId,
+                'name'      => trim($request->subject_name),
+            ]);
+        }
 
         // Cek mapel sudah ada di kelas ini
         $exists = ClassroomSubject::where('classroom_id', $classroomId)
-            ->where('subject_id', $request->subject_id)
+            ->where('subject_id', $subject->id)
             ->exists();
         if ($exists) {
             return response()->json([
@@ -114,7 +130,7 @@ class ClassroomSubjectController extends Controller
 
         $cs = ClassroomSubject::create([
             'classroom_id' => $classroomId,
-            'subject_id'   => $request->subject_id,
+            'subject_id'   => $subject->id,
             'tutor_id'     => $request->tutor_id,
         ]);
 
