@@ -32,6 +32,27 @@ export const deleteSession = (sessionId) => api.delete(`/admin/sessions/${sessio
  * Response: [{ id, name }]
  */
 export const getAdminClasses = () => api.get('/admin/classes')
+export const createAdminClass = (payload) => api.post('/admin/classes', payload)
+export const updateAdminClass = (id, payload) => api.put(`/admin/classes/${id}`, payload)
+export const deleteAdminClass = (id) => api.delete(`/admin/classes/${id}`)
+
+export const getClassStudents = (id) => api.get(`/admin/classes/${id}/students`)
+export const getClassTutors = (id) => api.get(`/admin/classes/${id}/tutors`)
+export const addStudentsToClass = (id, studentIds) =>
+  api.post(`/admin/classes/${id}/students`, { student_ids: studentIds })
+export const addTutorToClass = (id, tutorId) =>
+  api.post(`/admin/classes/${id}/tutors`, { tutor_id: tutorId })
+export const removeTutorFromClass = (id, tutorId) =>
+  api.delete(`/admin/classes/${id}/tutors/${tutorId}`)
+
+/**
+ * Cari siswa tenant aktif.
+ * GET /api/admin/students/search?q=...
+ */
+export const searchAdminStudents = (q = '') =>
+  api.get('/admin/students/search', { params: { q } })
+
+export const toggleStudentActive = (id) => api.patch(`/admin/users/${id}/toggle-active`)
 
 /**
  * Daftar tutor untuk dropdown form tambah sesi.

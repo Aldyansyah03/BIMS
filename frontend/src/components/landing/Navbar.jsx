@@ -24,12 +24,12 @@ export default function Navbar({ t, lang, setLang }) {
     user?.role === 'super_admin'
       ? '/super-admin'
       : user?.role === 'admin_bimbel'
-      ? (userSlug ? `/${userSlug}/admin/dashboard` : '/admin/dashboard')
-      : user?.role === 'tutor'
-      ? '/tutor'
-      : user?.role === 'siswa' || user?.role === 'student'
-      ? '/student'
-      : '/'
+        ? (userSlug ? `/${userSlug}/admin/dashboard` : '/admin/dashboard')
+        : user?.role === 'tutor'
+          ? '/tutor'
+          : user?.role === 'siswa' || user?.role === 'student'
+            ? '/student'
+            : '/'
 
   const userName = user?.name || 'Pengguna'
   const initials = userName.split(' ').slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || 'U'

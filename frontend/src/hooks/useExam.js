@@ -37,8 +37,8 @@ export function useExam(examId) {
   const timerRef                          = useRef(null)
 
   // ── Status UI ───────────────────────────────────────────────────────────────
-  const [loading, setLoading]         = useState(true)
-  const [error, setError]             = useState(null)
+  const [loading, setLoading]         = useState(Boolean(examId))
+  const [error, setError]             = useState(examId ? null : 'Exam ID tidak ditemukan.')
   const [saveStatus, setSaveStatus]   = useState('idle')
   const [submitting, setSubmitting]   = useState(false)
 

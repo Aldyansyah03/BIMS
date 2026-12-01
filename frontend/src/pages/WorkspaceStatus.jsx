@@ -1,7 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
+import { getAdminBasePath } from '../utils/tenant'
 import api from '../services/api'
 
 const TEXT = {
@@ -129,8 +130,12 @@ export default function WorkspaceStatus() {
   // Kalau user belum login atau tidak ada tenant, tampilkan status dari URL param / default.
   const [wsStatus, setWsStatus]     = useState(null)   // data dari BE
   const [statusLoading, setStatusLoading] = useState(true)
+  // Untuk prototype: bisa switch manual, tapi status real dari BE diutamakan
+  const [s, setS] = useState('pending') // prototype switcher
+  const realStatus = wsStatus?.status  // 'pending' | 'expired' | 'rejected' | 'denied' | null
+  const activeState = realStatus ?? s   // real status diutamakan kalau ada
 
-  const checkStatus = () => {
+  const checkStatus = useCallback(() => {
     setStatusLoading(true)
     api.get('/me')
       .then((r) => {
@@ -145,8 +150,7 @@ export default function WorkspaceStatus() {
           else if (raw === 'menunggu' || raw === 'pending') mapped = 'pending'
 
           if (mapped === 'active') {
-            const slug = tenant?.slug || (tenant?.name ? tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
-            navigate(slug ? `/${slug}/admin/dashboard` : '/admin/dashboard', { replace: true })
+            navigate(`${getAdminBasePath(userData)}/dashboard`, { replace: true })
             return
           }
 
@@ -159,7 +163,7 @@ export default function WorkspaceStatus() {
       })
       .catch(() => {})
       .finally(() => setStatusLoading(false))
-  }
+  }, [navigate])
 
   useEffect(() => {
     checkStatus()
@@ -172,20 +176,14 @@ export default function WorkspaceStatus() {
           const tenant = userData?.tenant
           const raw = (tenant?.status || '').toLowerCase()
           if (raw === 'aktif' || raw === 'active') {
-            const slug = tenant?.slug || (tenant?.name ? tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
-            navigate(slug ? `/${slug}/admin/dashboard` : '/admin/dashboard', { replace: true })
+            navigate(`${getAdminBasePath(userData)}/dashboard`, { replace: true })
           }
         })
         .catch(() => {})
     }, 3000)
 
     return () => clearInterval(interval)
-  }, [])
-
-  // Untuk prototype: bisa switch manual, tapi status real dari BE diutamakan
-  const realStatus = wsStatus?.status  // 'pending' | 'expired' | 'rejected' | 'denied' | null
-  const [s, setS] = useState('pending') // prototype switcher
-  const activeState = realStatus ?? s   // real status diutamakan kalau ada
+  }, [checkStatus, navigate])
 
   const t = TEXT[lang]
   const cur = t.states[activeState] ?? t.states.pending

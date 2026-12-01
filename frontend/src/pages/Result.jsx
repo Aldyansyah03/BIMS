@@ -127,8 +127,15 @@ export default function Result() {
             <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
             <path d="M12 8v4 M12 16h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
           </svg>
-          <p className="font-bold text-[18px]">{t.errorTitle}</p>
-          <p className="text-[#5F6368] text-[15px] max-w-[360px]">{translateNotif(error, lang)}</p>
+        <p className="font-bold text-[18px]">{t.errorTitle}</p>
+        <p className="text-[#5F6368] text-[15px] max-w-[360px]">{translateNotif(error, lang)}</p>
+        <div className="flex flex-wrap gap-3 justify-center">
+          <Link
+            to="/student"
+            className="inline-flex items-center h-11 px-5 rounded-[10px] border border-[#1F2937] bg-white text-[#1F2937] no-underline font-bold hover:bg-[#F3F6FA] transition"
+          >
+            {lang === 'id' ? 'Kembali ke beranda' : 'Back to home'}
+          </Link>
           <button
             type="button"
             onClick={() => window.location.reload()}
@@ -136,6 +143,7 @@ export default function Result() {
           >
             {t.retry}
           </button>
+        </div>
         </div>
       </div>
     )

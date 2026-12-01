@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
+import { useLocation } from 'react-router-dom'
 import SuperAdminLayout from '../components/layout/SuperAdminLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
@@ -98,9 +99,19 @@ function fmtDate(iso, lang) {
 // ── Main component ────────────────────────────────────────────────────────────
 export default function SuperAdmin() {
   const { lang, setLang } = useLang()
+  const location = useLocation()
   const t = TEXT[lang]
   const [notice, setNotice] = useState('')
   const [actionErr, setActionErr] = useState('')
+
+  useEffect(() => {
+    if (!location.hash) return
+    const id = location.hash.slice(1)
+    const el = document.getElementById(id)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    }
+  }, [location.hash])
 
   // ── Overview (KPIs + service status) ────────────────────────────────────────
   const [overview, setOverview]   = useState(null)
@@ -287,7 +298,7 @@ export default function SuperAdmin() {
       )}
 
       {/* ── Pending registrations ─────────────────────────────────────── */}
-      <section aria-labelledby="pending-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden mb-6">
+      <section id="registrations" aria-labelledby="pending-h" className="scroll-mt-6 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden mb-6">
         <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECECF0]">
           <h2 id="pending-h" className="m-0 text-[19px] font-extrabold">{t.pendingTitle}</h2>
           <span className="text-[13px] text-[#5F6368]">{t.pendingHint}</span>
@@ -361,7 +372,7 @@ export default function SuperAdmin() {
 
       <div className="flex flex-wrap gap-5">
         {/* ── Tenants table ─────────────────────────────────────────────── */}
-        <section aria-labelledby="tenants-h" className="flex-[2_1_520px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
+        <section id="tenants" aria-labelledby="tenants-h" className="scroll-mt-6 flex-[2_1_520px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
           <h2 id="tenants-h" className="m-0 px-6 py-5 text-[19px] font-extrabold border-b border-[#ECECF0]">
             {t.tenantsTitle}
           </h2>
@@ -438,7 +449,7 @@ export default function SuperAdmin() {
         </section>
 
         {/* ── Backup ────────────────────────────────────────────────────── */}
-        <section aria-labelledby="backup-h" className="flex-1 min-w-[260px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+        <section id="backups" aria-labelledby="backup-h" className="scroll-mt-6 flex-1 min-w-[260px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
           <h2 id="backup-h" className="m-0 text-[19px] font-extrabold">{t.backupTitle}</h2>
           {backupItems.map((b) => (
             <div key={b.label} className="flex flex-col gap-1 pb-3.5 border-b border-[#F2F2F5]">
