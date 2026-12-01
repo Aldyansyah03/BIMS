@@ -73,3 +73,54 @@ export const exportPerformance = () =>
  * GET /api/admin/subjects
  */
 export const getAdminSubjects = () => api.get('/admin/subjects')
+
+// ── Multi-mapel per kelas ─────────────────────────────────────────────────────
+
+/**
+ * GET /api/admin/classrooms/:classroomId/subjects
+ * Semua mata pelajaran di kelas beserta tutor dan jumlah siswa.
+ */
+export const getClassroomSubjects = (classroomId) =>
+  api.get(`/admin/classrooms/${classroomId}/subjects`)
+
+/**
+ * POST /api/admin/classrooms/:classroomId/subjects
+ * Tambah mata pelajaran ke kelas.
+ * Body: { subject_id, tutor_id }
+ */
+export const addSubjectToClassroom = (classroomId, payload) =>
+  api.post(`/admin/classrooms/${classroomId}/subjects`, payload)
+
+/**
+ * PUT /api/admin/classroom-subjects/:id
+ * Ganti tutor pengampu mapel.
+ * Body: { tutor_id }
+ */
+export const updateClassroomSubject = (id, payload) =>
+  api.put(`/admin/classroom-subjects/${id}`, payload)
+
+/**
+ * DELETE /api/admin/classroom-subjects/:id
+ * Hapus mapel dari kelas.
+ */
+export const deleteClassroomSubject = (id) =>
+  api.delete(`/admin/classroom-subjects/${id}`)
+
+/**
+ * GET /api/admin/classroom-subjects/:id/students
+ */
+export const getClassroomSubjectStudents = (id) =>
+  api.get(`/admin/classroom-subjects/${id}/students`)
+
+/**
+ * POST /api/admin/classroom-subjects/:id/students
+ * Body: { student_ids: [] }
+ */
+export const addStudentsToSubject = (id, studentIds) =>
+  api.post(`/admin/classroom-subjects/${id}/students`, { student_ids: studentIds })
+
+/**
+ * DELETE /api/admin/classroom-subjects/:id/students/:userId
+ */
+export const removeStudentFromSubject = (id, userId) =>
+  api.delete(`/admin/classroom-subjects/${id}/students/${userId}`)

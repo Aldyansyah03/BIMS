@@ -3,744 +3,629 @@ import AdminLayout from '../components/layout/AdminLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import {
-  getAdminClasses,
-  createAdminClass,
-  updateAdminClass,
-  deleteAdminClass,
-  getClassStudents,
-  getClassTutors,
-  addStudentsToClass,
-  addTutorToClass,
-  removeTutorFromClass,
-  getAdminTutors,
-  searchAdminStudents,
+  getAdminClasses, createAdminClass, updateAdminClass, deleteAdminClass,
+  getAdminTutors, getAdminSubjects, searchAdminStudents,
+  getClassroomSubjects, addSubjectToClassroom, updateClassroomSubject, deleteClassroomSubject,
+  getClassroomSubjectStudents, addStudentsToSubject, removeStudentFromSubject,
   toggleStudentActive,
 } from '../services/adminService'
 
-// ── Text strings ──────────────────────────────────────────────────────────────
+// ── i18n ──────────────────────────────────────────────────────────────────────
 const TEXT = {
   en: {
-    classes: 'Classes', newClass: 'New class', students: 'students', tutorLabel: 'tutor',
-    className: 'Class name', academicYear: 'Academic year', subject: 'Subject (optional)',
+    title: 'Classes', newClass: 'New class',
+    className: 'Class name', classNamePh: 'e.g. Class 12 Science',
+    academicYear: 'Academic year', academicYearPh: 'e.g. 2025/2026',
     save: 'Save', saving: 'Saving…', saved: 'Saved.',
-    deleteClass: 'Delete class', deleteConfirm: 'Delete this class and remove all its members?',
-    tutors: 'Assigned tutors', removeTutor: 'Remove', addTutor: 'Add tutor',
-    tutorRule: 'At least one tutor is required.',
-    members: 'Students in this class', addStudents: 'Add students',
-    search: 'Search students', searchPh: 'Name or email',
-    sameTenant: 'Only students from your own bimbel appear here.',
-    add: 'Add', selected: 'selected', cancel: 'Cancel',
-    colName: 'Name', colEmail: 'Email', colStatus: 'Status', colAction: 'Action',
-    active: 'Active', inactive: 'Inactive', deactivate: 'Deactivate', activate: 'Reactivate',
-    deactNote: 'Students with exam results cannot be deleted. Deactivating keeps their scores in reports and stops them from logging in.',
-    loading: 'Loading…', errorRetry: 'Try again', noClass: 'No classes yet.',
-    noMembers: 'No students in this class yet.',
-    noSearchMatch: 'No matching students found.', typeToSearch: 'Type to search.',
-    pick: 'Pick class to see details.',
-    newClassPh: 'e.g. Class 12 Science',
-    academicYearPh: 'e.g. 2025/2026',
+    edit: 'Edit', delete: 'Delete class',
+    deleteConfirm: 'Delete this class and all its subjects/students?',
+    noClass: 'No classes yet. Create one above.',
+    students: 'students',
+    // Subjects panel
+    subjectsTitle: 'Subjects', addSubject: 'Add subject',
+    subjectLabel: 'Subject', tutorLabel: 'Tutor (responsible)',
+    selectSubject: 'Select subject', selectTutor: 'Select tutor',
+    addSubjectBtn: 'Add', adding: 'Adding…',
+    noSubject: 'No subjects yet. Add one above.',
+    removeSubject: 'Remove subject',
+    removeSubjectConfirm: (name) => `Remove "${name}" from this class?`,
+    changeTutor: 'Change tutor',
+    // Students panel
+    studentsTitle: 'Students', addStudents: 'Add students',
+    searchPh: 'Search by name or email',
+    noStudentsInSubject: 'No students enrolled yet.',
+    removeStudent: 'Remove',
+    removeStudentConfirm: (name) => `Remove "${name}" from this subject?`,
+    deactivate: 'Deactivate', activate: 'Reactivate',
+    active: 'Active', inactive: 'Inactive',
+    pickClass: 'Select a class to manage its subjects.',
+    pickSubject: 'Select a subject to manage its students.',
+    loading: 'Loading…',
   },
   id: {
-    classes: 'Kelas', newClass: 'Kelas baru', students: 'siswa', tutorLabel: 'tutor',
-    className: 'Nama kelas', academicYear: 'Tahun ajaran', subject: 'Mata pelajaran (opsional)',
+    title: 'Kelas', newClass: 'Kelas baru',
+    className: 'Nama kelas', classNamePh: 'mis. Kelas 12 IPA',
+    academicYear: 'Tahun ajaran', academicYearPh: 'mis. 2025/2026',
     save: 'Simpan', saving: 'Menyimpan…', saved: 'Tersimpan.',
-    deleteClass: 'Hapus kelas', deleteConfirm: 'Hapus kelas ini beserta seluruh anggotanya?',
-    tutors: 'Tutor pengampu', removeTutor: 'Hapus', addTutor: 'Tambah tutor',
-    tutorRule: 'Minimal satu tutor wajib dipilih.',
-    members: 'Siswa di kelas ini', addStudents: 'Tambah siswa',
-    search: 'Cari siswa', searchPh: 'Nama atau email',
-    sameTenant: 'Hanya siswa dari bimbel Anda sendiri yang muncul di sini.',
-    add: 'Tambahkan', selected: 'dipilih', cancel: 'Batal',
-    colName: 'Nama', colEmail: 'Email', colStatus: 'Status', colAction: 'Tindakan',
-    active: 'Aktif', inactive: 'Nonaktif', deactivate: 'Nonaktifkan', activate: 'Aktifkan',
-    deactNote: 'Siswa yang sudah memiliki nilai tidak dapat dihapus. Menonaktifkan akun menjaga nilainya di laporan dan mencegahnya login.',
-    loading: 'Memuat…', errorRetry: 'Coba lagi', noClass: 'Belum ada kelas.',
-    noMembers: 'Belum ada siswa di kelas ini.',
-    noSearchMatch: 'Tidak ditemukan.', typeToSearch: 'Ketik untuk mencari.',
-    pick: 'Pilih kelas untuk melihat detail.',
-    newClassPh: 'mis. Kelas 12 IPA',
-    academicYearPh: 'mis. 2025/2026',
+    edit: 'Edit', delete: 'Hapus kelas',
+    deleteConfirm: 'Hapus kelas ini beserta semua mata pelajaran dan siswanya?',
+    noClass: 'Belum ada kelas. Buat kelas di atas.',
+    students: 'siswa',
+    subjectsTitle: 'Mata pelajaran', addSubject: 'Tambah mapel',
+    subjectLabel: 'Mata pelajaran', tutorLabel: 'Tutor penanggung jawab',
+    selectSubject: 'Pilih mata pelajaran', selectTutor: 'Pilih tutor',
+    addSubjectBtn: 'Tambahkan', adding: 'Menambahkan…',
+    noSubject: 'Belum ada mata pelajaran. Tambahkan di atas.',
+    removeSubject: 'Hapus mapel',
+    removeSubjectConfirm: (name) => `Hapus "${name}" dari kelas ini?`,
+    changeTutor: 'Ganti tutor',
+    studentsTitle: 'Siswa', addStudents: 'Tambah siswa',
+    searchPh: 'Cari nama atau email',
+    noStudentsInSubject: 'Belum ada siswa terdaftar.',
+    removeStudent: 'Keluarkan',
+    removeStudentConfirm: (name) => `Keluarkan "${name}" dari mata pelajaran ini?`,
+    deactivate: 'Nonaktifkan', activate: 'Aktifkan',
+    active: 'Aktif', inactive: 'Nonaktif',
+    pickClass: 'Pilih kelas untuk mengelola mata pelajarannya.',
+    pickSubject: 'Pilih mata pelajaran untuk mengelola siswanya.',
+    loading: 'Memuat…',
   },
 }
 
+// ── Helpers ───────────────────────────────────────────────────────────────────
 function Spinner({ label }) {
   return (
-    <div className="flex items-center gap-2 py-5 text-[#5F6368]">
+    <div className="flex items-center gap-2 py-5 text-[#9CA3AF] text-sm">
       <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin flex-none" />
-      <span className="text-sm">{label}</span>
+      {label && <span>{label}</span>}
+    </div>
+  )
+}
+function Empty({ text }) { return <p className="py-4 text-sm text-[#9CA3AF] m-0">{text}</p> }
+function Divider() { return <div className="border-t border-[#F3F4F6]" /> }
+
+function Alert({ type, msg, onClose }) {
+  if (!msg) return null
+  const cls = type === 'error'
+    ? 'bg-red-50 border-red-200 text-red-700'
+    : 'bg-[#DCFCE7] border-[#A7F3D0] text-[#15803D]'
+  return (
+    <div role={type === 'error' ? 'alert' : 'status'} className={`px-4 py-3 rounded-xl border text-sm font-semibold flex items-start justify-between gap-2 ${cls}`}>
+      <span>{translateNotif(msg, 'id')}</span>
+      {onClose && <button type="button" onClick={onClose} className="bg-transparent border-0 cursor-pointer text-current opacity-60 hover:opacity-100 font-bold flex-none">✕</button>}
     </div>
   )
 }
 
-// ── Main component ────────────────────────────────────────────────────────────
+// ── PANEL 1: Daftar kelas ──────────────────────────────────────────────────────
+function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDelete, t, lang }) {
+  const [showForm, setShowForm] = useState(false)
+  const [editId, setEditId]     = useState(null)
+  const [name, setName]         = useState('')
+  const [year, setYear]         = useState('')
+  const [saving, setSaving]     = useState(false)
+  const [msg, setMsg]           = useState('')
+  const [err, setErr]           = useState('')
+
+  const openNew  = () => { setEditId(null); setName(''); setYear(''); setErr(''); setMsg(''); setShowForm(true) }
+  const openEdit = (c) => { setEditId(c.id); setName(c.name); setYear(c.academic_year); setErr(''); setMsg(''); setShowForm(true) }
+  const cancel   = () => setShowForm(false)
+
+  const handleSave = async () => {
+    if (!name.trim() || !year.trim()) { setErr('Nama dan tahun ajaran wajib diisi.'); return }
+    setSaving(true); setErr(''); setMsg('')
+    try {
+      if (editId) {
+        await onEdit(editId, { name: name.trim(), academic_year: year.trim() })
+      } else {
+        await onCreate({ name: name.trim(), academic_year: year.trim() })
+      }
+      setMsg(t.saved)
+      setShowForm(false)
+    } catch (e) {
+      setErr(extractApiError(e, 'Gagal menyimpan kelas.'))
+    } finally { setSaving(false) }
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+      <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
+        <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.title}</h2>
+        <button type="button" onClick={openNew}
+          className="h-8 px-3 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] transition-colors flex items-center gap-1.5">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
+          {t.newClass}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        {/* Form tambah/edit */}
+        {showForm && (
+          <div className="px-5 py-4 bg-[#F9FAFB] border-b border-[#F3F4F6] flex flex-col gap-3">
+            <Alert type="error" msg={err} onClose={() => setErr('')} />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-[#374151]">{t.className}</label>
+              <input value={name} onChange={e => setName(e.target.value)} placeholder={t.classNamePh}
+                className="h-9 px-3 rounded-lg border border-[#D1D5DB] text-[13px] focus:outline-none focus:border-[#1565C0]" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-[#374151]">{t.academicYear}</label>
+              <input value={year} onChange={e => setYear(e.target.value)} placeholder={t.academicYearPh}
+                className="h-9 px-3 rounded-lg border border-[#D1D5DB] text-[13px] focus:outline-none focus:border-[#1565C0]" />
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={handleSave} disabled={saving}
+                className="h-8 px-4 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] disabled:opacity-60">
+                {saving ? t.saving : t.save}
+              </button>
+              <button type="button" onClick={cancel}
+                className="h-8 px-4 rounded-lg border border-[#E5E7EB] bg-white text-[#374151] font-semibold text-[12px] cursor-pointer hover:bg-[#F9FAFB]">
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
+
+        {loading ? <div className="px-5"><Spinner /></div>
+          : classes.length === 0 ? <div className="px-5"><Empty text={t.noClass} /></div>
+          : classes.map((c, idx) => (
+            <div key={c.id}>
+              {idx > 0 && <Divider />}
+              <button type="button" onClick={() => onSelect(c.id)}
+                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors border-0 cursor-pointer ${
+                  selId === c.id ? 'bg-[#EEF4FF]' : 'bg-white hover:bg-[#F9FAFB]'
+                }`}
+              >
+                <div className="flex-1 min-w-0">
+                  <p className={`m-0 font-bold text-[14px] truncate ${selId === c.id ? 'text-[#1565C0]' : 'text-[#111827]'}`}>{c.name}</p>
+                  <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">{c.academic_year}</p>
+                </div>
+                <div className="flex items-center gap-1 flex-none" onClick={e => e.stopPropagation()}>
+                  <button type="button" onClick={() => openEdit(c)}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-[#1565C0] hover:bg-[#EEF4FF] bg-transparent border-0 cursor-pointer transition-colors">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></svg>
+                  </button>
+                  <button type="button" onClick={() => onDelete(c)}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-red-600 hover:bg-red-50 bg-transparent border-0 cursor-pointer transition-colors">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                  </button>
+                </div>
+              </button>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  )
+}
+
+// ── PANEL 2: Mata pelajaran di kelas ──────────────────────────────────────────
+function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, subjectsLoading, allSubjects, allTutors, onAdd, onDelete, onChangeTutor, t }) {
+  const [showForm, setShowForm] = useState(false)
+  const [subjectId, setSubjectId] = useState('')
+  const [tutorId, setTutorId]    = useState('')
+  const [adding, setAdding]      = useState(false)
+  const [err, setErr]            = useState('')
+
+  const handleAdd = async () => {
+    if (!subjectId || !tutorId) { setErr('Pilih mata pelajaran dan tutor.'); return }
+    setAdding(true); setErr('')
+    try {
+      await onAdd(classroomId, { subject_id: parseInt(subjectId), tutor_id: parseInt(tutorId) })
+      setSubjectId(''); setTutorId(''); setShowForm(false)
+    } catch (e) {
+      setErr(extractApiError(e, 'Gagal menambahkan.'))
+    } finally { setAdding(false) }
+  }
+
+  if (!classroomId) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
+        <p className="text-[13px] text-[#9CA3AF] text-center">{t.pickClass}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+      <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+        <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.subjectsTitle}</h2>
+        <button type="button" onClick={() => { setShowForm(v => !v); setErr('') }}
+          className="h-8 px-3 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] flex items-center gap-1.5">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
+          {t.addSubject}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        {showForm && (
+          <div className="px-5 py-4 bg-[#F9FAFB] border-b border-[#F3F4F6] flex flex-col gap-3">
+            <Alert type="error" msg={err} onClose={() => setErr('')} />
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-[#374151]">{t.subjectLabel}</label>
+              <select value={subjectId} onChange={e => setSubjectId(e.target.value)}
+                className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] text-[13px] bg-white focus:outline-none focus:border-[#1565C0]">
+                <option value="">{t.selectSubject}</option>
+                {allSubjects.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label className="text-[12px] font-semibold text-[#374151]">{t.tutorLabel}</label>
+              <select value={tutorId} onChange={e => setTutorId(e.target.value)}
+                className="h-9 px-2.5 rounded-lg border border-[#D1D5DB] text-[13px] bg-white focus:outline-none focus:border-[#1565C0]">
+                <option value="">{t.selectTutor}</option>
+                {allTutors.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+              </select>
+            </div>
+            <div className="flex gap-2">
+              <button type="button" onClick={handleAdd} disabled={adding}
+                className="h-8 px-4 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer disabled:opacity-60">
+                {adding ? t.adding : t.addSubjectBtn}
+              </button>
+              <button type="button" onClick={() => setShowForm(false)}
+                className="h-8 px-4 rounded-lg border border-[#E5E7EB] bg-white text-[#374151] font-semibold text-[12px] cursor-pointer">
+                Batal
+              </button>
+            </div>
+          </div>
+        )}
+
+        {subjectsLoading ? <div className="px-5"><Spinner /></div>
+          : subjects.length === 0 ? <div className="px-5"><Empty text={t.noSubject} /></div>
+          : subjects.map((cs, idx) => (
+            <div key={cs.id}>
+              {idx > 0 && <Divider />}
+              <button type="button" onClick={() => onSelectSubject(cs.id)}
+                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors border-0 cursor-pointer ${
+                  selSubjectId === cs.id ? 'bg-[#EEF4FF]' : 'bg-white hover:bg-[#F9FAFB]'
+                }`}
+              >
+                <div className="flex-1 min-w-0">
+                  <p className={`m-0 font-bold text-[14px] truncate ${selSubjectId === cs.id ? 'text-[#1565C0]' : 'text-[#111827]'}`}>
+                    {cs.subject_name}
+                  </p>
+                  <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                    Tutor: {cs.tutor_name} · {cs.student_count} {t.students}
+                  </p>
+                </div>
+                <div className="flex items-center gap-1 flex-none" onClick={e => e.stopPropagation()}>
+                  <button type="button" onClick={() => onDelete(cs)}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-red-600 hover:bg-red-50 bg-transparent border-0 cursor-pointer">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+                  </button>
+                </div>
+              </button>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  )
+}
+
+// ── PANEL 3: Siswa dalam mapel ────────────────────────────────────────────────
+function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove, onToggle, t }) {
+  const [search, setSearch]     = useState('')
+  const [results, setResults]   = useState([])
+  const [searching, setSearching] = useState(false)
+  const [selected, setSelected] = useState([])
+  const [adding, setAdding]     = useState(false)
+  const [err, setErr]           = useState('')
+  const [showPicker, setShowPicker] = useState(false)
+
+  const handleSearch = useCallback(async (q) => {
+    setSearch(q)
+    if (!q.trim()) { setResults([]); return }
+    setSearching(true)
+    try {
+      const res = await (await import('../services/adminService')).searchAdminStudents(q)
+      setResults(res.data.data ?? [])
+    } catch { setResults([]) }
+    finally { setSearching(false) }
+  }, [])
+
+  const toggle = (id) => setSelected(prev => prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id])
+
+  const handleAdd = async () => {
+    if (!selected.length) return
+    setAdding(true); setErr('')
+    try {
+      await onAddStudents(csId, selected)
+      setSelected([]); setSearch(''); setResults([]); setShowPicker(false)
+    } catch (e) {
+      setErr(extractApiError(e, 'Gagal menambahkan siswa.'))
+    } finally { setAdding(false) }
+  }
+
+  if (!csId) {
+    return (
+      <div className="bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
+        <p className="text-[13px] text-[#9CA3AF] text-center">{t.pickSubject}</p>
+      </div>
+    )
+  }
+
+  return (
+    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+      <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+        <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.studentsTitle}</h2>
+        <button type="button" onClick={() => { setShowPicker(v => !v); setErr('') }}
+          className="h-8 px-3 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] flex items-center gap-1.5">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
+          {t.addStudents}
+        </button>
+      </div>
+
+      <div className="flex-1 overflow-y-auto">
+        {showPicker && (
+          <div className="px-5 py-4 bg-[#F9FAFB] border-b border-[#F3F4F6] flex flex-col gap-3">
+            <Alert type="error" msg={err} onClose={() => setErr('')} />
+            <input
+              value={search}
+              onChange={e => handleSearch(e.target.value)}
+              placeholder={t.searchPh}
+              className="h-9 px-3 rounded-lg border border-[#D1D5DB] text-[13px] focus:outline-none focus:border-[#1565C0]"
+            />
+            {searching && <Spinner />}
+            {!searching && results.length > 0 && (
+              <div className="border border-[#E5E7EB] rounded-xl overflow-hidden max-h-48 overflow-y-auto">
+                {results.map(u => (
+                  <label key={u.id} className="flex items-center gap-3 px-4 py-2.5 hover:bg-[#F9FAFB] cursor-pointer">
+                    <input type="checkbox" checked={selected.includes(u.id)} onChange={() => toggle(u.id)} className="cursor-pointer" />
+                    <div className="min-w-0">
+                      <p className="m-0 text-[13px] font-semibold text-[#111827] truncate">{u.name}</p>
+                      <p className="m-0 text-[12px] text-[#9CA3AF] truncate">{u.email}</p>
+                    </div>
+                  </label>
+                ))}
+              </div>
+            )}
+            {selected.length > 0 && (
+              <div className="flex gap-2 items-center">
+                <button type="button" onClick={handleAdd} disabled={adding}
+                  className="h-8 px-4 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer disabled:opacity-60">
+                  {adding ? t.saving : `${t.addStudents} (${selected.length})`}
+                </button>
+                <button type="button" onClick={() => { setSelected([]); setSearch(''); setResults([]) }}
+                  className="text-[12px] text-[#9CA3AF] hover:text-[#374151] bg-transparent border-0 cursor-pointer">
+                  Reset
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+
+        {studentsLoading ? <div className="px-5"><Spinner /></div>
+          : students.length === 0 ? <div className="px-5"><Empty text={t.noStudentsInSubject} /></div>
+          : students.map((s, idx) => (
+            <div key={s.id}>
+              {idx > 0 && <Divider />}
+              <div className="flex items-center gap-3 px-5 py-3">
+                <div className="w-8 h-8 rounded-full bg-[#EEF4FF] text-[#1565C0] font-extrabold text-[12px] flex items-center justify-center flex-none">
+                  {s.name.split(' ').slice(0,2).map(w => w[0]).join('').toUpperCase()}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <p className="m-0 text-[13px] font-semibold text-[#111827] truncate">{s.name}</p>
+                  <p className="m-0 text-[12px] text-[#9CA3AF] truncate">{s.email}</p>
+                </div>
+                <span className={`flex-none text-[11px] font-semibold px-2 py-0.5 rounded-full ${s.is_active ? 'bg-[#DCFCE7] text-[#15803D]' : 'bg-[#FEE2E2] text-[#991B1B]'}`}>
+                  {s.is_active ? t.active : t.inactive}
+                </span>
+                <div className="flex gap-1 flex-none">
+                  <button type="button" onClick={() => onToggle(s.id)}
+                    className="text-[11px] font-semibold px-2 py-1 rounded-lg border border-[#E5E7EB] bg-white text-[#374151] hover:bg-[#F9FAFB] cursor-pointer">
+                    {s.is_active ? t.deactivate : t.activate}
+                  </button>
+                  <button type="button" onClick={() => onRemove(s)}
+                    className="text-[11px] font-semibold px-2 py-1 rounded-lg border border-transparent bg-transparent text-red-500 hover:bg-red-50 cursor-pointer">
+                    {t.removeStudent}
+                  </button>
+                </div>
+              </div>
+            </div>
+          ))
+        }
+      </div>
+    </div>
+  )
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
 export default function AdminClasses() {
   const { lang, setLang } = useLang()
   const t = TEXT[lang]
-  const [notice, setNotice] = useState('')
-  const [actionError, setActionError] = useState('')
 
-  // ── Classes list ─────────────────────────────────────────────────────────────
-  const [classes, setClasses] = useState([])
-  const [classesLoading, setClassesLoading] = useState(true)
-  const [selIdx, setSelIdx] = useState(0)
+  // Global data
+  const [classes, setClasses]       = useState([])
+  const [classesLoading, setCLLoading] = useState(true)
+  const [allSubjects, setAllSubjects] = useState([])
+  const [allTutors, setAllTutors]   = useState([])
 
-  const loadClasses = useCallback(() => {
-    setClassesLoading(true)
-    getAdminClasses()
-      .then((r) => {
-        const data = r.data.data ?? r.data ?? []
-        setClasses(Array.isArray(data) ? data : [])
-      })
-      .catch((err) => {
-        setClasses([])
-        setActionError(extractApiError(err, 'Gagal memuat daftar kelas.'))
-      })
-      .finally(() => setClassesLoading(false))
+  // Selection
+  const [selClassId, setSelClassId]     = useState(null)
+  const [selSubjectId, setSelSubjectId] = useState(null)
+
+  // Panel 2: subjects per kelas
+  const [subjects, setSubjects]           = useState([])
+  const [subjectsLoading, setSubjLoading] = useState(false)
+
+  // Panel 3: students per cs
+  const [students, setStudents]           = useState([])
+  const [studentsLoading, setStudLoading] = useState(false)
+
+  const [globalMsg, setGlobalMsg] = useState('')
+  const [globalErr, setGlobalErr] = useState('')
+
+  // ── Load initial data ──────────────────────────────────────────────────────
+  useEffect(() => {
+    getAdminClasses().then(r => setClasses(r.data.data ?? r.data ?? [])).catch(() => {}).finally(() => setCLLoading(false))
+    getAdminSubjects().then(r => setAllSubjects(r.data.data ?? r.data ?? [])).catch(() => {})
+    getAdminTutors().then(r => setAllTutors(r.data.data ?? r.data ?? [])).catch(() => {})
   }, [])
 
-  useEffect(() => { loadClasses() }, [loadClasses])
-
-  const selClass = classes[selIdx] ?? null
-
-  // ── Class detail: members & tutors ───────────────────────────────────────────
-  const [members, setMembers]           = useState([])
-  const [membersLoading, setMembersLoading] = useState(false)
-  const [classTutors, setClassTutors]   = useState([])
-  const [tutorsLoading, setTutorsLoading]   = useState(false)
-
-  const loadDetail = useCallback((classId) => {
-    if (!classId) return
-    setMembersLoading(true)
-    setTutorsLoading(true)
-    Promise.all([getClassStudents(classId), getClassTutors(classId)])
-      .then(([sRes, tRes]) => {
-        const rawStudents = sRes.data.data ?? sRes.data ?? []
-        const rawTutors = tRes.data.data ?? tRes.data ?? []
-
-        setMembers(
-          (Array.isArray(rawStudents) ? rawStudents : []).map((s) => ({
-            id: s.id,
-            name: s.name,
-            email: s.email,
-            is_active: s.is_active ?? true,
-            active: s.is_active ?? true,
-          }))
-        )
-        setClassTutors(
-          (Array.isArray(rawTutors) ? rawTutors : []).map((tu) => ({
-            id: tu.id,
-            name: tu.name,
-            email: tu.email,
-          }))
-        )
-      })
-      .catch(() => { setMembers([]); setClassTutors([]) })
-      .finally(() => { setMembersLoading(false); setTutorsLoading(false) })
+  // ── Load subjects saat kelas dipilih ───────────────────────────────────────
+  const loadSubjects = useCallback((classroomId) => {
+    if (!classroomId) return
+    setSubjLoading(true)
+    setSubjects([])
+    setSelSubjectId(null)
+    setStudents([])
+    getClassroomSubjects(classroomId)
+      .then(r => setSubjects(r.data.data ?? []))
+      .catch(() => setSubjects([]))
+      .finally(() => setSubjLoading(false))
   }, [])
 
-  useEffect(() => {
-    if (selClass) loadDetail(selClass.id)
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [selClass?.id, loadDetail])
-
-  // ── Edit class info ──────────────────────────────────────────────────────────
-  const [editName, setEditName]       = useState('')
-  const [editSubject, setEditSubject] = useState('')
-  const [editAcYear, setEditAcYear]   = useState('')
-  const [saveState, setSaveState]     = useState('idle') // idle | saving | saved | error
-
-  useEffect(() => {
-    setEditName(selClass?.name ?? '')
-    setEditSubject(selClass?.subject ?? '')
-    setEditAcYear(selClass?.academic_year ?? '')
-    setSaveState('idle')
-  // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [selClass?.id])
-
-  const handleSaveClass = async () => {
-    if (!selClass) return
-    setSaveState('saving')
-    setActionError('')
-    setNotice('')
-    try {
-      await updateAdminClass(selClass.id, {
-        name: editName,
-        subject: editSubject,
-        academic_year: editAcYear || selClass.academic_year || new Date().getFullYear() + '/' + (new Date().getFullYear() + 1),
-      })
-      setSaveState('saved')
-      loadClasses()
-      setTimeout(() => setSaveState('idle'), 2000)
-    } catch (err) {
-      setSaveState('error')
-      setActionError(extractApiError(err, 'Gagal menyimpan perubahan kelas.'))
-    }
+  const handleSelectClass = (id) => {
+    setSelClassId(id)
+    loadSubjects(id)
   }
 
-  // ── Delete class ──────────────────────────────────────────────────────────────
-  const [deleting, setDeleting] = useState(false)
+  // ── Load students saat mapel dipilih ──────────────────────────────────────
+  const loadStudents = useCallback((csId) => {
+    if (!csId) return
+    setStudLoading(true)
+    setStudents([])
+    getClassroomSubjectStudents(csId)
+      .then(r => setStudents(r.data.data ?? []))
+      .catch(() => setStudents([]))
+      .finally(() => setStudLoading(false))
+  }, [])
 
-  const handleDeleteClass = async () => {
-    if (!selClass) return
+  const handleSelectSubject = (csId) => {
+    setSelSubjectId(csId)
+    loadStudents(csId)
+  }
+
+  // ── Class CRUD ─────────────────────────────────────────────────────────────
+  const handleCreateClass = async (payload) => {
+    const r = await createAdminClass(payload)
+    const newCls = r.data.data ?? r.data
+    setClasses(prev => [...prev, newCls])
+  }
+
+  const handleEditClass = async (id, payload) => {
+    await updateAdminClass(id, payload)
+    setClasses(prev => prev.map(c => c.id === id ? { ...c, ...payload } : c))
+  }
+
+  const handleDeleteClass = async (c) => {
     if (!window.confirm(t.deleteConfirm)) return
-    setDeleting(true)
-    setActionError('')
-    setNotice('')
     try {
-      await deleteAdminClass(selClass.id)
-      setSelIdx(0)
-      setNotice('Kelas berhasil dihapus.')
-      loadClasses()
-    } catch (err) {
-      setActionError(extractApiError(err, 'Gagal menghapus kelas.'))
-    } finally {
-      setDeleting(false)
+      await deleteAdminClass(c.id)
+      setClasses(prev => prev.filter(x => x.id !== c.id))
+      if (selClassId === c.id) { setSelClassId(null); setSubjects([]); setStudents([]) }
+    } catch (e) {
+      setGlobalErr(extractApiError(e, 'Gagal menghapus kelas.'))
     }
   }
 
-  // ── New class ────────────────────────────────────────────────────────────────
-  const [showNew, setShowNew]           = useState(false)
-  const [newName, setNewName]           = useState('')
-  const [newSubject, setNewSubject]     = useState('')
-  const [newAcYear, setNewAcYear]       = useState('')
-  const [creating, setCreating]         = useState(false)
-  const [createError, setCreateError]   = useState('')
-
-  const defaultAcYear = () => {
-    const now = new Date()
-    return `${now.getFullYear()}/${now.getFullYear() + 1}`
+  // ── Subject CRUD ───────────────────────────────────────────────────────────
+  const handleAddSubject = async (classroomId, payload) => {
+    const r = await addSubjectToClassroom(classroomId, payload)
+    const newCs = r.data.data
+    setSubjects(prev => [...prev, newCs])
   }
 
-  const handleCreateClass = async () => {
-    if (!newName.trim()) return
-    const acYear = newAcYear.trim() || defaultAcYear()
-    setCreating(true)
-    setCreateError('')
-    setActionError('')
-    setNotice('')
+  const handleDeleteSubject = async (cs) => {
+    if (!window.confirm(t.removeSubjectConfirm(cs.subject_name))) return
     try {
-      await createAdminClass({ name: newName.trim(), academic_year: acYear, subject: newSubject.trim() || undefined })
-      setShowNew(false)
-      setNewName('')
-      setNewSubject('')
-      setNewAcYear('')
-      setNotice('Kelas berhasil dibuat.')
-      loadClasses()
-    } catch (err) {
-      setCreateError(extractApiError(err, 'Gagal membuat kelas.'))
-    } finally {
-      setCreating(false)
+      await deleteClassroomSubject(cs.id)
+      setSubjects(prev => prev.filter(x => x.id !== cs.id))
+      if (selSubjectId === cs.id) { setSelSubjectId(null); setStudents([]) }
+    } catch (e) {
+      setGlobalErr(extractApiError(e, 'Gagal menghapus.'))
     }
   }
 
-  // ── Add students picker ──────────────────────────────────────────────────────
-  const [showPicker, setShowPicker]   = useState(false)
-  const [search, setSearch]           = useState('')
-  const [candidates, setCandidates]   = useState([])
-  const [searching, setSearching]     = useState(false)
-  const [picked, setPicked]           = useState({})
-  const [adding, setAdding]           = useState(false)
+  // ── Student CRUD ───────────────────────────────────────────────────────────
+  const handleAddStudents = async (csId, studentIds) => {
+    await addStudentsToSubject(csId, studentIds)
+    loadStudents(csId)
+  }
 
-  useEffect(() => {
-    if (!showPicker) { setSearch(''); setCandidates([]); setPicked({}) }
-  }, [showPicker])
-
-  useEffect(() => {
-    if (!showPicker) return
-    const timer = setTimeout(async () => {
-      setSearching(true)
-      try {
-        const r = await searchAdminStudents(search)
-        setCandidates(r.data.data ?? r.data ?? [])
-      } catch {
-        setCandidates([])
-      } finally {
-        setSearching(false)
-      }
-    }, 300)
-    return () => clearTimeout(timer)
-  }, [search, showPicker])
-
-  const nPicked = Object.values(picked).filter(Boolean).length
-
-  const [addError, setAddError]     = useState('')
-
-  const handleAddStudents = async () => {
-    if (!selClass || nPicked === 0) return
-    setAdding(true)
-    setAddError('')
-    setActionError('')
-    setNotice('')
-    const ids = Object.entries(picked).filter(([, v]) => v).map(([k]) => Number(k))
+  const handleRemoveStudent = async (s) => {
+    if (!window.confirm(t.removeStudentConfirm(s.name))) return
     try {
-      const res = await addStudentsToClass(selClass.id, ids)
-      setShowPicker(false)
-      setNotice(res.data?.message || 'Anggota berhasil ditambahkan ke kelas.')
-      loadDetail(selClass.id)
-      loadClasses()
-    } catch (err) {
-      setAddError(extractApiError(err, 'Gagal menambahkan siswa.'))
-    } finally {
-      setAdding(false)
+      await removeStudentFromSubject(selSubjectId, s.id)
+      setStudents(prev => prev.filter(x => x.id !== s.id))
+      // Update student_count di subjects
+      setSubjects(prev => prev.map(cs => cs.id === selSubjectId
+        ? { ...cs, student_count: Math.max(0, (cs.student_count ?? 1) - 1) }
+        : cs))
+    } catch (e) {
+      setGlobalErr(extractApiError(e, 'Gagal mengeluarkan siswa.'))
     }
   }
 
-  // ── Toggle member active/inactive ────────────────────────────────────────────
-  const handleToggleActive = async (member) => {
-    setActionError('')
-    setNotice('')
+  const handleToggleStudent = async (userId) => {
     try {
-      await toggleStudentActive(member.id)
-      setMembers((prev) =>
-        prev.map((m) => m.id === member.id ? { ...m, active: !m.active, is_active: !m.is_active } : m)
-      )
-      setNotice('Status akun berhasil diperbarui.')
-    } catch (err) {
-      setActionError(extractApiError(err, 'Gagal mengubah status akun.'))
-    }
-  }
-
-  // ── Add tutor dropdown ───────────��────────────────────────────────────────────
-  const [allTutors, setAllTutors]       = useState([])
-  const [showAddTutor, setShowAddTutor] = useState(false)
-  const [selTutorId, setSelTutorId]     = useState('')
-
-  const [tutorError, setTutorError]     = useState('')
-
-  useEffect(() => {
-    getAdminTutors()
-      .then((r) => setAllTutors(r.data.data ?? r.data ?? []))
-      .catch(() => {})
-  }, [])
-
-  const handleAddTutor = async () => {
-    if (!selClass || !selTutorId) return
-    setTutorError('')
-    setActionError('')
-    setNotice('')
-    try {
-      const res = await addTutorToClass(selClass.id, Number(selTutorId))
-      setShowAddTutor(false)
-      setSelTutorId('')
-      setNotice(res.data?.message || 'Tutor berhasil ditambahkan ke kelas.')
-      loadDetail(selClass.id)
-      loadClasses()
-    } catch (err) {
-      setTutorError(extractApiError(err, 'Gagal menambahkan tutor.'))
-    }
-  }
-
-  const handleRemoveTutor = async (tutorId) => {
-    if (!selClass) return
-    setActionError('')
-    setNotice('')
-    try {
-      const res = await removeTutorFromClass(selClass.id, tutorId)
-      setNotice(res.data?.message || 'Tutor berhasil dilepas dari kelas.')
-      loadDetail(selClass.id)
-      loadClasses()
-    } catch (err) {
-      setActionError(extractApiError(err, 'Gagal menghapus tutor dari kelas.'))
+      await toggleStudentActive(userId)
+      setStudents(prev => prev.map(s => s.id === userId ? { ...s, is_active: !s.is_active } : s))
+    } catch (e) {
+      setGlobalErr(extractApiError(e, 'Gagal mengubah status.'))
     }
   }
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-4">
-        {notice && (
-          <div className="px-4 py-3 rounded-xl bg-[#E6F4EA] text-[#1E6B3A] font-semibold text-sm flex items-center justify-between gap-2">
-            <span>{translateNotif(notice, lang)}</span>
-            <button type="button" onClick={() => setNotice('')} className="border-0 bg-transparent text-[#1E6B3A] cursor-pointer font-bold">×</button>
-          </div>
-        )}
-        {actionError && (
-          <div className="px-4 py-3 rounded-xl bg-[#FDE7E5] text-[#8A1C12] font-semibold text-sm flex items-center justify-between gap-2">
-            <span>{translateNotif(actionError, lang)}</span>
-            <button type="button" onClick={() => setActionError('')} className="border-0 bg-transparent text-[#8A1C12] cursor-pointer font-bold">×</button>
-          </div>
-        )}
+      <div className="p-6 flex flex-col gap-5 h-full">
 
-      <div className="flex flex-wrap gap-6 items-start">
+        {/* Page header */}
+        <div>
+          <h1 className="m-0 text-[24px] font-extrabold text-[#111827]">{t.title}</h1>
+          <p className="m-0 text-[13px] text-[#6B7280] mt-1">
+            {lang === 'id'
+              ? 'Kelola kelas, mata pelajaran, tutor, dan siswa.'
+              : 'Manage classes, subjects, tutors and students.'}
+          </p>
+        </div>
 
-        {/* ── Left: class list ─────────────────────────────────────────────── */}
-        <section aria-labelledby="cl-h" className="flex-1 min-w-[220px] max-w-[280px] flex flex-col gap-3">
-          <div className="flex items-center justify-between gap-2">
-            <h1 id="cl-h" className="m-0 text-[26px] font-extrabold tracking-[-0.02em]">
-              {t.classes}
-            </h1>
-            <button
-              type="button"
-              onClick={() => setShowNew(!showNew)}
-              className="h-11 px-3.5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#0a3880] transition"
-            >
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                <path d="M12 5v14 M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-              {t.newClass}
-            </button>
-          </div>
+        {/* Global alerts */}
+        <Alert type="error"   msg={globalErr} onClose={() => setGlobalErr('')} />
+        <Alert type="success" msg={globalMsg} onClose={() => setGlobalMsg('')} />
 
-          {/* New class inline form */}
-          {showNew && (
-            <div className="flex flex-col gap-2 p-3.5 border border-[#0D47A1]/30 rounded-[12px] bg-[#EEF4FF]">
-              <input
-                autoFocus
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-                placeholder={t.newClassPh}
-                className="h-10 border border-[#C7C7CF] rounded-[9px] px-2.5 text-sm font-semibold text-[#1F2937] focus:outline-none focus:border-[#0D47A1]"
-              />
-              <input
-                value={newAcYear}
-                onChange={(e) => setNewAcYear(e.target.value)}
-                placeholder={t.academicYearPh}
-                className="h-10 border border-[#C7C7CF] rounded-[9px] px-2.5 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1]"
-              />
-              <input
-                value={newSubject}
-                onChange={(e) => setNewSubject(e.target.value)}
-                placeholder={t.subject}
-                className="h-10 border border-[#C7C7CF] rounded-[9px] px-2.5 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1]"
-              />
-              {createError && (
-                <span className="text-[12px] text-red-600 font-semibold">{translateNotif(createError, lang)}</span>
-              )}
-              <div className="flex gap-2">
-                <button
-                  type="button"
-                  onClick={handleCreateClass}
-                  disabled={creating || !newName.trim()}
-                  className="flex-1 h-10 rounded-[9px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
-                >
-                  {creating ? t.saving : t.save}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setShowNew(false); setCreateError('') }}
-                  className="h-10 px-3 rounded-[9px] border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
-                >
-                  {t.cancel}
-                </button>
-              </div>
-            </div>
-          )}
+        {/* Three-panel layout */}
+        <div className="grid grid-cols-[260px_280px_1fr] gap-5" style={{ minHeight: '520px' }}>
 
-          {classesLoading ? (
-            <Spinner label={t.loading} />
-          ) : classes.length === 0 ? (
-            <p className="text-[14px] text-[#5F6368]">{t.noClass}</p>
-          ) : (
-            classes.map((c, i) => {
-              const tutorSummary =
-                c.tutor_name ||
-                (i === selIdx && classTutors.length > 0
-                  ? classTutors.map((tu) => tu.name).join(', ')
-                  : `${c.tutors_count ?? 0} ${t.tutorLabel}`)
-              const studentTotal = c.students_count ?? c.student_count ?? 0
-              return (
-                <button
-                  key={c.id}
-                  type="button"
-                  onClick={() => setSelIdx(i)}
-                  aria-current={i === selIdx ? 'true' : 'false'}
-                  className={`flex flex-col items-start gap-1 p-4 rounded-[14px] cursor-pointer text-left font-['Plus_Jakarta_Sans',sans-serif] w-full transition ${
-                    i === selIdx
-                      ? 'border-2 border-[#0D47A1] bg-white'
-                      : 'border border-[#E6E6EA] bg-white hover:border-[#0D47A1]/30'
-                  }`}
-                >
-                  <span className="font-extrabold text-[15px] text-[#1F2937]">{c.name}</span>
-                  <span className="text-[13px] text-[#5F6368]">
-                    {tutorSummary} · {studentTotal} {t.students}
-                  </span>
-                </button>
-              )
-            })
-          )}
-        </section>
+          {/* Panel 1: Classes */}
+          <ClassList
+            classes={classes}
+            loading={classesLoading}
+            selId={selClassId}
+            onSelect={handleSelectClass}
+            onCreate={handleCreateClass}
+            onEdit={handleEditClass}
+            onDelete={handleDeleteClass}
+            t={t}
+            lang={lang}
+          />
 
-        {/* ── Right: class detail ──────────────────────────────────────────── */}
-        <section
-          aria-labelledby="cd-h"
-          className="flex-[3_1_560px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-6"
-        >
-          {!selClass ? (
-            <p className="text-[14px] text-[#5F6368]">{t.pick}</p>
-          ) : (
-            <>
-              {/* Edit nama & subject */}
-              <div className="flex flex-wrap items-end gap-4">
-                <div className="flex-1 min-w-[200px] flex flex-col gap-1.5">
-                  <label className="text-[13px] font-bold" htmlFor="cls-name">{t.className}</label>
-                  <input
-                    id="cls-name"
-                    value={editName}
-                    onChange={(e) => setEditName(e.target.value)}
-                    className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-[15px] font-semibold text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
-                  />
-                </div>
-                <div className="min-w-[160px] flex flex-col gap-1.5">
-                  <label className="text-[13px] font-bold" htmlFor="cls-acyr">{t.academicYear}</label>
-                  <input
-                    id="cls-acyr"
-                    value={editAcYear}
-                    onChange={(e) => setEditAcYear(e.target.value)}
-                    placeholder={t.academicYearPh}
-                    className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-[15px] text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
-                  />
-                </div>
-                <div className="flex-1 min-w-[200px] flex flex-col gap-1.5">
-                  <label className="text-[13px] font-bold" htmlFor="cls-subj">{t.subject}</label>
-                  <input
-                    id="cls-subj"
-                    value={editSubject}
-                    onChange={(e) => setEditSubject(e.target.value)}
-                    placeholder={t.subject}
-                    className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-[15px] text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
-                  />
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleSaveClass}
-                    disabled={saveState === 'saving'}
-                    className="h-11 px-[18px] rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
-                  >
-                    {saveState === 'saving' ? t.saving : t.save}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleDeleteClass}
-                    disabled={deleting}
-                    aria-label={t.deleteClass}
-                    title={t.deleteClass}
-                    className="h-11 px-3 rounded-[10px] border border-red-300 bg-white text-red-600 font-bold text-sm cursor-pointer hover:bg-red-50 disabled:opacity-50 transition"
-                  >
-                    <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true">
-                      <path d="M3 6h18 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6 M9 6V4h6v2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </button>
-                  {saveState === 'saved' && (
-                    <span className="text-[13px] font-bold text-[#1E6B3A]">{t.saved}</span>
-                  )}
-                </div>
-              </div>
+          {/* Panel 2: Subjects */}
+          <SubjectPanel
+            classroomId={selClassId}
+            selSubjectId={selSubjectId}
+            onSelectSubject={handleSelectSubject}
+            subjects={subjects}
+            subjectsLoading={subjectsLoading}
+            allSubjects={allSubjects}
+            allTutors={allTutors}
+            onAdd={handleAddSubject}
+            onDelete={handleDeleteSubject}
+            t={t}
+          />
 
-              {/* ── Tutors ──────────────────────────────────────────────── */}
-              <div className="flex flex-col gap-2.5">
-                <h2 id="cd-h" className="m-0 text-[17px] font-extrabold">{t.tutors}</h2>
-                {tutorsLoading ? (
-                  <Spinner label={t.loading} />
-                ) : (
-                  <div className="flex flex-wrap gap-2 items-center">
-                    {classTutors.map((tu) => (
-                      <span
-                        key={tu.id}
-                        className="inline-flex items-center gap-2 h-10 pl-3.5 pr-1.5 rounded-full bg-[#EEF4FF] text-[#0D47A1] font-bold text-sm"
-                      >
-                        {tu.name}
-                        <button
-                          type="button"
-                          aria-label={`${t.removeTutor} ${tu.name}`}
-                          onClick={() => handleRemoveTutor(tu.id)}
-                          className="w-8 h-8 rounded-full border-0 bg-transparent cursor-pointer flex items-center justify-center hover:bg-[#0D47A1]/10 transition"
-                        >
-                          <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
-                            <path d="M2 2l8 8M10 2l-8 8" stroke="#0D47A1" strokeWidth="1.8" strokeLinecap="round" />
-                          </svg>
-                        </button>
-                      </span>
-                    ))}
-
-                    {/* Add tutor dropdown */}
-                    {showAddTutor ? (
-                      <div className="flex items-center gap-2">
-                        <select
-                          value={selTutorId}
-                          onChange={(e) => setSelTutorId(e.target.value)}
-                          className="h-10 border border-[#C7C7CF] rounded-full px-3 text-sm font-medium bg-white focus:outline-none focus:border-[#0D47A1]"
-                        >
-                          <option value="">— {t.addTutor} —</option>
-                          {allTutors.map((tu) => (
-                            <option key={tu.id} value={tu.id}>{tu.name}</option>
-                          ))}
-                        </select>
-                        <button
-                          type="button"
-                          onClick={handleAddTutor}
-                          disabled={!selTutorId}
-                          className="h-10 px-3.5 rounded-full border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
-                        >
-                          {t.add}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setShowAddTutor(false)}
-                          className="h-10 px-3 rounded-full border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
-                        >
-                          {t.cancel}
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setShowAddTutor(true)}
-                        className="h-10 px-3.5 rounded-full border-[1.5px] border-dashed border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer flex items-center gap-1.5 hover:border-[#0D47A1] hover:text-[#0D47A1] transition"
-                      >
-                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M19 8v6 M22 11h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        {t.addTutor}
-                      </button>
-                    )}
-
-                    {classTutors.length === 0 && (
-                      <span className="text-[13px] text-[#5F6368]">{t.tutorRule}</span>
-                    )}
-                    {tutorError && (
-                      <span className="w-full text-[12px] font-semibold text-red-600 mt-1">{translateNotif(tutorError, lang)}</span>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* ── Members ─────────────────────────────────────────────── */}
-              <div className="flex flex-col gap-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="m-0 text-[17px] font-extrabold">
-                    {t.members}{' '}
-                    <span className="font-mono font-semibold text-[#0D47A1]">({members.length})</span>
-                  </h2>
-                  <button
-                    type="button"
-                    onClick={() => setShowPicker(!showPicker)}
-                    aria-expanded={showPicker}
-                    className="h-11 px-4 rounded-[10px] border border-[#1F2937] bg-white text-[#1F2937] font-bold text-sm cursor-pointer flex items-center gap-2 hover:bg-[#F3F6FA] transition"
-                  >
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M19 8v6 M22 11h-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                    {t.addStudents}
-                  </button>
-                </div>
-
-                {/* Search & add picker */}
-                {showPicker && (
-                  <div className="flex flex-col gap-2.5 p-4 rounded-[14px] bg-[#F3F6FA] border border-[#E6E6EA]">
-                    <label className="text-[13px] font-bold" htmlFor="stud-search">{t.search}</label>
-                    <input
-                      id="stud-search"
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      placeholder={t.searchPh}
-                      className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1] transition"
-                    />
-
-                    {searching ? (
-                      <Spinner label={t.loading} />
-                    ) : candidates.length === 0 ? (
-                      <p className="text-[13px] text-[#5F6368] m-0">{search ? t.noSearchMatch : t.typeToSearch}</p>
-                    ) : (
-                      candidates.map((c) => {
-                        const isMember = members.some((m) => m.id === c.id)
-                        return (
-                          <label
-                            key={c.id}
-                            className={`flex items-center gap-3 min-h-[44px] text-sm cursor-pointer ${isMember ? 'opacity-50' : ''}`}
-                          >
-                            <input
-                              type="checkbox"
-                              checked={!!picked[c.id]}
-                              disabled={isMember}
-                              onChange={() => !isMember && setPicked((p) => ({ ...p, [c.id]: !p[c.id] }))}
-                              className="w-5 h-5 accent-[#0D47A1]"
-                            />
-                            <span className="font-semibold text-[#1F2937]">{c.name}</span>
-                            <span className="text-[#5F6368]">{c.email}</span>
-                          </label>
-                        )
-                      })
-                    )}
-
-                    <span className="text-[12px] text-[#5F6368]">{t.sameTenant}</span>
-                    {addError && (
-                      <span className="text-[12px] font-semibold text-red-600">{translateNotif(addError, lang)}</span>
-                    )}
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        onClick={handleAddStudents}
-                        disabled={nPicked === 0 || adding}
-                        className="h-11 px-[18px] rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
-                      >
-                        {adding ? t.saving : `${t.add} (${nPicked} ${t.selected})`}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setShowPicker(false)}
-                        className="h-11 px-4 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
-                      >
-                        {t.cancel}
-                      </button>
-                    </div>
-                  </div>
-                )}
-
-                {/* Members table */}
-                {membersLoading ? (
-                  <Spinner label={t.loading} />
-                ) : members.length === 0 ? (
-                  <p className="text-[14px] text-[#5F6368] m-0">{t.noMembers}</p>
-                ) : (
-                  <div className="overflow-x-auto">
-                    <table className="w-full min-w-[520px] border-collapse text-sm">
-                      <thead>
-                        <tr className="text-left text-[#5F6368] text-[12px] uppercase tracking-widest">
-                          <th className="py-2.5 pr-3 font-bold">{t.colName}</th>
-                          <th className="py-2.5 px-3 font-bold">{t.colEmail}</th>
-                          <th className="py-2.5 px-3 font-bold">{t.colStatus}</th>
-                          <th className="py-2.5 pl-3 font-bold text-right">{t.colAction}</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {members.map((m) => {
-                          const isActive = m.active ?? m.is_active ?? true
-                          return (
-                            <tr key={m.id} className="border-t border-[#F2F2F5]">
-                              <td className="py-3 pr-3 font-semibold text-[#1F2937]">{m.name}</td>
-                              <td className="py-3 px-3 text-[#4A4A55]">{m.email}</td>
-                              <td className="py-3 px-3">
-                                <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${
-                                  isActive ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#F2F2F5] text-[#4A4A55]'
-                                }`}>
-                                  {isActive ? t.active : t.inactive}
-                                </span>
-                              </td>
-                              <td className="py-3 pl-3 text-right">
-                                <button
-                                  type="button"
-                                  onClick={() => handleToggleActive(m)}
-                                  className="h-10 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition"
-                                >
-                                  {isActive ? t.deactivate : t.activate}
-                                </button>
-                              </td>
-                            </tr>
-                          )
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
-
-                <div className="px-3.5 py-3 rounded-[10px] bg-[#DBEAFE] text-[#1e40af] text-[13px] leading-relaxed">
-                  {t.deactNote}
-                </div>
-              </div>
-            </>
-          )}
-        </section>
-      </div>
+          {/* Panel 3: Students */}
+          <StudentPanel
+            csId={selSubjectId}
+            students={students}
+            studentsLoading={studentsLoading}
+            onAddStudents={handleAddStudents}
+            onRemove={handleRemoveStudent}
+            onToggle={handleToggleStudent}
+            t={t}
+          />
+        </div>
       </div>
     </AdminLayout>
   )

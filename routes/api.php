@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClassroomController;
+use App\Http\Controllers\Api\ClassroomSubjectController;
 use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\ExamResultController;
 use App\Http\Controllers\Api\MaterialController;
@@ -95,6 +96,24 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/subjects', [SubjectController::class, 'store']);
             Route::put('/subjects/{id}', [SubjectController::class, 'update']);
             Route::delete('/subjects/{id}', [SubjectController::class, 'destroy']);
+
+            // ── Multi-mapel per kelas (classroom_subjects) ──────────────────────
+            // GET  /admin/classrooms/:id/subjects          → list mapel di kelas
+            // POST /admin/classrooms/:id/subjects          → tambah mapel ke kelas
+            Route::get('/classrooms/{classroomId}/subjects',  [ClassroomSubjectController::class, 'index']);
+            Route::post('/classrooms/{classroomId}/subjects', [ClassroomSubjectController::class, 'store']);
+
+            // PUT    /admin/classroom-subjects/:id          → ganti tutor mapel
+            // DELETE /admin/classroom-subjects/:id          → hapus mapel dari kelas
+            Route::put('/classroom-subjects/{id}',    [ClassroomSubjectController::class, 'update']);
+            Route::delete('/classroom-subjects/{id}', [ClassroomSubjectController::class, 'destroy']);
+
+            // GET    /admin/classroom-subjects/:id/students        → daftar siswa mapel
+            // POST   /admin/classroom-subjects/:id/students        → tambah siswa ke mapel
+            // DELETE /admin/classroom-subjects/:id/students/:uid   → keluarkan siswa dari mapel
+            Route::get('/classroom-subjects/{id}/students',              [ClassroomSubjectController::class, 'students']);
+            Route::post('/classroom-subjects/{id}/students',             [ClassroomSubjectController::class, 'addStudents']);
+            Route::delete('/classroom-subjects/{id}/students/{userId}',  [ClassroomSubjectController::class, 'removeStudent']);
 
             // POST /admin/sessions → tambah jadwal dari dashboard
             Route::post('/sessions', [\App\Http\Controllers\Api\AdminHelperController::class, 'createSession']);
