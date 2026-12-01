@@ -3,6 +3,7 @@
 use App\Http\Controllers\Api\ActivityLogController;
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\ClassroomController;
+use App\Http\Controllers\Api\ClassroomSubjectController;
 use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\ExamResultController;
 use App\Http\Controllers\Api\MaterialController;
@@ -43,6 +44,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // ========== FITUR INVOICE & LANGGANAN (MODUL 1) ==========
     Route::post('/checkout', [PaymentController::class, 'checkout']);
+    Route::post('/checkout/check', [PaymentController::class, 'checkCheckoutStatus']);
     Route::get('/my-invoices', [PaymentController::class, 'myInvoices']);      // Untuk Admin Bimbel
     Route::get('/admin/invoices', [PaymentController::class, 'allInvoices']);   // Untuk Super Admin
     
@@ -95,6 +97,15 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::post('/subjects', [SubjectController::class, 'store']);
             Route::put('/subjects/{id}', [SubjectController::class, 'update']);
             Route::delete('/subjects/{id}', [SubjectController::class, 'destroy']);
+
+            // ── Multi-mapel per kelas (classroom_subjects) ──────────────────────
+            Route::get('/classrooms/{classroomId}/subjects',  [ClassroomSubjectController::class, 'index']);
+            Route::post('/classrooms/{classroomId}/subjects', [ClassroomSubjectController::class, 'store']);
+            Route::put('/classroom-subjects/{id}',    [ClassroomSubjectController::class, 'update']);
+            Route::delete('/classroom-subjects/{id}', [ClassroomSubjectController::class, 'destroy']);
+            Route::get('/classroom-subjects/{id}/students',              [ClassroomSubjectController::class, 'students']);
+            Route::post('/classroom-subjects/{id}/students',             [ClassroomSubjectController::class, 'addStudents']);
+            Route::delete('/classroom-subjects/{id}/students/{userId}',  [ClassroomSubjectController::class, 'removeStudent']);
 
             // POST /admin/sessions → tambah jadwal dari dashboard
             Route::post('/sessions', [\App\Http\Controllers\Api\AdminHelperController::class, 'createSession']);

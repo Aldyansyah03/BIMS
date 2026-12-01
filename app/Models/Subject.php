@@ -20,4 +20,9 @@ class Subject extends Model
     {
         return $this->hasMany(Schedule::class);
     }
+
+    public function classroomSubjects()
+    {
+        return $this->hasMany(ClassroomSubject::class);
+    }
 }
