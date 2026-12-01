@@ -20,28 +20,75 @@ class StudentExamController extends Controller
     {
         $user = auth()->user();
 
-        // Ambil ID kelas yang diikuti oleh siswa
-        $classrooms = $user->classrooms()->wherePivot('role_in_class', 'siswa')->get();
-        $classroomIds = $classrooms->pluck('id');
+        // Ambil ID kelas yang diikuti oleh siswa (baik lewat classroom_members maupun classroom_subject_students)
+        $memberClassIds = $user->classrooms()->wherePivot('role_in_class', 'siswa')->pluck('classrooms.id');
+        $subjectClassIds = DB::table('classroom_subject_students')
+            ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+            ->where('classroom_subject_students.user_id', $user->id)
+            ->pluck('classroom_subjects.classroom_id');
+        $classroomIds = $memberClassIds->merge($subjectClassIds)->unique()->values();
 
-        $exams = Exam::with(['classroom:id,name', 'tutor:id,name'])
+        $exams = Exam::with(['classroom:id,name', 'tutor:id,name', 'classroomSubject.subject:id,name'])
             ->whereIn('classroom_id', $classroomIds)
             ->where('is_published', true)
             ->withCount('questions')
             ->orderBy('start_time', 'asc')
             ->get();
 
-        // Lengkapi dengan informasi status pengerjaan siswa
-        $exams->transform(function ($exam) use ($user) {
-            $attempt = ExamAttempt::where('exam_id', $exam->id)
+        // Lengkapi dengan informasi status pengerjaan siswa & tipe (exam / quiz)
+        $now = now();
+        $exams->transform(function ($exam) use ($user, $now) {
+            $attempts = ExamAttempt::where('exam_id', $exam->id)
                 ->where('user_id', $user->id)
                 ->with('result')
-                ->first();
+                ->orderByDesc('id')
+                ->get();
 
-            $exam->attempt_status = $attempt ? $attempt->status : 'not_started';
-            $exam->started_at     = $attempt?->started_at;
-            $exam->deadline_at    = $attempt?->deadline_at;
-            $exam->score          = $attempt?->result?->score;
+            $examType = $exam->exam_type ?: 'exam';
+            $maxAttempts = $examType === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1;
+            $countTowardGrade = $exam->count_toward_grade ?? true;
+            $attemptsUsed = $attempts->count();
+            $latestAttempt = $attempts->first();
+            $latestCompleted = $attempts->firstWhere('status', 'completed');
+            $latestResult = $latestCompleted?->result;
+
+            if ($latestAttempt && $latestAttempt->status === 'in_progress' && $now->lte($latestAttempt->deadline_at)) {
+                $status = 'open';
+            } elseif ($attemptsUsed >= $maxAttempts) {
+                $status = 'done';
+            } elseif ($exam->start_time && $now->lt($exam->start_time)) {
+                $status = 'soon';
+            } elseif ($exam->end_time && $now->gt($exam->end_time)) {
+                $status = ($attemptsUsed > 0 && $latestResult) ? 'done' : 'closed';
+            } else {
+                $status = 'open';
+            }
+
+            $gradingMethod = $exam->grading_method ?: 'highest';
+            $finalGrade = $this->computeFinalGrade($attempts, $gradingMethod);
+
+            $exam->exam_type          = $examType;
+            $exam->week_number        = $exam->week_number;
+            $exam->max_attempts       = $maxAttempts;
+            $exam->grading_method     = $gradingMethod;
+            $exam->count_toward_grade = (bool) $countTowardGrade;
+            $exam->attempts_used      = $attemptsUsed;
+            $exam->remaining_attempts = max(0, $maxAttempts - $attemptsUsed);
+            $exam->status             = $status;
+            $exam->opens_at           = $exam->start_time?->toIso8601String();
+            $exam->closes_at          = $exam->end_time?->toIso8601String();
+            $exam->duration_seconds   = ($exam->duration_minutes ?? 0) * 60;
+            $exam->total_questions      = $exam->questions_count ?? 0;
+            $exam->classroom_subject_id = $exam->classroom_subject_id;
+            $exam->classroom_name       = $exam->classroom?->name;
+            $exam->subject              = $exam->classroomSubject?->subject?->name ?? $exam->classroom?->name;
+            $exam->tutor_name           = $exam->tutor?->name;
+            $exam->result_id          = $latestResult?->id;
+            $exam->attempt_status     = $latestAttempt ? $latestAttempt->status : 'not_started';
+            $exam->started_at         = $latestAttempt?->started_at;
+            $exam->deadline_at        = $latestAttempt?->deadline_at;
+            $exam->score              = $finalGrade ?? $latestResult?->score;
+            $exam->final_grade        = $finalGrade;
 
             return $exam;
         });
@@ -49,6 +96,141 @@ class StudentExamController extends Controller
         return response()->json([
             'success' => true,
             'data'    => $exams,
+        ], 200);
+    }
+
+    /**
+     * Hitung nilai akhir berdasarkan grading_method (highest, average, first, last).
+     */
+    private function computeFinalGrade($attempts, string $method): ?float
+    {
+        $completed = $attempts
+            ->filter(fn ($a) => $a->status === 'completed' && $a->result !== null)
+            ->sortBy('id')
+            ->values();
+
+        if ($completed->isEmpty()) {
+            return null;
+        }
+
+        $scores = $completed->map(fn ($a) => (float) $a->result->score);
+
+        return match ($method) {
+            'average' => round($scores->avg(), 2),
+            'first'   => round($scores->first(), 2),
+            'last'    => round($scores->last(), 2),
+            default   => round($scores->max(), 2),
+        };
+    }
+
+    /**
+     * GET /api/student/exams/{id}
+     * Detail ringkasan Quiz/Ujian bergaya LMS (Opened, Closed, Attempts allowed, Grading method, riwayat attempts).
+     */
+    public function show($id)
+    {
+        $user = auth()->user();
+        $exam = Exam::with(['classroom:id,name', 'tutor:id,name', 'classroomSubject.subject:id,name'])
+            ->withCount('questions')
+            ->find($id);
+
+        if (!$exam || !$exam->is_published) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ujian atau quiz tidak ditemukan.',
+            ], 404);
+        }
+
+        $isMember = $exam->classroom->students()->where('users.id', $user->id)->exists()
+            || DB::table('classroom_subject_students')
+                ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+                ->where('classroom_subjects.classroom_id', $exam->classroom_id)
+                ->where('classroom_subject_students.user_id', $user->id)
+                ->exists();
+
+        if (!$isMember) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Anda tidak terdaftar sebagai siswa di kelas ini.',
+            ], 403);
+        }
+
+        $now = now();
+        $examType = $exam->exam_type ?: 'exam';
+        $maxAttempts = $examType === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1;
+        $gradingMethod = $exam->grading_method ?: 'highest';
+
+        $attempts = ExamAttempt::where('exam_id', $exam->id)
+            ->where('user_id', $user->id)
+            ->with('result')
+            ->orderBy('id', 'asc')
+            ->get();
+
+        $attemptsUsed = $attempts->count();
+        $latestAttempt = $attempts->last();
+
+        $inProgress = $latestAttempt && $latestAttempt->status === 'in_progress' && $now->lte($latestAttempt->deadline_at);
+        $inWindow = (!$exam->start_time || $now->gte($exam->start_time)) && (!$exam->end_time || $now->lte($exam->end_time));
+        $canAttempt = $inProgress || ($inWindow && $attemptsUsed < $maxAttempts);
+
+        if ($inProgress) {
+            $status = 'open';
+        } elseif ($attemptsUsed >= $maxAttempts) {
+            $status = 'done';
+        } elseif ($exam->start_time && $now->lt($exam->start_time)) {
+            $status = 'soon';
+        } elseif ($exam->end_time && $now->gt($exam->end_time)) {
+            $status = $attempts->where('status', 'completed')->isNotEmpty() ? 'done' : 'closed';
+        } else {
+            $status = 'open';
+        }
+
+        $finalGrade = $this->computeFinalGrade($attempts, $gradingMethod);
+
+        $attemptRows = $attempts->values()->map(function ($a, $idx) {
+            $durSec = null;
+            if ($a->started_at && $a->finished_at) {
+                $durSec = max(0, $a->finished_at->diffInSeconds($a->started_at));
+            }
+            return [
+                'attempt_number'   => $idx + 1,
+                'id'               => $a->id,
+                'status'           => $a->status,
+                'started_at'       => $a->started_at?->toIso8601String(),
+                'finished_at'      => $a->finished_at?->toIso8601String(),
+                'duration_seconds' => $durSec,
+                'grade'            => $a->result ? (float) $a->result->score : null,
+                'result_id'        => $a->result?->id,
+            ];
+        })->reverse()->values();
+
+        return response()->json([
+            'success' => true,
+            'data'    => [
+                'id'                   => $exam->id,
+                'classroom_id'         => $exam->classroom_id,
+                'classroom_subject_id' => $exam->classroom_subject_id,
+                'classroom_name'       => $exam->classroom?->name ?? '—',
+                'subject'              => $exam->classroomSubject?->subject?->name ?? $exam->classroom?->name ?? '—',
+                'tutor_name'         => $exam->tutor?->name ?? '—',
+                'title'              => $exam->title,
+                'exam_type'          => $examType,
+                'week_number'        => $exam->week_number,
+                'opens_at'           => $exam->start_time?->toIso8601String(),
+                'closes_at'          => $exam->end_time?->toIso8601String(),
+                'duration_minutes'   => $exam->duration_minutes,
+                'max_attempts'       => $maxAttempts,
+                'grading_method'     => $gradingMethod,
+                'count_toward_grade' => (bool) ($exam->count_toward_grade ?? true),
+                'total_questions'    => $exam->questions_count ?? 0,
+                'status'             => $status,
+                'attempts_used'      => $attemptsUsed,
+                'remaining_attempts' => max(0, $maxAttempts - $attemptsUsed),
+                'can_attempt'        => $canAttempt,
+                'in_progress'        => $inProgress,
+                'final_grade'        => $finalGrade,
+                'attempts'           => $attemptRows,
+            ],
         ], 200);
     }
 
@@ -74,8 +256,13 @@ class StudentExamController extends Controller
             ], 403);
         }
 
-        // Validasi: Siswa harus terdaftar di kelas ujian tersebut
-        $isMember = $exam->classroom->students()->where('users.id', $user->id)->exists();
+        // Validasi: Siswa harus terdaftar di kelas ujian tersebut (via classroom_members atau classroom_subject_students)
+        $isMember = $exam->classroom->students()->where('users.id', $user->id)->exists()
+            || DB::table('classroom_subject_students')
+                ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+                ->where('classroom_subjects.classroom_id', $exam->classroom_id)
+                ->where('classroom_subject_students.user_id', $user->id)
+                ->exists();
         if (!$isMember) {
             return response()->json([
                 'success' => false,
@@ -100,35 +287,43 @@ class StudentExamController extends Controller
             ], 422);
         }
 
-        // Cek apakah sudah pernah ada attempt (ER-5.2)
-        $existingAttempt = ExamAttempt::where('exam_id', $exam->id)
+        $examType = $exam->exam_type ?: 'exam';
+        $maxAttempts = $examType === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1;
+
+        // Cek riwayat percobaan siswa (exam max 1x, quiz sesuai max_attempts)
+        $attempts = ExamAttempt::where('exam_id', $exam->id)
             ->where('user_id', $user->id)
-            ->first();
+            ->orderByDesc('id')
+            ->get();
 
-        if ($existingAttempt) {
-            if ($existingAttempt->status === 'completed') {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Anda telah menyelesaikan ujian ini sebelumnya (maksimal 1 kali pengerjaan).',
-                ], 422);
-            }
+        $existingAttempt = $attempts->first();
 
-            if ($existingAttempt->status === 'timed_out' || $now->gt($existingAttempt->deadline_at)) {
-                if ($existingAttempt->status !== 'timed_out') {
-                    $existingAttempt->update(['status' => 'timed_out']);
+        if ($existingAttempt && $existingAttempt->status === 'in_progress') {
+            if ($now->gt($existingAttempt->deadline_at)) {
+                $existingAttempt->update(['status' => 'timed_out']);
+                if ($attempts->count() >= $maxAttempts) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Batas waktu pengerjaan ujian Anda telah berakhir.',
+                    ], 422);
                 }
+            } else {
+                // Jika status masih in_progress dan waktu masih ada, lanjutkan sesi
                 return response()->json([
-                    'success' => false,
-                    'message' => 'Batas waktu pengerjaan ujian Anda telah berakhir.',
-                ], 422);
+                    'success' => true,
+                    'message' => 'Melanjutkan sesi ujian yang sedang berjalan.',
+                    'data'    => $existingAttempt,
+                ], 200);
             }
+        }
 
-            // Jika status masih in_progress dan waktu masih ada, lanjutkan sesi
+        if ($attempts->count() >= $maxAttempts) {
             return response()->json([
-                'success' => true,
-                'message' => 'Melanjutkan sesi ujian yang sedang berjalan.',
-                'data'    => $existingAttempt,
-            ], 200);
+                'success' => false,
+                'message' => $examType === 'quiz'
+                    ? "Anda telah mencapai batas maksimal percobaan quiz ini ({$maxAttempts} kali)."
+                    : 'Anda telah menyelesaikan ujian ini sebelumnya (maksimal 1 kali pengerjaan).',
+            ], 422);
         }
 
         // Hitung deadline_at = min(now + duration, exam.end_time) (ER-5.3)
@@ -168,6 +363,7 @@ class StudentExamController extends Controller
 
         $attempt = ExamAttempt::where('exam_id', $exam->id)
             ->where('user_id', $user->id)
+            ->latest('id')
             ->first();
 
         if (!$attempt) {
@@ -195,6 +391,8 @@ class StudentExamController extends Controller
             'data'    => [
                 'exam_id'          => $exam->id,
                 'exam_title'       => $exam->title,
+                'exam_type'        => $exam->exam_type ?: 'exam',
+                'max_attempts'     => ($exam->exam_type ?: 'exam') === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1,
                 'class_name'       => $exam->classroom?->name ?? '',
                 'subject'          => $exam->classroom?->name ?? '',
                 'attempt_status'   => $attempt->status,
@@ -219,6 +417,7 @@ class StudentExamController extends Controller
         $user = auth()->user();
         $attempt = ExamAttempt::where('exam_id', $id)
             ->where('user_id', $user->id)
+            ->latest('id')
             ->first();
 
         if (!$attempt) {
@@ -287,6 +486,7 @@ class StudentExamController extends Controller
 
         $attempt = ExamAttempt::where('exam_id', $exam->id)
             ->where('user_id', $user->id)
+            ->latest('id')
             ->first();
 
         if (!$attempt) {

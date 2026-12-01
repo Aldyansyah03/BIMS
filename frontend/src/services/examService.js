@@ -7,6 +7,12 @@ import api from './api'
 export const getStudentExams = () => api.get('/student/exams')
 
 /**
+ * Ambil detail ringkasan exam / quiz bergaya LMS (attempts, grading method, final grade).
+ * GET /api/student/exams/:examId
+ */
+export const getStudentExamDetail = (examId) => api.get(`/student/exams/${examId}`)
+
+/**
  * Mulai atau lanjutkan sebuah exam session.
  * POST /api/student/exams/:examId/start
  */

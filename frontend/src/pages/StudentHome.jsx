@@ -16,9 +16,12 @@ const TEXT = {
     myExams: 'My exams', newMat: 'New materials',
     today: "Today's schedule", scores: 'Recent scores',
     sOpen: 'Open', sSoon: 'Opens soon', sDone: 'Submitted', sClosed: 'Closed',
-    ctaStart: 'Start exam', ctaScore: 'See score',
+    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score',
+    typeAll: 'All', typeExam: 'Exam', typeQuiz: 'Quiz',
+    badgeExam: 'Exam', badgeQuiz: 'Quiz',
+    attemptsLeft: 'attempts left', singleAttempt: '1 attempt max', practiceOnly: 'Practice',
     noClass: 'No classes yet.', noMat: 'No new materials.',
-    noSchedule: 'No schedule today.', noScores: 'No scores yet.', noExam: 'No exams yet.',
+    noSchedule: 'No schedule today.', noScores: 'No scores yet.', noExam: 'No exams or quizzes yet.',
     loading: 'Loading…', min: 'min', questions: 'questions', cbt: 'CBT',
   },
   id: {
@@ -29,9 +32,12 @@ const TEXT = {
     myExams: 'Ujian saya', newMat: 'Materi terbaru',
     today: 'Jadwal hari ini', scores: 'Nilai terbaru',
     sOpen: 'Dibuka', sSoon: 'Akan dibuka', sDone: 'Selesai', sClosed: 'Ditutup',
-    ctaStart: 'Mulai ujian', ctaScore: 'Lihat nilai',
+    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai',
+    typeAll: 'Semua', typeExam: 'Ujian', typeQuiz: 'Quiz',
+    badgeExam: 'Ujian', badgeQuiz: 'Quiz',
+    attemptsLeft: 'sisa percobaan', singleAttempt: 'Maks 1x percobaan', practiceOnly: 'Latihan',
     noClass: 'Belum ada kelas.', noMat: 'Belum ada materi terbaru.',
-    noSchedule: 'Tidak ada jadwal hari ini.', noScores: 'Belum ada nilai.', noExam: 'Belum ada ujian.',
+    noSchedule: 'Tidak ada jadwal hari ini.', noScores: 'Belum ada nilai.', noExam: 'Belum ada ujian atau quiz.',
     loading: 'Memuat…', min: 'menit', questions: 'soal', cbt: 'CBT',
   },
 }
@@ -126,6 +132,7 @@ export default function StudentHome() {
   const { lang, setLang } = useLang()
   const t = TEXT[lang]
   const { user } = useAuth()
+  const [examTypeFilter, setExamTypeFilter] = useState('all')
 
   const { data: examsRaw,     loading: examsLoading     } = useFetch(getStudentExams)
   const { data: classesRaw,   loading: classesLoading   } = useFetch(getMyClasses)
@@ -276,39 +283,84 @@ export default function StudentHome() {
 
             {/* My Exams */}
             <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.myExams}</h2>
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-3">
+                  <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.myExams}</h2>
+                  <div className="inline-flex items-center gap-1 bg-[#F3F4F6] p-0.5 rounded-lg">
+                    {[
+                      ['all', t.typeAll],
+                      ['exam', t.typeExam],
+                      ['quiz', t.typeQuiz],
+                    ].map(([val, label]) => (
+                      <button
+                        key={val}
+                        type="button"
+                        onClick={() => setExamTypeFilter(val)}
+                        className={`px-2.5 py-1 rounded-md text-[11px] font-bold border-0 cursor-pointer transition-colors ${
+                          examTypeFilter === val
+                            ? 'bg-white text-[#1565C0] shadow-sm'
+                            : 'bg-transparent text-[#6B7280] hover:text-[#111827]'
+                        }`}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <Link to="/student/exams" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
                   {t.viewAll} →
                 </Link>
               </div>
-              {examsLoading ? (
-                <div className="px-5"><Spinner /></div>
-              ) : exams.length === 0 ? (
-                <div className="px-5"><Empty text={t.noExam} /></div>
-              ) : (
-                exams.slice(0, 4).map((e, idx) => {
-                  const status = e.status ?? 'soon'
-                  const cfg    = STATUS_CFG[status] ?? STATUS_CFG.soon
-                  const name   = e.title ?? e.name ?? '—'
+              {(() => {
+                const filteredExams = exams.filter((e) => {
+                  const type = (e.exam_type ?? 'exam').toLowerCase()
+                  return examTypeFilter === 'all' ? true : type === examTypeFilter
+                })
+                if (examsLoading) return <div className="px-5"><Spinner /></div>
+                if (filteredExams.length === 0) return <div className="px-5"><Empty text={t.noExam} /></div>
+                return filteredExams.slice(0, 4).map((e, idx) => {
+                  const status    = e.status ?? 'soon'
+                  const cfg       = STATUS_CFG[status] ?? STATUS_CFG.soon
+                  const name      = e.title ?? e.name ?? '—'
+                  const isQuiz    = (e.exam_type ?? 'exam').toLowerCase() === 'quiz'
+                  const maxAtt    = isQuiz ? Math.max(1, Number(e.max_attempts ?? 1)) : 1
+                  const usedAtt   = Number(e.attempts_used ?? 0)
+                  const remAtt    = Math.max(0, maxAtt - usedAtt)
+                  const typeBadge = isQuiz ? t.badgeQuiz : t.badgeExam
+                  const attemptInfo = isQuiz
+                    ? `${remAtt}/${maxAtt} ${t.attemptsLeft}`
+                    : t.singleAttempt
                   const metaParts = e.meta
                     ? [e.meta]
                     : [
+                        e.subject,
                         e.opens_at && fmtDate(e.opens_at, lang),
                         e.duration_seconds && `${Math.round(e.duration_seconds / 60)} ${t.min}`,
-                        e.max_attempts && `${e.attempts_used ?? 0}/${e.max_attempts} ${lang === 'id' ? 'percobaan' : 'attempt'}`,
+                        attemptInfo,
+                        isQuiz && e.count_toward_grade === false ? t.practiceOnly : null,
                       ].filter(Boolean)
                   const href =
                     status === 'open'  ? `/student/exam?id=${e.id}` :
                     status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : null
+                  const ctaLabel =
+                    status === 'open'
+                      ? (isQuiz && usedAtt > 0 && e.attempt_status !== 'in_progress' ? t.ctaRetake : t.ctaStart)
+                      : t.ctaScore
                   return (
                     <div key={e.id}>
                       {idx > 0 && <Divider />}
                       <div className="flex items-center gap-3 px-5 py-3.5">
+                        <span className={`flex-none w-12 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
+                          isQuiz ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        }`}>
+                          {typeBadge}
+                        </span>
                         <div className="flex-1 min-w-0">
-                          <p className="m-0 font-bold text-[14px] text-[#111827] truncate">{name}</p>
+                          <Link to={`/student/exam-detail?id=${e.id}`} className="font-bold text-[14px] text-[#111827] no-underline hover:text-[#1565C0] truncate block">
+                            {name}
+                          </Link>
                           {metaParts.length > 0 && (
-                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">{metaParts.join(' · ')}</p>
+                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5 truncate">{metaParts.join(' · ')}</p>
                           )}
                         </div>
                         <span className={`flex-none inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${cfg.badge}`}>
@@ -319,14 +371,14 @@ export default function StudentHome() {
                         </span>
                         {href && (
                           <Link to={href} className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#1565C0] text-white no-underline font-bold text-[12px] hover:bg-[#1255A8] transition-colors">
-                            {status === 'open' ? t.ctaStart : t.ctaScore}
+                            {ctaLabel}
                           </Link>
                         )}
                       </div>
                     </div>
                   )
                 })
-              )}
+              })()}
             </section>
 
             {/* New Materials */}

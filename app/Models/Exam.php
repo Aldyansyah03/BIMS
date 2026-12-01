@@ -13,27 +13,41 @@ class Exam extends Model
     protected $fillable = [
         'tenant_id',
         'classroom_id',
+        'classroom_subject_id',
         'tutor_id',
         'title',
+        'exam_type',
+        'week_number',
         'start_time',
         'end_time',
         'duration_minutes',
+        'max_attempts',
+        'grading_method',
+        'count_toward_grade',
         'is_published',
     ];
 
     protected function casts(): array
     {
         return [
-            'start_time'       => 'datetime',
-            'end_time'         => 'datetime',
-            'duration_minutes' => 'integer',
-            'is_published'     => 'boolean',
+            'start_time'         => 'datetime',
+            'end_time'           => 'datetime',
+            'duration_minutes'   => 'integer',
+            'max_attempts'       => 'integer',
+            'week_number'        => 'integer',
+            'count_toward_grade' => 'boolean',
+            'is_published'       => 'boolean',
         ];
     }
 
     public function classroom()
     {
         return $this->belongsTo(Classroom::class);
+    }
+
+    public function classroomSubject()
+    {
+        return $this->belongsTo(ClassroomSubject::class, 'classroom_subject_id');
     }
 
     public function tutor()

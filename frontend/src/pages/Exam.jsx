@@ -367,7 +367,13 @@ export default function Exam() {
             <span className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-white border border-[#C7C7CF]" />{t.lEmpty}</span>
           </div>
 
-          <p className="m-0 text-[12px] leading-relaxed text-[#5F6368]">{t.rules}</p>
+          <p className="m-0 text-[12px] leading-relaxed text-[#5F6368]">
+            {examMeta?.exam_type === 'quiz'
+              ? (lang === 'id'
+                  ? `Timer berjalan di server. Saat waktu habis, jawaban tersimpan dikumpulkan otomatis. Maksimal ${examMeta?.max_attempts ?? 1} percobaan.`
+                  : `The timer runs on the server. When time is up your saved answers are submitted automatically. Up to ${examMeta?.max_attempts ?? 1} attempts.`)
+              : t.rules}
+          </p>
         </aside>
       </div>
 

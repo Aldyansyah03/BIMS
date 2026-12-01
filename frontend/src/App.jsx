@@ -19,7 +19,9 @@ import AdminProfile from './pages/AdminProfile'
 import TutorClass from './pages/TutorClass'
 import StudentHome from './pages/StudentHome'
 import StudentClasses from './pages/StudentClasses'
+import StudentCourseDetail from './pages/StudentCourseDetail'
 import StudentExams from './pages/StudentExams'
+import StudentExamDetail from './pages/StudentExamDetail'
 import StudentScores from './pages/StudentScores'
 import StudentProfile from './pages/StudentProfile'
 import Exam from './pages/Exam'
@@ -255,8 +257,10 @@ function AppRoutes() {
 
       {/* Student */}
       <Route path="/student"         element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentHome /></ProtectedRoute>} />
-      <Route path="/student/classes" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
-      <Route path="/student/exams"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
+      <Route path="/student/classes"     element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
+      <Route path="/student/course"      element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentCourseDetail /></ProtectedRoute>} />
+      <Route path="/student/exams"       element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
+      <Route path="/student/exam-detail" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExamDetail /></ProtectedRoute>} />
       <Route path="/student/scores"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentScores /></ProtectedRoute>} />
       <Route path="/student/profile" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentProfile /></ProtectedRoute>} />
       <Route path="/student/exam"    element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />

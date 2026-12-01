@@ -7,25 +7,31 @@ import { useAuth } from '../hooks/useAuth'
 
 const TEXT = {
   en: {
-    title: 'My Exams',
-    subtitle: 'All your CBT exams in one place',
+    title: 'My Exams & Quizzes',
+    subtitle: 'All your CBT exams and quizzes in one place',
     all: 'All', open: 'Open', soon: 'Upcoming', done: 'Submitted', closed: 'Closed',
+    typeAll: 'All', typeExam: 'Exam', typeQuiz: 'Quiz',
+    badgeExam: 'Exam', badgeQuiz: 'Quiz',
     sOpen: 'Open', sSoon: 'Opens soon', sDone: 'Submitted', sClosed: 'Closed',
-    ctaStart: 'Start exam', ctaScore: 'See score',
-    noExam: 'No exams found.',
+    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score',
+    noExam: 'No exams or quizzes found.',
     loading: 'Loading…',
-    min: 'min', questions: 'questions', attempt: 'attempt',
+    min: 'min', questions: 'questions', attempt: 'Attempts',
+    attemptsLeft: 'left', singleAttempt: '1x max', practiceOnly: 'Practice',
     opens: 'Opens', closes: 'Closes',
   },
   id: {
-    title: 'Ujian Saya',
-    subtitle: 'Semua ujian CBT kamu dalam satu tempat',
+    title: 'Ujian & Quiz',
+    subtitle: 'Semua ujian dan quiz kamu dalam satu tempat',
     all: 'Semua', open: 'Dibuka', soon: 'Akan datang', done: 'Selesai', closed: 'Ditutup',
+    typeAll: 'Semua', typeExam: 'Ujian', typeQuiz: 'Quiz',
+    badgeExam: 'Ujian', badgeQuiz: 'Quiz',
     sOpen: 'Dibuka', sSoon: 'Akan dibuka', sDone: 'Selesai', sClosed: 'Ditutup',
-    ctaStart: 'Mulai ujian', ctaScore: 'Lihat nilai',
-    noExam: 'Tidak ada ujian ditemukan.',
+    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai',
+    noExam: 'Belum ada ujian atau quiz.',
     loading: 'Memuat…',
-    min: 'menit', questions: 'soal', attempt: 'percobaan',
+    min: 'menit', questions: 'soal', attempt: 'Percobaan',
+    attemptsLeft: 'sisa', singleAttempt: 'Maks 1x', practiceOnly: 'Latihan',
     opens: 'Dibuka', closes: 'Ditutup',
   },
 }
@@ -68,9 +74,10 @@ export default function StudentExams() {
   const t = TEXT[lang]
   const { user } = useAuth()
 
-  const [exams, setExams]     = useState([])
-  const [loading, setLoading] = useState(true)
-  const [filter, setFilter]   = useState('all')
+  const [exams, setExams]           = useState([])
+  const [loading, setLoading]       = useState(true)
+  const [filter, setFilter]         = useState('all')
+  const [typeFilter, setTypeFilter] = useState('all')
 
   useEffect(() => {
     let alive = true
@@ -82,11 +89,15 @@ export default function StudentExams() {
     return () => { alive = false }
   }, [])
 
-  const filtered = filter === 'all' ? exams : exams.filter((e) => e.status === filter)
+  const typeFiltered = typeFilter === 'all'
+    ? exams
+    : exams.filter((e) => (e.exam_type ?? 'exam').toLowerCase() === typeFilter)
+
+  const filtered = filter === 'all' ? typeFiltered : typeFiltered.filter((e) => e.status === filter)
 
   // Count per status for filter tabs
   const counts = FILTERS.reduce((acc, f) => {
-    acc[f] = f === 'all' ? exams.length : exams.filter((e) => e.status === f).length
+    acc[f] = f === 'all' ? typeFiltered.length : typeFiltered.filter((e) => e.status === f).length
     return acc
   }, {})
 
@@ -104,26 +115,49 @@ export default function StudentExams() {
         </div>
 
         {/* Filter tabs */}
-        <div className="flex gap-1.5 mb-5 flex-wrap">
-          {FILTERS.map((f) => (
-            <button
-              key={f}
-              type="button"
-              onClick={() => setFilter(f)}
-              className={`h-9 px-4 rounded-xl text-[13px] font-semibold border transition-all cursor-pointer ${
-                filter === f
-                  ? 'bg-[#1565C0] text-white border-[#1565C0]'
-                  : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:border-[#1565C0] hover:text-[#1565C0]'
-              }`}
-            >
-              {filterLabels[f]}
-              {counts[f] > 0 && (
-                <span className={`ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
-                  filter === f ? 'bg-white/20 text-white' : 'bg-[#F3F4F6] text-[#6B7280]'
-                }`}>{counts[f]}</span>
-              )}
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div className="flex gap-1.5 flex-wrap">
+            {FILTERS.map((f) => (
+              <button
+                key={f}
+                type="button"
+                onClick={() => setFilter(f)}
+                className={`h-9 px-4 rounded-xl text-[13px] font-semibold border transition-all cursor-pointer ${
+                  filter === f
+                    ? 'bg-[#1565C0] text-white border-[#1565C0]'
+                    : 'bg-white text-[#6B7280] border-[#E5E7EB] hover:border-[#1565C0] hover:text-[#1565C0]'
+                }`}
+              >
+                {filterLabels[f]}
+                {counts[f] > 0 && (
+                  <span className={`ml-1.5 text-[11px] font-bold px-1.5 py-0.5 rounded-full ${
+                    filter === f ? 'bg-white/20 text-white' : 'bg-[#F3F4F6] text-[#6B7280]'
+                  }`}>{counts[f]}</span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          <div className="inline-flex items-center gap-1 bg-[#F3F4F6] p-1 rounded-xl">
+            {[
+              ['all', t.typeAll],
+              ['exam', t.typeExam],
+              ['quiz', t.typeQuiz],
+            ].map(([val, label]) => (
+              <button
+                key={val}
+                type="button"
+                onClick={() => setTypeFilter(val)}
+                className={`px-3 py-1.5 rounded-lg text-[12px] font-bold border-0 cursor-pointer transition-colors ${
+                  typeFilter === val
+                    ? 'bg-white text-[#1565C0] shadow-sm'
+                    : 'bg-transparent text-[#6B7280] hover:text-[#111827]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* Exam list */}
@@ -139,14 +173,22 @@ export default function StudentExams() {
         ) : (
           <div className="flex flex-col gap-3">
             {filtered.map((e) => {
-              const status  = e.status ?? 'soon'
-              const cfg     = STATUS_CFG[status] ?? STATUS_CFG.soon
-              const name    = e.title ?? e.name ?? '—'
-              const dur     = e.duration_seconds != null ? Math.round(e.duration_seconds / 60) : null
-              const totalQ  = e.total_questions ?? null
+              const status    = e.status ?? 'soon'
+              const cfg       = STATUS_CFG[status] ?? STATUS_CFG.soon
+              const name      = e.title ?? e.name ?? '—'
+              const isQuiz    = (e.exam_type ?? 'exam').toLowerCase() === 'quiz'
+              const maxAtt    = isQuiz ? Math.max(1, Number(e.max_attempts ?? 1)) : 1
+              const usedAtt   = Number(e.attempts_used ?? 0)
+              const remAtt    = Math.max(0, maxAtt - usedAtt)
+              const dur       = e.duration_seconds != null ? Math.round(e.duration_seconds / 60) : null
+              const totalQ    = e.total_questions ?? null
               const href =
                 status === 'open'  ? `/student/exam?id=${e.id}` :
                 status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : null
+              const ctaLabel =
+                status === 'open'
+                  ? (isQuiz && usedAtt > 0 && e.attempt_status !== 'in_progress' ? t.ctaRetake : t.ctaStart)
+                  : t.ctaScore
 
               return (
                 <div
@@ -163,13 +205,29 @@ export default function StudentExams() {
                     <div className="w-1 self-stretch rounded-full flex-none mt-0.5" style={{ background: cfg.bar }} />
 
                     <div className="flex flex-col gap-1">
-                      <span className={`inline-flex items-center gap-1.5 self-start px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${cfg.badge}`}>
-                        <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
-                          <path d={cfg.icon} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                        {t[`s${status.charAt(0).toUpperCase()}${status.slice(1)}`] ?? status}
-                      </span>
-                      <p className="m-0 font-extrabold text-[16px] text-[#111827]">{name}</p>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${cfg.badge}`}>
+                          <svg width="11" height="11" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d={cfg.icon} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          {t[`s${status.charAt(0).toUpperCase()}${status.slice(1)}`] ?? status}
+                        </span>
+                        {isQuiz && e.count_toward_grade === false && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-[#F3F4F6] text-[#6B7280]">
+                            {t.practiceOnly}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2.5">
+                        <span className={`flex-none w-12 text-center font-mono text-[11px] font-bold py-0.5 rounded-md ${
+                          isQuiz ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                        }`}>
+                          {isQuiz ? t.badgeQuiz : t.badgeExam}
+                        </span>
+                        <Link to={`/student/exam-detail?id=${e.id}`} className="font-extrabold text-[16px] text-[#111827] no-underline hover:text-[#1565C0]">
+                          {name}
+                        </Link>
+                      </div>
                       <div className="flex flex-wrap gap-x-4 gap-y-0.5 text-[12px] text-[#9CA3AF]">
                         {totalQ    != null && <span>{totalQ} {t.questions}</span>}
                         {dur       != null && <span>{dur} {t.min}</span>}
@@ -179,7 +237,7 @@ export default function StudentExams() {
                     </div>
                   </div>
 
-                  {/* Middle: dates */}
+                  {/* Middle: dates & attempts */}
                   <div className="flex gap-5 text-[12px] flex-none">
                     {e.opens_at && (
                       <div className="flex flex-col gap-0.5">
@@ -195,14 +253,12 @@ export default function StudentExams() {
                         <span className="font-mono text-[#1565C0]">{fmtTime(e.closes_at)}</span>
                       </div>
                     )}
-                    {e.max_attempts != null && (
-                      <div className="flex flex-col gap-0.5">
-                        <span className="text-[#9CA3AF] font-semibold uppercase tracking-wide text-[10px]">{t.attempt}</span>
-                        <span className="font-mono font-bold text-[#374151]">
-                          {e.attempts_used ?? 0}/{e.max_attempts}
-                        </span>
-                      </div>
-                    )}
+                    <div className="flex flex-col gap-0.5">
+                      <span className="text-[#9CA3AF] font-semibold uppercase tracking-wide text-[10px]">{t.attempt}</span>
+                      <span className="font-mono font-bold text-[#374151]">
+                        {isQuiz ? `${remAtt}/${maxAtt} ${t.attemptsLeft}` : `${usedAtt}/1 (${t.singleAttempt})`}
+                      </span>
+                    </div>
                   </div>
 
                   {/* CTA */}
@@ -215,7 +271,7 @@ export default function StudentExams() {
                           : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
                       }`}
                     >
-                      {status === 'open' ? t.ctaStart : t.ctaScore}
+                      {ctaLabel}
                       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>

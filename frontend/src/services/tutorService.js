@@ -12,8 +12,8 @@ export const getTutorClasses = () => api.get('/tutor/classes')
  * GET /api/tutor/classes/:classId/materials
  * Response: [{ id, type: 'pdf'|'video', title, file_size_label?, url, created_at }]
  */
-export const getMaterials = (classId) =>
-  api.get(`/tutor/classes/${classId}/materials`)
+export const getMaterials = (classId, csId) =>
+  api.get(`/tutor/classes/${classId}/materials`, { params: csId ? { cs_id: csId } : undefined })
 
 /**
  * Upload materi PDF.
@@ -37,8 +37,8 @@ export const deleteMaterial = (materialId) =>
  * GET /api/tutor/classes/:classId/exams
  * Response: [{ id, title, question_count, duration_minutes, opens_at, closes_at, status: 'draft'|'published'|'closed' }]
  */
-export const getExams = (classId) =>
-  api.get(`/tutor/classes/${classId}/exams`)
+export const getExams = (classId, csId) =>
+  api.get(`/tutor/classes/${classId}/exams`, { params: csId ? { cs_id: csId } : undefined })
 
 /**
  * Buat ujian baru (draft).
@@ -61,6 +61,18 @@ export const updateExam = (examId, body) =>
  */
 export const publishExam = (examId) =>
   api.post(`/tutor/exams/${examId}/publish`)
+
+/**
+ * Bank soal ujian/quiz.
+ */
+export const getExamQuestions = (examId) =>
+  api.get(`/exams/${examId}/questions`)
+
+export const addExamQuestion = (examId, body) =>
+  api.post(`/exams/${examId}/questions`, body)
+
+export const deleteExamQuestion = (examId, questionId) =>
+  api.delete(`/exams/${examId}/questions/${questionId}`)
 
 /**
  * Daftar siswa + hasil ujian di kelas, filter per exam.
