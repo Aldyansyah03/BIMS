@@ -18,7 +18,7 @@ class MaterialController extends Controller
      * Ambil daftar materi per kelas (Tutor / Siswa / Admin).
      * Sesuai format tutorService.js -> getMaterials(classId)
      */
-    public function getMaterialsByClass($classId)
+    public function getMaterialsByClass(Request $request, $classId)
     {
         $classroom = Classroom::find($classId);
 
@@ -29,10 +29,17 @@ class MaterialController extends Controller
             ], 404);
         }
 
-        $materials = Material::where('classroom_id', $classroom->id)
-            ->with('tutor:id,name,email')
-            ->orderBy('created_at', 'desc')
-            ->get();
+        $query = Material::where('classroom_id', $classroom->id)
+            ->with(['tutor:id,name,email', 'classroomSubject.subject:id,name']);
+
+        if ($request->filled('cs_id')) {
+            $csId = (int) $request->query('cs_id');
+            $query->where(function ($q) use ($csId) {
+                $q->where('classroom_subject_id', $csId)->orWhereNull('classroom_subject_id');
+            });
+        }
+
+        $materials = $query->orderBy('created_at', 'desc')->get();
 
         return response()->json([
             'success' => true,
@@ -59,7 +66,9 @@ class MaterialController extends Controller
         $isEn = str_starts_with(strtolower((string) $request->header('Accept-Language', 'id')), 'en');
 
         $request->validate([
-            'title'        => 'required|string|max:200',
+            'title'                => 'required|string|max:200',
+            'classroom_subject_id' => 'nullable|exists:classroom_subjects,id',
+            'week_number'          => 'nullable|integer|min:1|max:52',
             'file'         => 'nullable|file|mimes:pdf,mp4,webm,mov,avi,mkv|max:20480', // Maksimal 20 MB - ER-4.1
             'file_url'     => 'nullable|url|max:500',
             'file_type'    => 'nullable|in:pdf,video',
@@ -140,10 +149,12 @@ class MaterialController extends Controller
         }
 
         $material = Material::create([
-            'tenant_id'    => $classroom->tenant_id,
-            'classroom_id' => $classroom->id,
-            'tutor_id'     => $user->id,
+            'tenant_id'            => $classroom->tenant_id,
+            'classroom_id'         => $classroom->id,
+            'classroom_subject_id' => $request->filled('classroom_subject_id') ? (int) $request->classroom_subject_id : null,
+            'tutor_id'             => $user->id,
             'title'        => $request->title,
+            'week_number'  => $request->filled('week_number') ? (int) $request->week_number : null,
             'type'         => $type,
             'file_path'    => $filePath,
             'video_url'    => $request->video_url,
@@ -235,16 +246,26 @@ class MaterialController extends Controller
         $user = auth()->user();
         $limit = (int) $request->query('limit', 10);
 
-        // Ambil kelas yang diikuti oleh siswa
-        $classroomIds = $user->classrooms()
+        // Ambil kelas yang diikuti oleh siswa (classroom_members maupun classroom_subject_students)
+        $memberClassIds = $user->classrooms()
             ->wherePivot('role_in_class', 'siswa')
             ->pluck('classrooms.id');
+        $subjectClassIds = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
+            ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+            ->where('classroom_subject_students.user_id', $user->id)
+            ->pluck('classroom_subjects.classroom_id');
+        $classroomIds = $memberClassIds->merge($subjectClassIds)->unique()->values();
 
-        $materials = Material::with(['classroom:id,name', 'tutor:id,name'])
+        $materials = Material::with(['classroom:id,name', 'tutor:id,name', 'classroomSubject.subject:id,name'])
             ->whereIn('classroom_id', $classroomIds)
             ->orderBy('created_at', 'desc')
             ->take($limit)
             ->get();
+
+        $materials->transform(function ($m) {
+            $m->subject = $m->classroomSubject?->subject?->name ?? $m->classroom?->name;
+            return $m;
+        });
 
         return response()->json([
             'success' => true,

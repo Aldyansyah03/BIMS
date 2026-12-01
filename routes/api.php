@@ -166,6 +166,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Khusus Siswa
     Route::middleware('role:siswa')->prefix('student')->group(function () {
         Route::get('/exams', [StudentExamController::class, 'index']);
+        Route::get('/exams/{id}', [StudentExamController::class, 'show']);
         Route::post('/exams/{id}/start', [StudentExamController::class, 'start']);
         Route::get('/exams/{id}/questions', [StudentExamController::class, 'getQuestions']);
         Route::post('/exams/{id}/answer', [StudentExamController::class, 'saveAnswer']);

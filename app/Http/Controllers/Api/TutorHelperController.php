@@ -33,17 +33,21 @@ class TutorHelperController extends Controller
         $query = Classroom::query()->withCount(['students']);
 
         if ($user->role === 'tutor') {
-            $query->whereHas('members', function ($q) use ($user) {
-                $q->where('user_id', $user->id)->where('role_in_class', 'tutor');
+            $query->where(function ($outer) use ($user) {
+                $outer->whereHas('members', function ($q) use ($user) {
+                    $q->where('user_id', $user->id)->where('role_in_class', 'tutor');
+                })->orWhereHas('classroomSubjects', function ($q) use ($user) {
+                    $q->where('tutor_id', $user->id);
+                });
             });
         }
         // admin_bimbel & super_admin melihat semua kelas tenant (sudah difilter oleh BelongsToTenant trait)
 
-        $classrooms = $query->with(['tutors:id,name', 'schedules.subject:id,name'])
+        $classrooms = $query->with(['tutors:id,name', 'schedules.subject:id,name', 'classroomSubjects.subject:id,name,code'])
             ->orderBy('name')
             ->get();
 
-        $data = $classrooms->map(function ($cls) {
+        $data = $classrooms->map(function ($cls) use ($user) {
             $scheduleLabel = null;
             if ($cls->schedules->isNotEmpty()) {
                 $days = [1 => 'Sen', 2 => 'Sel', 3 => 'Rab', 4 => 'Kam', 5 => 'Jum', 6 => 'Sab', 7 => 'Min'];
@@ -52,12 +56,23 @@ class TutorHelperController extends Controller
                 })->unique()->take(2)->implode(', ');
             }
 
+            $csList = $cls->classroomSubjects;
+            if ($user->role === 'tutor') {
+                $csList = $csList->where('tutor_id', $user->id);
+            }
+
             return [
                 'id'             => $cls->id,
                 'name'           => $cls->name,
                 'academic_year'  => $cls->academic_year,
                 'student_count'  => $cls->students_count,
                 'schedule_label' => $scheduleLabel,
+                'subjects'       => $csList->values()->map(fn($cs) => [
+                    'cs_id'        => $cs->id,
+                    'subject_id'   => $cs->subject_id,
+                    'subject_name' => $cs->subject?->name ?? '—',
+                    'subject_code' => $cs->subject?->code,
+                ]),
             ];
         });
 
@@ -78,11 +93,19 @@ class TutorHelperController extends Controller
             return response()->json(['success' => false, 'message' => 'Kelas tidak ditemukan.'], 404);
         }
 
-        $query = Exam::withCount(['questions', 'attempts'])
+        $query = Exam::with('classroomSubject.subject:id,name')
+            ->withCount(['questions', 'attempts'])
             ->where('classroom_id', $classId);
 
         if ($user->role === 'tutor') {
             $query->where('tutor_id', $user->id);
+        }
+
+        if ($request->filled('cs_id')) {
+            $csId = (int) $request->query('cs_id');
+            $query->where(function ($q) use ($csId) {
+                $q->where('classroom_subject_id', $csId)->orWhereNull('classroom_subject_id');
+            });
         }
 
         $exams = $query->orderBy('created_at', 'desc')->get();
@@ -94,16 +117,23 @@ class TutorHelperController extends Controller
             }
 
             return [
-                'id'               => $exam->id,
-                'classroom_id'     => $exam->classroom_id,
-                'title'            => $exam->title,
-                'duration_minutes' => $exam->duration_minutes,
-                'opens_at'         => $exam->start_time?->toIso8601String(),
-                'closes_at'        => $exam->end_time?->toIso8601String(),
-                'is_published'     => $exam->is_published,
-                'status'           => $status,
-                'question_count'   => $exam->questions_count,
-                'attempts_count'   => $exam->attempts_count,
+                'id'                   => $exam->id,
+                'classroom_id'         => $exam->classroom_id,
+                'classroom_subject_id' => $exam->classroom_subject_id,
+                'subject_name'         => $exam->classroomSubject?->subject?->name,
+                'title'                => $exam->title,
+                'exam_type'          => $exam->exam_type ?: 'exam',
+                'week_number'        => $exam->week_number,
+                'duration_minutes'   => $exam->duration_minutes,
+                'max_attempts'       => ($exam->exam_type ?: 'exam') === 'quiz' ? max(1, (int) ($exam->max_attempts ?? 1)) : 1,
+                'grading_method'     => $exam->grading_method ?: 'highest',
+                'count_toward_grade' => (bool) ($exam->count_toward_grade ?? true),
+                'opens_at'           => $exam->start_time?->toIso8601String(),
+                'closes_at'          => $exam->end_time?->toIso8601String(),
+                'is_published'       => $exam->is_published,
+                'status'             => $status,
+                'question_count'     => $exam->questions_count,
+                'attempts_count'     => $exam->attempts_count,
             ];
         });
 
@@ -123,45 +153,68 @@ class TutorHelperController extends Controller
         }
 
         $request->validate([
-            'title'            => 'required|string|max:200',
-            'duration_minutes' => 'required|integer|min:1',
-            'opens_at'         => 'nullable|date',
-            'closes_at'        => 'nullable|date|after:opens_at',
-            'max_attempts'     => 'nullable|integer|min:1|max:10',
+            'title'                => 'required|string|max:200',
+            'classroom_subject_id' => 'nullable|exists:classroom_subjects,id',
+            'exam_type'            => 'nullable|in:exam,quiz',
+            'week_number'        => 'nullable|integer|min:1|max:52',
+            'duration_minutes'   => 'required|integer|min:1',
+            'opens_at'           => 'nullable|date',
+            'closes_at'          => 'nullable|date|after:opens_at',
+            'max_attempts'       => 'nullable|integer|min:1|max:10',
+            'grading_method'     => 'nullable|in:highest,average,first,last',
+            'count_toward_grade' => 'nullable|boolean',
         ]);
 
         $user = auth()->user();
+        $examType = $request->input('exam_type', 'exam');
+        $maxAttempts = $examType === 'quiz' ? max(1, (int) $request->input('max_attempts', 3)) : 1;
+        $gradingMethod = $examType === 'quiz' ? $request->input('grading_method', 'highest') : 'highest';
+        $countTowardGrade = $examType === 'quiz' ? $request->boolean('count_toward_grade', true) : true;
 
         $exam = Exam::create([
-            'tenant_id'        => $classroom->tenant_id,
-            'classroom_id'     => $classId,
-            'tutor_id'         => $user->role === 'tutor' ? $user->id : ($request->tutor_id ?? $user->id),
-            'title'            => $request->title,
-            'start_time'       => $request->opens_at ?? now()->addDay(),
-            'end_time'         => $request->closes_at ?? now()->addDays(7),
-            'duration_minutes' => $request->duration_minutes,
-            'is_published'     => false,
+            'tenant_id'            => $classroom->tenant_id,
+            'classroom_id'         => $classId,
+            'classroom_subject_id' => $request->filled('classroom_subject_id') ? (int) $request->classroom_subject_id : null,
+            'tutor_id'             => $user->role === 'tutor' ? $user->id : ($request->tutor_id ?? $user->id),
+            'title'              => $request->title,
+            'exam_type'          => $examType,
+            'week_number'        => $request->filled('week_number') ? (int) $request->week_number : null,
+            'start_time'         => $request->opens_at ?? now()->addDay(),
+            'end_time'           => $request->closes_at ?? now()->addDays(7),
+            'duration_minutes'   => $request->duration_minutes,
+            'max_attempts'       => $maxAttempts,
+            'grading_method'     => $gradingMethod,
+            'count_toward_grade' => $countTowardGrade,
+            'is_published'       => false,
         ]);
 
         \App\Models\ActivityLog::record('CREATE_EXAM', [
             'exam_id'      => $exam->id,
             'classroom_id' => $classId,
             'title'        => $exam->title,
+            'exam_type'    => $exam->exam_type,
         ], $user);
 
         return response()->json([
             'success' => true,
             'message' => 'Ujian baru berhasil dibuat.',
             'data'    => [
-                'id'               => $exam->id,
-                'classroom_id'     => $exam->classroom_id,
-                'title'            => $exam->title,
-                'duration_minutes' => $exam->duration_minutes,
-                'opens_at'         => $exam->start_time?->toIso8601String(),
-                'closes_at'        => $exam->end_time?->toIso8601String(),
-                'is_published'     => false,
-                'status'           => 'draft',
-                'question_count'   => 0,
+                'id'                   => $exam->id,
+                'classroom_id'         => $exam->classroom_id,
+                'classroom_subject_id' => $exam->classroom_subject_id,
+                'subject_name'         => $exam->classroomSubject?->subject?->name,
+                'title'                => $exam->title,
+                'exam_type'          => $exam->exam_type,
+                'week_number'        => $exam->week_number,
+                'duration_minutes'   => $exam->duration_minutes,
+                'max_attempts'       => $exam->max_attempts,
+                'grading_method'     => $exam->grading_method,
+                'count_toward_grade' => (bool) $exam->count_toward_grade,
+                'opens_at'           => $exam->start_time?->toIso8601String(),
+                'closes_at'          => $exam->end_time?->toIso8601String(),
+                'is_published'       => false,
+                'status'             => 'draft',
+                'question_count'     => 0,
             ],
         ], 201);
     }
@@ -178,18 +231,40 @@ class TutorHelperController extends Controller
         }
 
         $request->validate([
-            'title'            => 'sometimes|required|string|max:200',
-            'duration_minutes' => 'sometimes|required|integer|min:1',
-            'opens_at'         => 'nullable|date',
-            'closes_at'        => 'nullable|date',
-            'max_attempts'     => 'nullable|integer|min:1|max:10',
+            'title'                => 'sometimes|required|string|max:200',
+            'classroom_subject_id' => 'nullable|exists:classroom_subjects,id',
+            'exam_type'            => 'nullable|in:exam,quiz',
+            'week_number'        => 'nullable|integer|min:1|max:52',
+            'duration_minutes'   => 'sometimes|required|integer|min:1',
+            'opens_at'           => 'nullable|date',
+            'closes_at'          => 'nullable|date',
+            'max_attempts'       => 'nullable|integer|min:1|max:10',
+            'grading_method'     => 'nullable|in:highest,average,first,last',
+            'count_toward_grade' => 'nullable|boolean',
         ]);
 
+        $examType = $request->input('exam_type', $exam->exam_type ?: 'exam');
+        $maxAttempts = $examType === 'quiz'
+            ? max(1, (int) $request->input('max_attempts', $exam->max_attempts ?? 3))
+            : 1;
+        $gradingMethod = $examType === 'quiz'
+            ? $request->input('grading_method', $exam->grading_method ?: 'highest')
+            : 'highest';
+        $countTowardGrade = $examType === 'quiz'
+            ? ($request->has('count_toward_grade') ? $request->boolean('count_toward_grade') : ($exam->count_toward_grade ?? true))
+            : true;
+
         $exam->update([
-            'title'            => $request->input('title', $exam->title),
-            'duration_minutes' => $request->input('duration_minutes', $exam->duration_minutes),
-            'start_time'       => $request->input('opens_at', $exam->start_time),
-            'end_time'         => $request->input('closes_at', $exam->end_time),
+            'title'                => $request->input('title', $exam->title),
+            'classroom_subject_id' => $request->exists('classroom_subject_id') ? ($request->filled('classroom_subject_id') ? (int) $request->classroom_subject_id : null) : $exam->classroom_subject_id,
+            'exam_type'            => $examType,
+            'week_number'        => $request->exists('week_number') ? ($request->filled('week_number') ? (int) $request->week_number : null) : $exam->week_number,
+            'duration_minutes'   => $request->input('duration_minutes', $exam->duration_minutes),
+            'start_time'         => $request->input('opens_at', $exam->start_time),
+            'end_time'           => $request->input('closes_at', $exam->end_time),
+            'max_attempts'       => $maxAttempts,
+            'grading_method'     => $gradingMethod,
+            'count_toward_grade' => $countTowardGrade,
         ]);
 
         return response()->json([

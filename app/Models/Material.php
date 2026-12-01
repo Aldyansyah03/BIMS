@@ -15,13 +15,23 @@ class Material extends Model
     protected $fillable = [
         'tenant_id',
         'classroom_id',
+        'classroom_subject_id',
         'tutor_id',
         'title',
+        'week_number',
         'type',
         'file_path',
         'video_url',
         'file_size_kb',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'week_number'  => 'integer',
+            'file_size_kb' => 'integer',
+        ];
+    }
 
     protected $appends = [
         'file_url',
@@ -31,6 +41,11 @@ class Material extends Model
     public function classroom()
     {
         return $this->belongsTo(Classroom::class);
+    }
+
+    public function classroomSubject()
+    {
+        return $this->belongsTo(ClassroomSubject::class, 'classroom_subject_id');
     }
 
     public function tutor()
