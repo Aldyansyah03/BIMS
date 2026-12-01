@@ -21,6 +21,7 @@ import StudentHome from './pages/StudentHome'
 import StudentClasses from './pages/StudentClasses'
 import StudentExams from './pages/StudentExams'
 import StudentScores from './pages/StudentScores'
+import StudentProfile from './pages/StudentProfile'
 import Exam from './pages/Exam'
 import Result from './pages/Result'
 import SuperAdmin from './pages/SuperAdmin'
@@ -237,6 +238,7 @@ function AppRoutes() {
       <Route path="/student/classes" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
       <Route path="/student/exams"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
       <Route path="/student/scores"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentScores /></ProtectedRoute>} />
+      <Route path="/student/profile" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentProfile /></ProtectedRoute>} />
       <Route path="/student/exam"    element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />
       <Route path="/student/result"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Result /></ProtectedRoute>} />
 

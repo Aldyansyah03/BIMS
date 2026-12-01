@@ -1,6 +1,6 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
-import { getRoleHomePath } from '../../utils/tenant'
+import { getImageUrl } from '../../services/api'
 
 const NAV_ITEMS = {
   en: [
@@ -18,20 +18,19 @@ const NAV_ITEMS = {
 }
 
 export default function StudentLayout({ children, lang, setLang }) {
-  const { logout, user } = useAuth()
-  const navigate = useNavigate()
+  const { user } = useAuth()
   const location = useLocation()
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
-  }
 
   const initials = user?.name
     ? user.name.split(' ').slice(0, 2).map((w) => w[0].toUpperCase()).join('')
     : '?'
 
+  // Logo & nama bimbel milik tenant siswa
+  const tenantLogo = getImageUrl(user?.tenant?.logo ?? user?.tenant?.logo_url)
+  const tenantName = user?.tenant?.name ?? 'BIMS'
+
   const navItems = NAV_ITEMS[lang]
+  const isProfileActive = location.pathname.startsWith('/student/profile')
 
   return (
     <div className="min-h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col">
@@ -39,9 +38,24 @@ export default function StudentLayout({ children, lang, setLang }) {
       <header className="sticky top-0 z-40 bg-white border-b border-[#E5E7EB]">
         <div className="max-w-[1200px] mx-auto px-6 h-[60px] flex items-center gap-3">
 
-          {/* Logo */}
-          <Link to={getRoleHomePath(user)} className="flex items-center no-underline flex-none mr-3">
-            <img src="/logo.png" alt="BIMS" className="h-8 w-auto object-contain" />
+          {/* Logo bimbel — klik ke beranda siswa */}
+          <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-3">
+            {tenantLogo ? (
+              <img
+                src={tenantLogo}
+                alt={tenantName}
+                className="h-9 w-auto max-w-[130px] object-contain rounded-lg"
+                onError={(e) => { e.currentTarget.style.display = 'none' }}
+              />
+            ) : (
+              /* Fallback: inisial nama bimbel dalam kotak biru */
+              <span className="h-9 w-9 rounded-lg bg-[#1565C0] text-white font-extrabold text-[15px] flex items-center justify-center flex-none">
+                {tenantName.slice(0, 2).toUpperCase()}
+              </span>
+            )}
+            <span className="font-extrabold text-[15px] text-[#111827] leading-tight hidden sm:block truncate max-w-[120px]">
+              {tenantName}
+            </span>
           </Link>
 
           {/* Nav */}
@@ -69,7 +83,7 @@ export default function StudentLayout({ children, lang, setLang }) {
             })}
           </nav>
 
-          {/* Right: lang toggle + avatar */}
+          {/* Right: lang toggle + avatar (link ke profil) */}
           <div className="flex items-center gap-2 flex-none">
             <div className="flex gap-0.5 p-[3px] rounded-full bg-[#F3F6FA] border border-[#E5E7EB]">
               <button
@@ -79,9 +93,7 @@ export default function StudentLayout({ children, lang, setLang }) {
                 className={`h-7 px-3 rounded-full text-[13px] font-bold border-0 cursor-pointer transition-all ${
                   lang === 'en' ? 'bg-[#1565C0] text-white' : 'bg-transparent text-[#6B7280]'
                 }`}
-              >
-                EN
-              </button>
+              >EN</button>
               <button
                 type="button"
                 onClick={() => setLang('id')}
@@ -89,20 +101,22 @@ export default function StudentLayout({ children, lang, setLang }) {
                 className={`h-7 px-3 rounded-full text-[13px] font-bold border-0 cursor-pointer transition-all ${
                   lang === 'id' ? 'bg-[#1565C0] text-white' : 'bg-transparent text-[#6B7280]'
                 }`}
-              >
-                ID
-              </button>
+              >ID</button>
             </div>
 
-            <button
-              type="button"
-              onClick={handleLogout}
-              aria-label={lang === 'id' ? `${user?.name ?? 'Siswa'} — klik untuk keluar` : `${user?.name ?? 'Student'} — click to log out`}
-              title={lang === 'id' ? `${user?.name ?? 'Siswa'} (Keluar)` : `${user?.name ?? 'Student'} (Log out)`}
-              className="w-9 h-9 rounded-full bg-[#1565C0] text-white flex items-center justify-center font-extrabold text-[13px] border-0 cursor-pointer hover:bg-[#1255A8] transition-colors flex-none"
+            {/* Avatar — link ke halaman profil siswa */}
+            <Link
+              to="/student/profile"
+              aria-label={lang === 'id' ? `Profil ${user?.name ?? 'Siswa'}` : `Profile: ${user?.name ?? 'Student'}`}
+              title={user?.name ?? (lang === 'id' ? 'Profil saya' : 'My profile')}
+              className={`w-9 h-9 rounded-full flex items-center justify-center font-extrabold text-[13px] no-underline transition-all flex-none ${
+                isProfileActive
+                  ? 'bg-[#1255A8] text-white ring-2 ring-[#1565C0] ring-offset-1'
+                  : 'bg-[#1565C0] text-white hover:bg-[#1255A8]'
+              }`}
             >
               {initials}
-            </button>
+            </Link>
           </div>
         </div>
       </header>
