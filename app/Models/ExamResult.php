@@ -18,6 +18,7 @@ class ExamResult extends Model
         'total_questions',
         'correct_answers',
         'score',
+        'is_graded',
         'graded_at',
     ];
 
@@ -25,6 +26,7 @@ class ExamResult extends Model
     {
         return [
             'score'           => 'decimal:2',
+            'is_graded'       => 'boolean',
             'graded_at'       => 'datetime',
             'total_questions' => 'integer',
             'correct_answers' => 'integer',

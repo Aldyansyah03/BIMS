@@ -12,6 +12,8 @@ class Question extends Model
     protected $fillable = [
         'exam_id',
         'text',
+        'question_type',
+        'essay_answer_key',
     ];
 
     public function exam()

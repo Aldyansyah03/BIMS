@@ -15,6 +15,7 @@ class StudentAnswer extends Model
         'attempt_id',
         'question_id',
         'option_id',
+        'essay_answer',
         'is_correct',
         'answered_at',
     ];
