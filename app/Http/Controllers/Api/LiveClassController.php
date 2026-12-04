@@ -350,6 +350,30 @@ class LiveClassController extends Controller
             ]
         );
 
+        // Bersihkan sinyal usang milik user ini agar tidak memutar SDP lama saat refresh
+        DB::table('live_session_signals')
+            ->where('live_session_id', $id)
+            ->where('to_user_id', $user->id)
+            ->delete();
+
+        // Beri tahu peserta aktif lain bahwa user ini (baru/ulang) masuk agar koneksi WebRTC di-reset bersih
+        $otherActiveIds = DB::table('live_session_participants')
+            ->where('live_session_id', $id)
+            ->where('user_id', '!=', $user->id)
+            ->where('last_seen_at', '>=', $this->activeWindowCutoff())
+            ->pluck('user_id');
+
+        foreach ($otherActiveIds as $otherId) {
+            DB::table('live_session_signals')->insert([
+                'live_session_id' => $id,
+                'from_user_id'    => $user->id,
+                'to_user_id'      => $otherId,
+                'type'            => 'rejoin',
+                'payload'         => '{}',
+                'created_at'      => now(),
+            ]);
+        }
+
         return response()->json([
             'session'      => $this->formatSession($row),
             'participants' => $this->fetchParticipants($id),
@@ -424,16 +448,23 @@ class LiveClassController extends Controller
 
         $data = $request->validate([
             'to_user_id' => 'required|integer',
-            'type'       => 'required|in:offer,answer,ice',
+            'type'       => 'required|in:offer,answer,ice,ice_batch',
             'payload'    => 'required',
         ]);
+
+        $rawPayload = $data['payload'];
+        if (is_array($rawPayload) && isset($rawPayload['sdp']) && is_string($rawPayload['sdp'])) {
+            // Pulihkan trailing CRLF (\r\n) yang terpotong oleh TrimStrings middleware Laravel
+            $sdp = str_replace(["\r\n", "\r"], "\n", $rawPayload['sdp']);
+            $rawPayload['sdp'] = rtrim(str_replace("\n", "\r\n", $sdp), "\r\n") . "\r\n";
+        }
 
         $signalId = DB::table('live_session_signals')->insertGetId([
             'live_session_id' => $id,
             'from_user_id'    => $user->id,
             'to_user_id'      => (int) $data['to_user_id'],
             'type'            => $data['type'],
-            'payload'         => is_string($data['payload']) ? $data['payload'] : json_encode($data['payload']),
+            'payload'         => is_string($rawPayload) ? $rawPayload : json_encode($rawPayload),
             'created_at'      => now(),
         ]);
 
