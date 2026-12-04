@@ -12,7 +12,25 @@ class LiveClassController extends Controller
 {
     private function activeWindowCutoff()
     {
-        return now()->subSeconds(15);
+        return now()->subSeconds(35);
+    }
+
+    private function configuredIceServers(): ?array
+    {
+        $turnUrl = env('TURN_URL');
+        if (!$turnUrl) {
+            return null;
+        }
+        $servers = [
+            ['urls' => 'stun:stun.l.google.com:19302'],
+            ['urls' => 'stun:stun.cloudflare.com:3478'],
+            array_filter([
+                'urls'       => $turnUrl,
+                'username'   => env('TURN_USERNAME'),
+                'credential' => env('TURN_CREDENTIAL'),
+            ], fn ($v) => $v !== null && $v !== ''),
+        ];
+        return $servers;
     }
 
     private function formatSession($row)
@@ -322,6 +340,7 @@ class LiveClassController extends Controller
             'session'      => $this->formatSession($row),
             'participants' => $this->fetchParticipants($id),
             'messages'     => $this->fetchMessages($id, 0),
+            'ice_servers'  => $this->configuredIceServers(),
         ]);
     }
 
@@ -378,6 +397,7 @@ class LiveClassController extends Controller
             'session'      => $this->formatSession($row),
             'participants' => $this->fetchParticipants($id),
             'messages'     => $this->fetchMessages($id, 0),
+            'ice_servers'  => $this->configuredIceServers(),
         ]);
     }
 
