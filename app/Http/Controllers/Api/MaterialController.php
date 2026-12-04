@@ -41,6 +41,18 @@ class MaterialController extends Controller
 
         $materials = $query->orderBy('created_at', 'desc')->get();
 
+        $materials->transform(function ($m) {
+            if (!empty($m->file_path)) {
+                $protectedUrl = url("/api/materials/{$m->id}/file");
+                $m->setAttribute('file_url', $protectedUrl);
+                if ($m->type !== 'video' || empty($m->video_url)) {
+                    $m->setAttribute('url', $protectedUrl);
+                }
+            }
+            $m->makeHidden('file_path');
+            return $m;
+        });
+
         return response()->json([
             'success' => true,
             'data'    => $materials,
@@ -94,6 +106,30 @@ class MaterialController extends Controller
                 'message' => $isEn
                     ? 'Please upload a PDF/video file or enter a learning video link.'
                     : 'Silakan unggah berkas PDF/video atau masukkan tautan video pembelajaran.',
+            ], 422);
+        }
+
+        // Cegah duplikasi materi dengan judul & minggu yang sama persis pada kelas/mapel yang sama (TC-M4-03)
+        $csId = $request->filled('classroom_subject_id') ? (int) $request->classroom_subject_id : null;
+        $weekNum = $request->filled('week_number') ? (int) $request->week_number : null;
+        $dupQuery = Material::where('classroom_id', $classroom->id)
+            ->whereRaw('LOWER(title) = ?', [strtolower(trim($request->title))]);
+        if ($csId !== null) {
+            $dupQuery->where('classroom_subject_id', $csId);
+        } else {
+            $dupQuery->whereNull('classroom_subject_id');
+        }
+        if ($weekNum !== null) {
+            $dupQuery->where('week_number', $weekNum);
+        } else {
+            $dupQuery->whereNull('week_number');
+        }
+        if ($dupQuery->exists()) {
+            return response()->json([
+                'success' => false,
+                'message' => $isEn
+                    ? 'A material with the same title and week already exists in this class.'
+                    : 'Materi dengan judul dan minggu yang sama sudah ada di kelas ini (duplikat).',
             ], 422);
         }
 
@@ -297,6 +333,14 @@ class MaterialController extends Controller
 
         $materials->transform(function ($m) {
             $m->subject = $m->classroomSubject?->subject?->name ?? $m->classroom?->name;
+            if (!empty($m->file_path)) {
+                $protectedUrl = url("/api/materials/{$m->id}/file");
+                $m->setAttribute('file_url', $protectedUrl);
+                if ($m->type !== 'video' || empty($m->video_url)) {
+                    $m->setAttribute('url', $protectedUrl);
+                }
+            }
+            $m->makeHidden('file_path');
             return $m;
         });
 
@@ -304,5 +348,107 @@ class MaterialController extends Controller
             'success' => true,
             'data'    => $materials,
         ], 200);
+    }
+
+    /**
+     * Unduh / tampilkan file materi secara terproteksi (hanya anggota kelas/tenant yang berhak).
+     * GET /api/materials/{materialId}/file
+     */
+    public function streamFile(Request $request, $materialId)
+    {
+        $user = $request->user();
+        $material = Material::find($materialId);
+
+        if (!$material) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Materi tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($user->role !== 'super_admin' && (int) $material->tenant_id !== (int) $user->tenant_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Materi ini bukan milik bimbel Anda.',
+            ], 403);
+        }
+
+        if ($user->role === 'siswa') {
+            $inClass = $user->classrooms()
+                ->where('classrooms.id', $material->classroom_id)
+                ->wherePivot('role_in_class', 'siswa')
+                ->exists();
+
+            $inSubject = false;
+            if ($material->classroom_subject_id) {
+                $inSubject = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
+                    ->where('classroom_subject_id', $material->classroom_subject_id)
+                    ->where('user_id', $user->id)
+                    ->exists();
+            } else {
+                $inSubject = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
+                    ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+                    ->where('classroom_subjects.classroom_id', $material->classroom_id)
+                    ->where('classroom_subject_students.user_id', $user->id)
+                    ->exists();
+            }
+
+            if (!$inClass && !$inSubject) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Akses ditolak. Anda tidak terdaftar pada kelas atau mata pelajaran ini.',
+                ], 403);
+            }
+        }
+
+        if (empty($material->file_path)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas materi tidak tersedia.',
+            ], 404);
+        }
+
+        $safeTitle = Str::slug($material->title ?: 'materi') ?: 'materi';
+
+        if (str_starts_with($material->file_path, 'http://') || str_starts_with($material->file_path, 'https://')) {
+            try {
+                $resp = Http::timeout(25)->get($material->file_path);
+                if (!$resp->successful()) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Gagal mengambil berkas materi dari penyimpanan.',
+                    ], 502);
+                }
+                $contentType = $resp->header('Content-Type') ?: ($material->type === 'video' ? 'video/mp4' : 'application/pdf');
+                $ext = $material->type === 'video' ? 'mp4' : 'pdf';
+                return response($resp->body(), 200)
+                    ->header('Content-Type', $contentType)
+                    ->header('Content-Disposition', "inline; filename=\"{$safeTitle}.{$ext}\"")
+                    ->header('Cache-Control', 'private, no-store, max-age=0');
+            } catch (\Throwable $e) {
+                Log::warning('Protected material stream error: ' . $e->getMessage());
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Gagal membuka berkas materi.',
+                ], 500);
+            }
+        }
+
+        $disk = config('filesystems.default') === 's3' || env('FILESYSTEM_DISK') === 's3' ? 's3' : 'public';
+        if (!Storage::disk($disk)->exists($material->file_path)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Berkas materi tidak ditemukan di penyimpanan.',
+            ], 404);
+        }
+
+        $bytes = Storage::disk($disk)->get($material->file_path);
+        $ext = pathinfo($material->file_path, PATHINFO_EXTENSION) ?: ($material->type === 'video' ? 'mp4' : 'pdf');
+        $contentType = $material->type === 'video' ? 'video/mp4' : 'application/pdf';
+
+        return response($bytes, 200)
+            ->header('Content-Type', $contentType)
+            ->header('Content-Disposition', "inline; filename=\"{$safeTitle}.{$ext}\"")
+            ->header('Cache-Control', 'private, no-store, max-age=0');
     }
 }

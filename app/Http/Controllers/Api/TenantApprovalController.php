@@ -18,9 +18,12 @@ class TenantApprovalController extends Controller
             ], 403);
         }
 
-        $query = Tenant::with(['users' => function ($q) {
-            $q->where('role', 'admin_bimbel');
-        }]);
+        $query = Tenant::with([
+            'users' => function ($q) {
+                $q->where('role', 'admin_bimbel');
+            },
+            'latestSubscription.package',
+        ])->withCount('users');
 
         if ($request->has('status')) {
             $query->where('status', $request->status);
@@ -61,6 +64,7 @@ class TenantApprovalController extends Controller
         }
 
         $tenant->update($data);
+        \Illuminate\Support\Facades\Cache::forget("tenant_active_sub_{$tenant->id}");
 
         return response()->json([
             'success' => true,

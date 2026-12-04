@@ -381,7 +381,21 @@ class StudentExamController extends Controller
                 // Jangan select 'is_correct'
                 $query->select('id', 'question_id', 'letter', 'text');
             }])
-            ->get();
+            ->get()
+            ->sortBy(fn ($q) => crc32($attempt->id . ':' . $q->id))
+            ->values();
+
+        // Acak juga urutan opsi PG secara deterministik per attempt agar tidak mudah mencontek
+        $letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+        $questions->each(function ($q) use ($attempt, $letters) {
+            if (($q->question_type ?? 'multiple_choice') !== 'essay' && !str_starts_with((string) $q->text, '[ESSAY] ')) {
+                $shuffled = $q->options->sortBy(fn ($o) => crc32($attempt->id . ':' . $q->id . ':' . $o->id))->values();
+                $shuffled->each(function ($opt, $idx) use ($letters) {
+                    $opt->letter = $letters[$idx] ?? $opt->letter;
+                });
+                $q->setRelation('options', $shuffled);
+            }
+        });
 
         // Ambil jawaban yang sebelumnya sudah tersimpan (jika resume)
         $savedAnswers = StudentAnswer::where('attempt_id', $attempt->id)

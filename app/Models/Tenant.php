@@ -27,6 +27,18 @@ class Tenant extends Model
         return $this->hasMany(User::class);
     }
 
+    public function subscriptions()
+    {
+        return $this->hasMany(Subscription::class);
+    }
+
+    public function latestSubscription()
+    {
+        return $this->hasOne(Subscription::class)
+            ->whereIn('status', ['aktif', 'kedaluwarsa', 'nonaktif', 'expired'])
+            ->latestOfMany('id');
+    }
+
     /**
      * Dapatkan URL lengkap logo bimbel (mendukung Supabase Storage bucket & Local Public disk).
      */
