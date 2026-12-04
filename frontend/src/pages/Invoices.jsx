@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import AdminLayout from '../components/layout/AdminLayout'
+import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import { getMyInvoices } from '../services/invoiceService'
@@ -71,6 +72,7 @@ const getSnapToken = (invoiceId) => api.post(`/invoices/${invoiceId}/pay`)
 
 export default function Invoices() {
   const { lang, setLang } = useLang()
+  const { refreshUser } = useAuth()
   const t = TEXT[lang]
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -98,7 +100,13 @@ export default function Invoices() {
     setPayError('')
     setPayNotice('')
     try {
-      const token = inv.snap_token || await getSnapToken(inv.id).then((r) => r.data?.data?.snap_token ?? r.data?.snap_token)
+      let token = inv.snap_token
+      let orderId = inv.invoice_number
+      if (!token) {
+        const payRes = await getSnapToken(inv.id)
+        token = payRes.data?.data?.snap_token ?? payRes.data?.snap_token
+        orderId = payRes.data?.data?.order_id ?? orderId
+      }
 
       if (!token) {
         setPayError('Gagal mendapatkan token pembayaran. Hubungi admin.')
@@ -111,7 +119,13 @@ export default function Invoices() {
       }
 
       window.snap.pay(token, {
-        onSuccess: () => {
+        onSuccess: async () => {
+          try {
+            if (orderId) {
+              await api.post('/checkout/check', { order_id: orderId })
+            }
+            if (refreshUser) await refreshUser()
+          } catch { /* ignore */ }
           setPayNotice('Pembayaran berhasil diproses!')
           loadInvoices()
         },

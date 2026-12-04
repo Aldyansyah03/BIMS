@@ -113,6 +113,10 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
 
   const handleSave = async () => {
     if (!name.trim() || !year.trim()) { setErr('Nama dan tahun ajaran wajib diisi.'); return }
+    if (!/^\d{4}(\s*\/\s*\d{4})?$/.test(year.trim())) {
+      setErr('Tahun ajaran harus berupa angka tahun yang valid (contoh: 2025/2026).')
+      return
+    }
     setSaving(true); setErr(''); setMsg('')
     try {
       if (editId) {
@@ -369,10 +373,9 @@ function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove
 
   const handleSearch = useCallback(async (q) => {
     setSearch(q)
-    if (!q.trim()) { setResults([]); return }
     setSearching(true)
     try {
-      const res = await (await import('../services/adminService')).searchAdminStudents(q)
+      const res = await searchAdminStudents(q.trim())
       setResults(res.data.data ?? [])
     } catch { setResults([]) }
     finally { setSearching(false) }
@@ -403,7 +406,12 @@ function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove
     <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
       <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
         <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.studentsTitle}</h2>
-        <button type="button" onClick={() => { setShowPicker(v => !v); setErr('') }}
+        <button type="button" onClick={() => {
+          const next = !showPicker
+          setShowPicker(next)
+          setErr('')
+          if (next) handleSearch(search)
+        }}
           className="h-8 px-3 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] flex items-center gap-1.5">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
           {t.addStudents}

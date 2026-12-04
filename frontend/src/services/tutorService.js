@@ -58,12 +58,18 @@ export const createExam = (classId, body) =>
 export const updateExam = (examId, body) =>
   api.put(`/tutor/exams/${examId}`, body)
 
+export const deleteExam = (examId) =>
+  api.delete(`/exams/${examId}`)
+
 /**
  * Terbitkan ujian (draft → published).
  * POST /api/tutor/exams/:examId/publish
  */
 export const publishExam = (examId) =>
   api.post(`/tutor/exams/${examId}/publish`)
+
+export const toggleExamReview = (examId, allowReview) =>
+  api.post(`/tutor/exams/${examId}/toggle-review`, allowReview !== undefined ? { allow_review: allowReview } : {})
 
 /**
  * Bank soal ujian/quiz.
@@ -98,6 +104,9 @@ export const getEssaySubmission = (resultId) =>
 
 export const gradeEssaySubmission = (resultId, body) =>
   api.post(`/tutor/exam-results/${resultId}/grade`, body)
+
+export const resetStudentResult = (resultId) =>
+  api.delete(`/tutor/exam-results/${resultId}`)
 
 /**
  * Export nilai kelas ke CSV.

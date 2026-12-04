@@ -5,7 +5,8 @@ import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import {
   getOverview, getPendingRegistrations, approveRegistration, rejectRegistration,
-  getTenants, recordPayment, renewTenant, getBackupStatus, runBackup,
+  revertRegistration, getTenants, recordPayment, renewTenant, deactivateTenant,
+  getBackupStatus, runBackup,
 } from '../services/superAdminService'
 
 // ── Icon paths ────────────────────────────────────────────────────────────────
@@ -155,13 +156,25 @@ export default function SuperAdmin() {
         await rejectRegistration(id)
         setNotice('Pendaftaran bimbel ditolak.')
       }
+      refreshAll()
     } catch (err) {
       setDecided((d) => ({ ...d, [id]: 'pending' }))
       setActionErr(extractApiError(err, 'Gagal memperbarui status pendaftaran.'))
     }
   }
 
-  const undoDecide = (id) => setDecided((d) => ({ ...d, [id]: undefined }))
+  const undoDecide = async (id) => {
+    setActionErr('')
+    setNotice('')
+    try {
+      await revertRegistration(id)
+      setDecided((d) => ({ ...d, [id]: 'pending' }))
+      setNotice('Status pendaftaran dikembalikan ke menunggu.')
+      refreshAll()
+    } catch (err) {
+      setActionErr(extractApiError(err, 'Gagal membatalkan keputusan.'))
+    }
+  }
 
   const pendingWithStatus = pending.map((p) => ({
     ...p,
@@ -172,6 +185,16 @@ export default function SuperAdmin() {
   const [tenants, setTenants]         = useState([])
   const [tenantsLoading, setTenantsLoading] = useState(true)
   const [actionLoading, setActionLoading]   = useState({}) // { [tenantId]: bool }
+  const [selectedTenant, setSelectedTenant] = useState(null)
+
+  const refreshAll = useCallback(() => {
+    getOverview()
+      .then((r) => setOverview(r.data.data ?? r.data))
+      .catch(() => {})
+    getTenants()
+      .then((r) => setTenants(r.data.data ?? r.data ?? []))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     getTenants()
@@ -186,21 +209,50 @@ export default function SuperAdmin() {
   const handleTenantAction = async (tenant) => {
     const status  = (tenant.status ?? '').toLowerCase()
     const billing = (tenant.billing_status ?? '').toLowerCase()
+    if (status === 'active' && billing === 'paid') {
+      setSelectedTenant(tenant)
+      return
+    }
     setTenantLoading(tenant.id, true)
+    setActionErr('')
+    setNotice('')
     try {
       if (billing === 'due' || billing === 'jatuh tempo') {
-        await recordPayment(tenant.id, { amount: tenant.plan_price, note: 'Manual record' })
-      } else if (status === 'expired' || status === 'kedaluwarsa') {
-        await renewTenant(tenant.id, 1)
-      } else if (status === 'inactive' || status === 'nonaktif') {
-        await renewTenant(tenant.id, 1)
+        await recordPayment(tenant.id)
+        setNotice(`Bimbel ${tenant.name} berhasil diaktifkan kembali.`)
+      } else if (status === 'expired' || status === 'kedaluwarsa' || status === 'inactive' || status === 'nonaktif') {
+        await renewTenant(tenant.id)
+        setNotice(`Bimbel ${tenant.name} berhasil diaktifkan kembali.`)
       }
-      // Refresh tenant list
-      getTenants()
-        .then((r) => setTenants(r.data.data ?? r.data ?? []))
-        .catch(() => {})
-    } catch { /* silent */ }
-    finally { setTenantLoading(tenant.id, false) }
+      refreshAll()
+    } catch (err) {
+      setActionErr(extractApiError(err, 'Gagal memperbarui status bimbel.'))
+    } finally {
+      setTenantLoading(tenant.id, false)
+    }
+  }
+
+  const handleToggleTenantLock = async (tenant) => {
+    if (!tenant) return
+    const isCurrentlyActive = (tenant.status ?? '').toLowerCase() === 'active'
+    setTenantLoading(tenant.id, true)
+    setActionErr('')
+    setNotice('')
+    try {
+      if (isCurrentlyActive) {
+        await deactivateTenant(tenant.id)
+        setNotice(`Bimbel ${tenant.name} berhasil dinonaktifkan (terkunci).`)
+      } else {
+        await renewTenant(tenant.id)
+        setNotice(`Bimbel ${tenant.name} berhasil diaktifkan kembali.`)
+      }
+      setSelectedTenant(null)
+      refreshAll()
+    } catch (err) {
+      setActionErr(extractApiError(err, 'Gagal mengubah status bimbel.'))
+    } finally {
+      setTenantLoading(tenant.id, false)
+    }
   }
 
   const getTenantAction = (tenant) => {
@@ -471,6 +523,74 @@ export default function SuperAdmin() {
           <span className="text-[12px] leading-relaxed text-[#5F6368]">{t.privacy}</span>
         </section>
       </div>
+
+      {/* ── Modal Detail & Kontrol Status Bimbel ─────────────────────── */}
+      {selectedTenant && (
+        <div
+          className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4"
+          onClick={() => setSelectedTenant(null)}
+        >
+          <div
+            className="bg-white rounded-2xl border border-[#E6E6EA] max-w-[480px] w-full p-6 flex flex-col gap-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h3 className="m-0 text-lg font-extrabold text-[#1F2937]">{selectedTenant.name}</h3>
+                <p className="m-0 text-xs text-[#5F6368] mt-0.5">{selectedTenant.city}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedTenant(null)}
+                className="w-8 h-8 rounded-lg border-0 bg-[#F3F6FA] text-[#4A4A55] font-bold cursor-pointer"
+              >
+                ✕
+              </button>
+            </div>
+
+            <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E6E6EA]">
+              <dt className="text-[#5F6368]">Admin</dt>
+              <dd className="m-0 font-semibold">{selectedTenant.owner_name} ({selectedTenant.owner_email})</dd>
+              <dt className="text-[#5F6368]">{t.colPlan}</dt>
+              <dd className="m-0 font-semibold">{selectedTenant.plan_name}{selectedTenant.plan_price ? ` · ${selectedTenant.plan_price}` : ''}</dd>
+              <dt className="text-[#5F6368]">{t.colUsers}</dt>
+              <dd className="m-0 font-mono">{selectedTenant.users_used} / {selectedTenant.users_limit ?? '∞'}</dd>
+              <dt className="text-[#5F6368]">{t.colPeriod}</dt>
+              <dd className="m-0 font-mono text-[13px]">
+                {fmtDate(selectedTenant.period_start, lang)} – {fmtDate(selectedTenant.period_end, lang)}
+              </dd>
+              <dt className="text-[#5F6368]">Status</dt>
+              <dd className="m-0 font-bold">{selectedTenant.status}</dd>
+            </dl>
+
+            <div className="flex items-center justify-end gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={() => setSelectedTenant(null)}
+                className="h-10 px-4 rounded-xl border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer"
+              >
+                {lang === 'id' ? 'Tutup' : 'Close'}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleToggleTenantLock(selectedTenant)}
+                disabled={!!actionLoading[selectedTenant.id]}
+                className={`h-10 px-4 rounded-xl border-0 font-bold text-sm cursor-pointer text-white disabled:opacity-50 ${
+                  selectedTenant.status === 'active'
+                    ? 'bg-[#B42318] hover:bg-[#911C13]'
+                    : 'bg-[#0D47A1] hover:bg-[#0a3880]'
+                }`}
+              >
+                {actionLoading[selectedTenant.id]
+                  ? '…'
+                  : selectedTenant.status === 'active'
+                    ? (lang === 'id' ? 'Nonaktifkan (Kunci Bimbel)' : 'Deactivate (Lock)')
+                    : t.reactivate}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </SuperAdminLayout>
   )
 }

@@ -45,13 +45,16 @@ class ExamResultController extends Controller
         $attempt = $result->attempt;
 
         // Ambil butir soal dan jawaban siswa
-        $questions = $exam->questions()->orderBy('id', 'asc')->get();
+        $questions = $exam->questions()->with('options')->orderBy('id', 'asc')->get();
         $answers = StudentAnswer::where('attempt_id', $attempt->id)->get()->keyBy('question_id');
 
         $questionResults = [];
+        $reviewQuestions = [];
         $correct = 0;
         $wrong = 0;
         $blank = 0;
+        $isGraded = (bool) ($result->is_graded ?? true);
+        $allowReview = $isGraded && (bool) ($exam->allow_review ?? false);
 
         foreach ($questions as $index => $q) {
             $ans = $answers->get($q->id);
@@ -70,6 +73,38 @@ class ExamResultController extends Controller
                 'number' => $index + 1,
                 'status' => $status,
             ];
+
+            if ($allowReview) {
+                $isEssay = ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] ');
+                $cleanText = preg_replace('/^\[ESSAY\]\s*/', '', (string) $q->text);
+                if ($isEssay) {
+                    $reviewQuestions[] = [
+                        'number'           => $index + 1,
+                        'question_id'      => $q->id,
+                        'question_type'    => 'essay',
+                        'text'             => $cleanText,
+                        'student_answer'   => $ans?->essay_answer ?? '',
+                        'essay_answer_key' => $q->essay_answer_key,
+                        'is_correct'       => $ans ? (bool) $ans->is_correct : null,
+                    ];
+                } else {
+                    $opts = $q->options->sortBy('letter')->values();
+                    $reviewQuestions[] = [
+                        'number'             => $index + 1,
+                        'question_id'        => $q->id,
+                        'question_type'      => 'multiple_choice',
+                        'text'               => $cleanText,
+                        'selected_option_id' => $ans?->option_id,
+                        'is_correct'         => $ans?->option_id ? (bool) ($ans?->is_correct ?? false) : null,
+                        'options'            => $opts->map(fn ($o) => [
+                            'id'         => $o->id,
+                            'letter'     => $o->letter,
+                            'text'       => $o->text,
+                            'is_correct' => (bool) $o->is_correct,
+                        ])->values(),
+                    ];
+                }
+            }
         }
 
         // Durasi yang terpakai
@@ -92,7 +127,6 @@ class ExamResultController extends Controller
                 ];
             });
 
-        $isGraded = (bool) ($result->is_graded ?? true);
         $submittedAt = $attempt?->finished_at ?? $result->graded_at ?? $result->created_at ?? now();
 
         return response()->json([
@@ -107,12 +141,14 @@ class ExamResultController extends Controller
                 'duration_used_seconds' => $durationUsed,
                 'duration_seconds'      => $exam->duration_minutes * 60,
                 'is_graded'             => $isGraded,
+                'allow_review'          => (bool) ($exam->allow_review ?? false),
                 'score'                 => $isGraded ? (float) $result->score : null,
                 'correct'               => $isGraded ? $correct : null,
                 'wrong'                 => $isGraded ? $wrong : null,
                 'blank'                 => $blank,
                 'total'                 => $result->total_questions,
                 'question_results'      => $questionResults,
+                'review_questions'      => $reviewQuestions,
                 'history'               => $history,
             ],
         ], 200);
@@ -169,13 +205,16 @@ class ExamResultController extends Controller
             ], 404);
         }
 
-        // Ambil seluruh siswa di kelas (via classroom_members & classroom_subject_students)
+        // Ambil seluruh siswa di kelas (via classroom_members, classroom_subject_students, maupun yang sudah memiliki ExamResult di kelas/ujian ini)
         $memberIds = $classroom->students()->pluck('users.id');
         $subjectStudentIds = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
             ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
             ->where('classroom_subjects.classroom_id', $classroom->id)
             ->pluck('classroom_subject_students.user_id');
-        $allStudentIds = $memberIds->merge($subjectStudentIds)->unique()->values();
+        $resultUserIds = ExamResult::when($examId, fn ($q) => $q->where('exam_id', $examId))
+            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)))
+            ->pluck('user_id');
+        $allStudentIds = $memberIds->merge($subjectStudentIds)->merge($resultUserIds)->unique()->values();
         $students = \App\Models\User::whereIn('id', $allStudentIds)->select('id', 'name', 'email')->orderBy('name')->get();
 
         $resultsQuery = ExamResult::with('exam:id,title,exam_type')
@@ -218,28 +257,60 @@ class ExamResultController extends Controller
      */
     public function getEssaySubmission($resultId)
     {
-        $result = ExamResult::with(['user:id,name,email', 'exam.questions', 'attempt'])->find($resultId);
+        $result = ExamResult::with(['user:id,name,email', 'exam.questions.options', 'attempt'])->find($resultId);
         if (!$result) {
             return response()->json(['success' => false, 'message' => 'Hasil ujian tidak ditemukan.'], 404);
         }
 
         $answers = StudentAnswer::where('attempt_id', $result->attempt_id)->get()->keyBy('question_id');
         $essayItems = [];
+        $allQuestions = [];
         $mcqCorrect = 0;
+        $num = 1;
 
         foreach ($result->exam->questions->sortBy('id') as $q) {
             $ans = $answers->get($q->id);
             $isEssay = ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] ');
+            $cleanText = preg_replace('/^\[ESSAY\]\s*/', '', (string) $q->text);
+
             if ($isEssay) {
                 $essayItems[] = [
                     'question_id'      => $q->id,
-                    'text'             => preg_replace('/^\[ESSAY\]\s*/', '', (string) $q->text),
+                    'text'             => $cleanText,
                     'essay_answer_key' => $q->essay_answer_key,
                     'student_answer'   => $ans?->essay_answer ?? '',
                     'is_correct'       => (bool) ($ans?->is_correct ?? false),
                 ];
-            } elseif ($ans && $ans->is_correct) {
-                $mcqCorrect++;
+                $allQuestions[] = [
+                    'number'           => $num++,
+                    'question_id'      => $q->id,
+                    'question_type'    => 'essay',
+                    'text'             => $cleanText,
+                    'essay_answer_key' => $q->essay_answer_key,
+                    'student_answer'   => $ans?->essay_answer ?? '',
+                    'is_correct'       => $ans ? (bool) $ans->is_correct : null,
+                ];
+            } else {
+                if ($ans && $ans->is_correct) {
+                    $mcqCorrect++;
+                }
+                $opts = $q->options->sortBy('letter')->values();
+                $selectedOpt = $ans?->option_id ? $opts->firstWhere('id', $ans->option_id) : null;
+                $allQuestions[] = [
+                    'number'             => $num++,
+                    'question_id'        => $q->id,
+                    'question_type'      => 'multiple_choice',
+                    'text'               => $cleanText,
+                    'selected_option_id' => $ans?->option_id,
+                    'selected_letter'    => $selectedOpt?->letter,
+                    'is_correct'         => $ans?->option_id ? (bool) ($ans?->is_correct ?? false) : null,
+                    'options'            => $opts->map(fn ($o) => [
+                        'id'         => $o->id,
+                        'letter'     => $o->letter,
+                        'text'       => $o->text,
+                        'is_correct' => (bool) $o->is_correct,
+                    ])->values(),
+                ];
             }
         }
 
@@ -254,6 +325,7 @@ class ExamResultController extends Controller
                 'is_graded'       => (bool) ($result->is_graded ?? true),
                 'score'           => (float) $result->score,
                 'essay_questions' => $essayItems,
+                'all_questions'   => $allQuestions,
             ],
         ], 200);
     }
@@ -313,41 +385,366 @@ class ExamResultController extends Controller
     }
 
     /**
-     * Export rekap nilai kelas ke file CSV.
-     * Sesuai format tutorService.js -> exportResults(classId, examId)
+     * Reset/hapus hasil ujian/quiz milik satu siswa agar dapat mengerjakan ulang,
+     * tanpa mengubah nilai siswa lainnya.
+     * DELETE /api/tutor/exam-results/{resultId}
      */
-    public function exportClassResults(Request $request, $classId): StreamedResponse
+    public function resetStudentResult(Request $request, $resultId)
+    {
+        $user = $request->user();
+        $result = ExamResult::with('exam')->find($resultId);
+
+        if (!$result) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Hasil ujian siswa tidak ditemukan.',
+            ], 404);
+        }
+
+        if ($user->role !== 'super_admin' && (int) $result->exam?->tenant_id !== (int) $user->tenant_id) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Akses ditolak. Hasil ujian ini bukan milik bimbel Anda.',
+            ], 403);
+        }
+
+        $examId = $result->exam_id;
+        $studentId = $result->user_id;
+
+        \Illuminate\Support\Facades\DB::transaction(function () use ($examId, $studentId) {
+            $attemptIds = \App\Models\ExamAttempt::where('exam_id', $examId)
+                ->where('user_id', $studentId)
+                ->pluck('id');
+
+            if ($attemptIds->isNotEmpty()) {
+                StudentAnswer::whereIn('attempt_id', $attemptIds)->delete();
+            }
+
+            ExamResult::where('exam_id', $examId)
+                ->where('user_id', $studentId)
+                ->delete();
+
+            \App\Models\ExamAttempt::where('exam_id', $examId)
+                ->where('user_id', $studentId)
+                ->delete();
+        });
+
+        ActivityLog::record('RESET_EXAM_RESULT', [
+            'result_id'  => (int) $resultId,
+            'exam_id'    => $examId,
+            'student_id' => $studentId,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Nilai dan percobaan siswa berhasil direset. Siswa dapat mengerjakan ulang.',
+        ], 200);
+    }
+
+    /**
+     * Export rekap nilai kelas ke file Excel (.xlsx) bergaya LMS.
+     * - Jika exam_id dipilih: nilai + detail jawaban benar/salah per soal + total/nilai akhir.
+     * - Jika semua ujian: rekap per quiz & ujian, total/rata-rata quiz, total/rata-rata ujian, total keseluruhan, + sheet detail jawaban per soal.
+     */
+    public function exportClassResults(Request $request, $classId)
     {
         $examId = $request->query('exam_id');
         $classroom = Classroom::find($classId);
-
-        $students = $classroom ? $classroom->students()->get() : collect();
-        $resultsQuery = ExamResult::whereIn('user_id', $students->pluck('id'));
-        if ($examId) {
-            $resultsQuery->where('exam_id', $examId);
+        if (!$classroom) {
+            return response()->json(['success' => false, 'message' => 'Kelas tidak ditemukan.'], 404);
         }
-        $examResults = $resultsQuery->get()->keyBy('user_id');
 
-        $fileName = 'Rekap_Nilai_' . ($classroom ? str_replace(' ', '_', $classroom->name) : 'Kelas') . '_' . date('Ymd_His') . '.csv';
+        // Ambil seluruh siswa kelas
+        $memberIds = $classroom->students()->pluck('users.id');
+        $subjectStudentIds = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
+            ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
+            ->where('classroom_subjects.classroom_id', $classroom->id)
+            ->pluck('classroom_subject_students.user_id');
+        $resultUserIds = ExamResult::when($examId, fn ($q) => $q->where('exam_id', $examId))
+            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)))
+            ->pluck('user_id');
+        $allStudentIds = $memberIds->merge($subjectStudentIds)->merge($resultUserIds)->unique()->values();
+        $students = \App\Models\User::whereIn('id', $allStudentIds)->select('id', 'name', 'email')->orderBy('name')->get();
 
-        return response()->streamDownload(function () use ($students, $examResults) {
-            $handle = fopen('php://output', 'w');
-            fputcsv($handle, ['No', 'Nama Siswa', 'Email', 'Status Pengerjaan', 'Nilai Skor']);
+        $writer = new \App\Support\SimpleXlsxWriter();
 
-            foreach ($students as $index => $student) {
-                $res = $examResults->get($student->id);
-                fputcsv($handle, [
-                    $index + 1,
-                    $student->name,
-                    $student->email,
-                    $res ? 'Selesai' : 'Belum Mengerjakan',
-                    $res ? $res->score : '-',
-                ]);
+        if ($examId) {
+            $exam = \App\Models\Exam::with('questions.options')->find($examId);
+            $questions = $exam ? $exam->questions->sortBy('id')->values() : collect();
+            $results = ExamResult::where('exam_id', $examId)
+                ->whereIn('user_id', $allStudentIds)
+                ->orderByDesc('id')
+                ->get()
+                ->unique('user_id')
+                ->keyBy('user_id');
+
+            $attemptIds = $results->pluck('attempt_id')->filter()->values();
+            $answersByAttempt = StudentAnswer::whereIn('attempt_id', $attemptIds)
+                ->get()
+                ->groupBy('attempt_id')
+                ->map(fn ($grp) => $grp->keyBy('question_id'));
+
+            $headers = ['No', 'Nama Siswa', 'Email', 'Status'];
+            foreach ($questions as $i => $q) {
+                $isEssay = ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] ');
+                $headers[] = 'S' . ($i + 1) . ($isEssay ? ' (Essay)' : ' (PG)');
             }
-            fclose($handle);
-        }, $fileName, [
-            'Content-Type' => 'text/csv',
+            $headers = array_merge($headers, ['Benar', 'Salah', 'Nilai Akhir']);
+
+            $rows = [];
+            $scoreSum = 0;
+            $scoreCount = 0;
+
+            foreach ($students as $idx => $student) {
+                $res = $results->get($student->id);
+                $isGraded = $res ? (bool) ($res->is_graded ?? true) : false;
+                $statusLabel = !$res ? 'Belum Mengerjakan' : ($isGraded ? 'Selesai' : 'Menunggu Koreksi');
+                $row = [$idx + 1, $student->name, $student->email, $statusLabel];
+
+                $benar = 0;
+                $salah = 0;
+                $ansMap = $res && $res->attempt_id ? ($answersByAttempt->get($res->attempt_id) ?? collect()) : collect();
+
+                foreach ($questions as $q) {
+                    if (!$res) {
+                        $row[] = '-';
+                        continue;
+                    }
+                    $ans = $ansMap->get($q->id);
+                    $isEssay = ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] ');
+                    if ($isEssay) {
+                        if (!$isGraded) {
+                            $row[] = 'Menunggu';
+                        } elseif ($ans && $ans->is_correct) {
+                            $row[] = 'Benar';
+                            $benar++;
+                        } else {
+                            $row[] = 'Salah';
+                            $salah++;
+                        }
+                    } else {
+                        $opts = $q->options->keyBy('id');
+                        $chosen = $ans?->option_id ? $opts->get($ans->option_id) : null;
+                        if (!$chosen) {
+                            $row[] = 'Kosong (Salah)';
+                            $salah++;
+                        } elseif ($ans->is_correct) {
+                            $row[] = "{$chosen->letter} (Benar)";
+                            $benar++;
+                        } else {
+                            $row[] = "{$chosen->letter} (Salah)";
+                            $salah++;
+                        }
+                    }
+                }
+
+                $finalScore = ($res && $isGraded) ? round((float) $res->score, 2) : ($res ? 'Menunggu' : '-');
+                if ($res && $isGraded) {
+                    $scoreSum += (float) $res->score;
+                    $scoreCount++;
+                }
+
+                $row[] = $res ? $benar : '-';
+                $row[] = $res ? ($isGraded ? $salah : '-') : '-';
+                $row[] = $finalScore;
+                $rows[] = $row;
+            }
+
+            $summary = array_fill(0, count($headers), '');
+            $summary[1] = 'Rata-rata Kelas';
+            $summary[count($headers) - 1] = $scoreCount > 0 ? round($scoreSum / $scoreCount, 2) : '-';
+
+            $examTitle = $exam?->title ?? 'Ujian';
+            $writer->addSheet(
+                'Rekap Nilai',
+                "REKAP NILAI & JAWABAN — {$classroom->name} ({$examTitle})",
+                $headers,
+                $rows,
+                $summary
+            );
+        } else {
+            $exams = \App\Models\Exam::with('questions.options')
+                ->where('classroom_id', $classroom->id)
+                ->orderBy('id')
+                ->get();
+            $quizzes = $exams->filter(fn ($e) => ($e->exam_type ?? 'exam') === 'quiz')->values();
+            $mainExams = $exams->filter(fn ($e) => ($e->exam_type ?? 'exam') !== 'quiz')->values();
+
+            $results = ExamResult::whereIn('exam_id', $exams->pluck('id'))
+                ->whereIn('user_id', $allStudentIds)
+                ->orderByDesc('id')
+                ->get();
+
+            $resultByUserExam = [];
+            foreach ($results as $r) {
+                $k = "{$r->user_id}_{$r->exam_id}";
+                if (!isset($resultByUserExam[$k])) {
+                    $resultByUserExam[$k] = $r;
+                }
+            }
+
+            $headers = ['No', 'Nama Siswa', 'Email'];
+            foreach ($quizzes as $qz) {
+                $headers[] = "[Quiz] {$qz->title}";
+            }
+            if ($quizzes->isNotEmpty()) {
+                $headers[] = 'Total Nilai Quiz';
+                $headers[] = 'Rata-rata Quiz';
+            }
+            foreach ($mainExams as $ex) {
+                $headers[] = "[Ujian] {$ex->title}";
+            }
+            if ($mainExams->isNotEmpty()) {
+                $headers[] = 'Total Nilai Ujian';
+                $headers[] = 'Rata-rata Ujian';
+            }
+            $headers[] = 'Total Keseluruhan';
+            $headers[] = 'Nilai Akhir (Rata-rata)';
+
+            $rows = [];
+            $allFinalSum = 0;
+            $allFinalCount = 0;
+
+            foreach ($students as $idx => $student) {
+                $row = [$idx + 1, $student->name, $student->email];
+
+                $quizSum = 0;
+                $quizCnt = 0;
+                foreach ($quizzes as $qz) {
+                    $r = $resultByUserExam["{$student->id}_{$qz->id}"] ?? null;
+                    $isGraded = $r ? (bool) ($r->is_graded ?? true) : false;
+                    if ($r && $isGraded) {
+                        $sc = round((float) $r->score, 2);
+                        $row[] = $sc;
+                        $quizSum += $sc;
+                        $quizCnt++;
+                    } elseif ($r) {
+                        $row[] = 'Menunggu';
+                    } else {
+                        $row[] = '-';
+                    }
+                }
+                if ($quizzes->isNotEmpty()) {
+                    $row[] = $quizCnt > 0 ? round($quizSum, 2) : 0;
+                    $row[] = $quizCnt > 0 ? round($quizSum / $quizCnt, 2) : '-';
+                }
+
+                $examSum = 0;
+                $examCnt = 0;
+                foreach ($mainExams as $ex) {
+                    $r = $resultByUserExam["{$student->id}_{$ex->id}"] ?? null;
+                    $isGraded = $r ? (bool) ($r->is_graded ?? true) : false;
+                    if ($r && $isGraded) {
+                        $sc = round((float) $r->score, 2);
+                        $row[] = $sc;
+                        $examSum += $sc;
+                        $examCnt++;
+                    } elseif ($r) {
+                        $row[] = 'Menunggu';
+                    } else {
+                        $row[] = '-';
+                    }
+                }
+                if ($mainExams->isNotEmpty()) {
+                    $row[] = $examCnt > 0 ? round($examSum, 2) : 0;
+                    $row[] = $examCnt > 0 ? round($examSum / $examCnt, 2) : '-';
+                }
+
+                $totalAll = round($quizSum + $examSum, 2);
+                $totalCnt = $quizCnt + $examCnt;
+                $avgAll = $totalCnt > 0 ? round($totalAll / $totalCnt, 2) : '-';
+                if ($totalCnt > 0) {
+                    $allFinalSum += ($totalAll / $totalCnt);
+                    $allFinalCount++;
+                }
+
+                $row[] = $totalCnt > 0 ? $totalAll : 0;
+                $row[] = $avgAll;
+                $rows[] = $row;
+            }
+
+            $summary = array_fill(0, count($headers), '');
+            $summary[1] = 'Rata-rata Kelas';
+            $summary[count($headers) - 1] = $allFinalCount > 0 ? round($allFinalSum / $allFinalCount, 2) : '-';
+
+            $writer->addSheet(
+                'Rekap Nilai LMS',
+                "REKAP NILAI KESELURUHAN (QUIZ & UJIAN) — {$classroom->name}",
+                $headers,
+                $rows,
+                $summary
+            );
+
+            // Sheet 2: Detail Jawaban PG & Essay per soal untuk semua ujian yang sudah dikerjakan
+            $attemptIds = collect($resultByUserExam)->pluck('attempt_id')->filter()->values();
+            $answersByAttempt = StudentAnswer::whereIn('attempt_id', $attemptIds)
+                ->get()
+                ->groupBy('attempt_id')
+                ->map(fn ($grp) => $grp->keyBy('question_id'));
+
+            $detailHeaders = ['No', 'Nama Siswa', 'Tipe', 'Judul Quiz / Ujian', 'No. Soal', 'Pertanyaan', 'Jawaban Siswa', 'Status', 'Nilai Ujian'];
+            $detailRows = [];
+            $dNo = 1;
+
+            foreach ($students as $student) {
+                foreach ($exams as $ex) {
+                    $r = $resultByUserExam["{$student->id}_{$ex->id}"] ?? null;
+                    if (!$r) {
+                        continue;
+                    }
+                    $isGraded = (bool) ($r->is_graded ?? true);
+                    $ansMap = $r->attempt_id ? ($answersByAttempt->get($r->attempt_id) ?? collect()) : collect();
+                    $tipe = ($ex->exam_type ?? 'exam') === 'quiz' ? 'Quiz' : 'Ujian';
+                    $qNum = 1;
+
+                    foreach ($ex->questions->sortBy('id') as $q) {
+                        $ans = $ansMap->get($q->id);
+                        $isEssay = ($q->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $q->text, '[ESSAY] ');
+                        $cleanQ = preg_replace('/^\[ESSAY\]\s*/', '', (string) $q->text);
+
+                        if ($isEssay) {
+                            $ansText = $ans?->essay_answer ?: '(Kosong)';
+                            $st = !$isGraded ? 'Menunggu' : (($ans && $ans->is_correct) ? 'Benar' : 'Salah');
+                        } else {
+                            $opts = $q->options->keyBy('id');
+                            $chosen = $ans?->option_id ? $opts->get($ans->option_id) : null;
+                            $ansText = $chosen ? "{$chosen->letter}. {$chosen->text}" : '(Kosong)';
+                            $st = !$chosen ? 'Salah' : ($ans->is_correct ? 'Benar' : 'Salah');
+                        }
+
+                        $detailRows[] = [
+                            $dNo++,
+                            $student->name,
+                            $tipe,
+                            $ex->title,
+                            'S' . $qNum++,
+                            mb_substr($cleanQ, 0, 80),
+                            mb_substr($ansText, 0, 60),
+                            $st,
+                            $isGraded ? round((float) $r->score, 2) : 'Menunggu',
+                        ];
+                    }
+                }
+            }
+
+            if (!empty($detailRows)) {
+                $writer->addSheet(
+                    'Detail Jawaban',
+                    "DETAIL JAWABAN SISWA PER SOAL — {$classroom->name}",
+                    $detailHeaders,
+                    $detailRows
+                );
+            }
+        }
+
+        $safeClass = preg_replace('/[^A-Za-z0-9_\-]/', '_', $classroom->name);
+        $fileName = "Rekap_Nilai_{$safeClass}_" . date('Ymd_His') . '.xlsx';
+        $binary = $writer->toBinary();
+
+        return response($binary, 200, [
+            'Content-Type'        => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
             'Content-Disposition' => "attachment; filename=\"{$fileName}\"",
+            'Cache-Control'       => 'max-age=0',
         ]);
     }
 

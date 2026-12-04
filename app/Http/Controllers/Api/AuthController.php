@@ -62,6 +62,26 @@ class AuthController extends Controller
             ], 403);
         }
 
+        // Sinkronisasi status langganan terbaru saat login agar status kedaluwarsa langsung terdeteksi
+        if ($user->role !== 'super_admin' && $user->tenant) {
+            $latestSub = Subscription::with('package')
+                ->where('tenant_id', $user->tenant_id)
+                ->whereIn('status', ['aktif', 'kedaluwarsa', 'nonaktif', 'expired'])
+                ->latest('id')
+                ->first();
+
+            if ($latestSub && $latestSub->end_date && Carbon::parse($latestSub->end_date)->endOfDay()->isPast()) {
+                if ($latestSub->status === 'aktif') {
+                    $latestSub->update(['status' => 'kedaluwarsa']);
+                }
+                if ($user->tenant->status === 'aktif') {
+                    $user->tenant->update(['status' => 'nonaktif']);
+                }
+            }
+
+            $user->tenant->setRelation('latest_subscription', $latestSub);
+        }
+
         // 4. Generate Sanctum Token
         $token = $user->createToken('auth-token')->plainTextToken;
 
@@ -834,6 +854,66 @@ class AuthController extends Controller
         // 3. Fallback: simpan di public disk lokal
         $path = $file->store('logos', 'public');
         return '/storage/' . $path;
+    }
+
+    /**
+     * Siswa: Perbarui nama & nomor telepon profil pribadi
+     */
+    public function updateStudentProfile(Request $request)
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'name'  => 'required|string|max:100',
+            'phone' => 'nullable|string|max:20',
+        ]);
+
+        $user->update([
+            'name'  => trim($request->name),
+            'phone' => $request->phone !== null ? trim((string) $request->phone) : $user->phone,
+        ]);
+
+        ActivityLog::record('UPDATE_PROFILE', ['email' => $user->email], $user);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Profil berhasil diperbarui.',
+            'data'    => $user->fresh('tenant'),
+        ]);
+    }
+
+    /**
+     * Ubah kata sandi dengan verifikasi kata sandi saat ini
+     */
+    public function changePassword(Request $request)
+    {
+        $user = $request->user();
+
+        $request->validate([
+            'current_password' => 'required|string',
+            'password'         => 'required|string|min:8|confirmed',
+        ], [
+            'password.min'       => 'Kata sandi baru minimal 8 karakter.',
+            'password.confirmed' => 'Konfirmasi kata sandi tidak cocok.',
+        ]);
+
+        if (!Hash::check($request->current_password, $user->password)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Kata sandi saat ini tidak sesuai.',
+            ], 422);
+        }
+
+        $user->update([
+            'password' => Hash::make($request->password),
+        ]);
+
+        ActivityLog::record('CHANGE_PASSWORD', ['email' => $user->email], $user);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Kata sandi berhasil diperbarui.',
+        ]);
     }
 
     /**

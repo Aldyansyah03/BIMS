@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
@@ -217,7 +217,7 @@ export default function WorkspaceStatus() {
 
           if (mapped === 'active') {
             if (setUser) setUser(userData)
-            localStorage.setItem('user', JSON.stringify(userData))
+            sessionStorage.setItem('user', JSON.stringify(userData))
             redirectToHome(userData)
             return
           }
@@ -249,7 +249,7 @@ export default function WorkspaceStatus() {
           const tenant = userData?.tenant
           if (tenant && mapTenantState(tenant) === 'active') {
             if (setUser) setUser(userData)
-            localStorage.setItem('user', JSON.stringify(userData))
+            sessionStorage.setItem('user', JSON.stringify(userData))
             redirectToHome(userData)
           }
         })
@@ -282,7 +282,7 @@ export default function WorkspaceStatus() {
             if (checkRes.data?.paid) {
               const updatedUser = checkRes.data?.data?.user || (refreshUser ? await refreshUser() : null)
               if (updatedUser) {
-                localStorage.setItem('user', JSON.stringify(updatedUser))
+                sessionStorage.setItem('user', JSON.stringify(updatedUser))
                 if (setUser) setUser(updatedUser)
               }
               setRenewSuccess(checkRes.data?.message || 'Perpanjangan berhasil!')
@@ -489,12 +489,14 @@ export default function WorkspaceStatus() {
                 {cur.cta}
               </Link>
             )}
-            <button
-              type="button"
-              className="h-12 px-[18px] rounded-xl border border-[#1F2937] bg-white text-[#1F2937] font-bold text-[15px] cursor-pointer hover:bg-[#F3F6FA] transition"
+            <a
+              href={`mailto:support@bims.id?subject=${encodeURIComponent(
+                `[BIMS Support] ${wsStatus?.tenant_name || user?.tenant?.name || 'Workspace'} (${activeState})`
+              )}`}
+              className="inline-flex items-center h-12 px-[18px] rounded-xl border border-[#1F2937] bg-white text-[#1F2937] font-bold text-[15px] no-underline hover:bg-[#F3F6FA] transition"
             >
               {t.contact}
-            </button>
+            </a>
           </div>
 
           <span className="text-[13px] text-[#5F6368]">{cur.foot}</span>

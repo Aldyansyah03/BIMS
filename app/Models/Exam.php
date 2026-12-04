@@ -25,6 +25,7 @@ class Exam extends Model
         'grading_method',
         'count_toward_grade',
         'is_published',
+        'allow_review',
     ];
 
     protected function casts(): array
@@ -37,6 +38,7 @@ class Exam extends Model
             'week_number'        => 'integer',
             'count_toward_grade' => 'boolean',
             'is_published'       => 'boolean',
+            'allow_review'       => 'boolean',
         ];
     }
 

@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
+import StartExamConfirmModal from '../components/StartExamConfirmModal'
 import { getStudentExams } from '../services/examService'
 import { useLang } from '../hooks/useLang'
 import { useAuth } from '../hooks/useAuth'
@@ -71,10 +72,12 @@ function Spinner() {
 
 export default function StudentExams() {
   const { lang, setLang } = useLang()
+  const navigate = useNavigate()
   const t = TEXT[lang]
   const { user } = useAuth()
 
   const [exams, setExams]           = useState([])
+  const [pendingStart, setPendingStart] = useState(null)
   const [loading, setLoading]       = useState(true)
   const [filter, setFilter]         = useState('all')
   const [typeFilter, setTypeFilter] = useState('all')
@@ -262,14 +265,21 @@ export default function StudentExams() {
                   </div>
 
                   {/* CTA */}
-                  {href ? (
+                  {status === 'open' ? (
+                    <button
+                      type="button"
+                      onClick={() => setPendingStart({ ...e, max_attempts: maxAtt, attempts_used: usedAtt, duration_minutes: dur ?? 0 })}
+                      className="flex-none inline-flex items-center gap-2 h-10 px-5 rounded-xl font-bold text-[13px] border-0 cursor-pointer transition-colors bg-[#1565C0] text-white hover:bg-[#1255A8]"
+                    >
+                      {ctaLabel}
+                      <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </button>
+                  ) : href ? (
                     <Link
                       to={href}
-                      className={`flex-none inline-flex items-center gap-2 h-10 px-5 rounded-xl font-bold text-[13px] no-underline transition-colors ${
-                        status === 'open'
-                          ? 'bg-[#1565C0] text-white hover:bg-[#1255A8]'
-                          : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
-                      }`}
+                      className="flex-none inline-flex items-center gap-2 h-10 px-5 rounded-xl font-bold text-[13px] no-underline transition-colors bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
                     >
                       {ctaLabel}
                       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
@@ -285,6 +295,17 @@ export default function StudentExams() {
           </div>
         )}
       </div>
+
+      <StartExamConfirmModal
+        exam={pendingStart}
+        lang={lang}
+        onCancel={() => setPendingStart(null)}
+        onConfirm={() => {
+          const targetId = pendingStart?.id
+          setPendingStart(null)
+          if (targetId) navigate(`/student/exam?id=${targetId}`)
+        }}
+      />
     </StudentLayout>
   )
 }

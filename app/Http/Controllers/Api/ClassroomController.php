@@ -58,10 +58,12 @@ class ClassroomController extends Controller
     {
         $request->validate([
             'name'          => 'required|string|max:100',
-            'academic_year' => 'required|string|max:20',
+            'academic_year' => ['required', 'string', 'max:20', 'regex:/^\d{4}(\s*\/\s*\d{4})?$/'],
             'is_active'     => 'nullable|boolean',
             'tenant_id'     => 'nullable|exists:tenants,id',
             'subject'       => 'nullable|string|max:150', // field info opsional dari frontend, tidak disimpan ke DB
+        ], [
+            'academic_year.regex' => 'Tahun ajaran harus berupa angka tahun yang valid (contoh: 2025/2026).',
         ]);
 
         $classroomData = [
@@ -124,8 +126,10 @@ class ClassroomController extends Controller
 
         $request->validate([
             'name'          => 'sometimes|required|string|max:100',
-            'academic_year' => 'sometimes|required|string|max:20',
+            'academic_year' => ['sometimes', 'required', 'string', 'max:20', 'regex:/^\d{4}(\s*\/\s*\d{4})?$/'],
             'is_active'     => 'nullable|boolean',
+        ], [
+            'academic_year.regex' => 'Tahun ajaran harus berupa angka tahun yang valid (contoh: 2025/2026).',
         ]);
 
         $classroom->update($request->only(['name', 'academic_year', 'is_active']));

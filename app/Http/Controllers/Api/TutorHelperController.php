@@ -131,6 +131,7 @@ class TutorHelperController extends Controller
                 'opens_at'           => $exam->start_time?->toIso8601String(),
                 'closes_at'          => $exam->end_time?->toIso8601String(),
                 'is_published'       => $exam->is_published,
+                'allow_review'       => (bool) ($exam->allow_review ?? false),
                 'status'             => $status,
                 'question_count'     => $exam->questions_count,
                 'attempts_count'     => $exam->attempts_count,
@@ -186,6 +187,7 @@ class TutorHelperController extends Controller
             'grading_method'     => $gradingMethod,
             'count_toward_grade' => $countTowardGrade,
             'is_published'       => false,
+            'allow_review'       => $request->boolean('allow_review', false),
         ]);
 
         \App\Models\ActivityLog::record('CREATE_EXAM', [
@@ -265,6 +267,7 @@ class TutorHelperController extends Controller
             'max_attempts'       => $maxAttempts,
             'grading_method'     => $gradingMethod,
             'count_toward_grade' => $countTowardGrade,
+            'allow_review'       => $request->has('allow_review') ? $request->boolean('allow_review') : (bool) ($exam->allow_review ?? false),
         ]);
 
         return response()->json([
@@ -307,6 +310,41 @@ class TutorHelperController extends Controller
                 'id'           => $exam->id,
                 'is_published' => true,
                 'status'       => 'published',
+            ],
+        ]);
+    }
+
+    /**
+     * POST /api/tutor/exams/:examId/toggle-review
+     * Persetujuan tutor untuk menampilkan atau menyembunyikan review jawaban di siswa.
+     */
+    public function toggleReview(Request $request, $examId)
+    {
+        $exam = Exam::find($examId);
+        if (!$exam) {
+            return response()->json(['success' => false, 'message' => 'Ujian tidak ditemukan.'], 404);
+        }
+
+        $next = $request->has('allow_review')
+            ? $request->boolean('allow_review')
+            : !((bool) ($exam->allow_review ?? false));
+
+        $exam->allow_review = $next;
+        $exam->save();
+
+        \App\Models\ActivityLog::record('TOGGLE_EXAM_REVIEW', [
+            'exam_id'      => $exam->id,
+            'allow_review' => $next,
+        ]);
+
+        return response()->json([
+            'success' => true,
+            'message' => $next
+                ? 'Review jawaban untuk siswa diaktifkan.'
+                : 'Review jawaban untuk siswa dinonaktifkan.',
+            'data'    => [
+                'id'           => $exam->id,
+                'allow_review' => $next,
             ],
         ]);
     }

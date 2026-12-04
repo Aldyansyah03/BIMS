@@ -7,6 +7,7 @@ import api from '../services/api'
 // ── API helpers ───────────────────────────────────────────────────────────────
 const getUsers       = (role)        => api.get('/admin/users', { params: { role } })
 const createUser     = (body)        => api.post('/admin/users', body)
+const updateUser     = (id, body)    => api.put(`/admin/users/${id}`, body)
 const toggleUser     = (id)          => api.patch(`/admin/users/${id}/toggle-active`)
 const resetPassword  = (id, pwd)     => api.patch(`/admin/users/${id}/reset-password`, { password: pwd, password_confirmation: pwd })
 const deleteUser     = (id)          => api.delete(`/admin/users/${id}`)
@@ -181,6 +182,43 @@ export default function AdminUsers() {
       setFormSuccess(t.deleteOk)
     } catch (err) {
       setFormError(extractApiError(err, 'Gagal menghapus akun.'))
+    }
+  }
+
+  // ── Edit account modal ───────────────────────────────────────────────────────
+  const [editTarget, setEditTarget] = useState(null)
+  const [editForm, setEditForm]     = useState({ name: '', email: '', phone: '' })
+  const [editSaving, setEditSaving] = useState(false)
+  const [editErr, setEditErr]       = useState('')
+
+  const openEditModal = (u) => {
+    setEditTarget(u)
+    setEditForm({ name: u.name || '', email: u.email || '', phone: u.phone || '' })
+    setEditErr('')
+  }
+
+  const handleEditSave = async () => {
+    if (!editTarget) return
+    if (!editForm.name.trim() || !editForm.email.trim()) {
+      setEditErr(lang === 'id' ? 'Nama dan email wajib diisi.' : 'Name and email are required.')
+      return
+    }
+    setEditSaving(true)
+    setEditErr('')
+    try {
+      const res = await updateUser(editTarget.id, {
+        name: editForm.name.trim(),
+        email: editForm.email.trim(),
+        phone: editForm.phone.trim() || null,
+      })
+      const updated = res.data?.data ?? { ...editTarget, ...editForm }
+      setUsers((prev) => prev.map((x) => (x.id === editTarget.id ? { ...x, ...updated } : x)))
+      setFormSuccess(lang === 'id' ? `Data ${updated.name} berhasil diperbarui.` : `${updated.name} updated.`)
+      setEditTarget(null)
+    } catch (err) {
+      setEditErr(extractApiError(err, lang === 'id' ? 'Gagal memperbarui akun.' : 'Failed to update account.'))
+    } finally {
+      setEditSaving(false)
     }
   }
 
@@ -406,6 +444,13 @@ export default function AdminUsers() {
                           <div className="flex items-center gap-2 justify-end">
                             <button
                               type="button"
+                              onClick={() => openEditModal(u)}
+                              className="h-9 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition"
+                            >
+                              {lang === 'id' ? 'Edit' : 'Edit'}
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => { setResetTarget(u); setNewPwd(''); setResetMsg(''); setResetErr('') }}
                               className="h-9 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition"
                             >
@@ -502,6 +547,77 @@ export default function AdminUsers() {
                 className="h-11 px-5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
               >
                 {resetting ? t.resetting : t.resetBtn}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ── Edit account modal ──────────────────────────────────────────── */}
+      {editTarget && (
+        <div className="fixed inset-0 bg-[#1D1D1F]/50 flex items-start justify-center pt-24 px-4 z-50">
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="eu-h"
+            className="w-full max-w-[440px] bg-white rounded-[20px] p-7 flex flex-col gap-4 shadow-[0_30px_80px_rgba(0,0,0,0.2)]"
+          >
+            <h2 id="eu-h" className="m-0 text-[20px] font-extrabold">
+              {lang === 'id' ? 'Edit Data Pengguna' : 'Edit Account'}
+            </h2>
+            <div className="flex flex-col gap-3">
+              <div className="flex flex-col gap-1">
+                <label className="text-[13px] font-bold" htmlFor="eu-name">{t.fName} *</label>
+                <input
+                  id="eu-name"
+                  value={editForm.name}
+                  onChange={(e) => setEditForm((f) => ({ ...f, name: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-[13px] font-bold" htmlFor="eu-email">{t.fEmail} *</label>
+                <input
+                  id="eu-email"
+                  type="email"
+                  value={editForm.email}
+                  onChange={(e) => setEditForm((f) => ({ ...f, email: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+              <div className="flex flex-col gap-1">
+                <label className="text-[13px] font-bold" htmlFor="eu-phone">{t.fPhone}</label>
+                <input
+                  id="eu-phone"
+                  type="tel"
+                  value={editForm.phone}
+                  onChange={(e) => setEditForm((f) => ({ ...f, phone: e.target.value }))}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+
+            {editErr && (
+              <div role="alert" className="px-3 py-2.5 rounded-[10px] bg-[#FDE7E5] text-[#8A1C12] text-sm font-semibold">
+                {translateNotif(editErr, lang)}
+              </div>
+            )}
+
+            <div className="flex gap-2.5 justify-end">
+              <button
+                type="button"
+                onClick={() => setEditTarget(null)}
+                className="h-11 px-4 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-sm cursor-pointer hover:bg-[#F3F6FA] transition"
+              >
+                {t.cancel}
+              </button>
+              <button
+                type="button"
+                onClick={handleEditSave}
+                disabled={editSaving}
+                className="h-11 px-5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] disabled:opacity-60 transition"
+              >
+                {editSaving ? t.saving : (lang === 'id' ? 'Simpan Perubahan' : 'Save Changes')}
               </button>
             </div>
           </div>

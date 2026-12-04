@@ -15,7 +15,7 @@ const api = axios.create({
 
 // Setiap request, otomatis sisipkan token dan preferensi bahasa kalau ada
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+  const token = sessionStorage.getItem('token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -29,8 +29,9 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
+      sessionStorage.removeItem('token')
+      sessionStorage.removeItem('user')
+      sessionStorage.removeItem('bims_last_activity')
       if (
         typeof window !== 'undefined' &&
         !window.location.pathname.startsWith('/register') &&
@@ -41,6 +42,25 @@ api.interceptors.response.use(
       ) {
         window.location.href = '/login'
       }
+    }
+    if (
+      error.response?.status === 403 &&
+      error.response?.data?.status_code === 'TENANT_RESTRICTED' &&
+      typeof window !== 'undefined' &&
+      !window.location.pathname.startsWith('/workspace-status') &&
+      !window.location.pathname.startsWith('/login')
+    ) {
+      try {
+        const rawUser = sessionStorage.getItem('user')
+        if (rawUser) {
+          const parsed = JSON.parse(rawUser)
+          if (parsed?.tenant) {
+            parsed.tenant.status = error.response?.data?.tenant_status || 'nonaktif'
+            sessionStorage.setItem('user', JSON.stringify(parsed))
+          }
+        }
+      } catch { /* ignore */ }
+      window.location.href = '/workspace-status'
     }
     return Promise.reject(error)
   }

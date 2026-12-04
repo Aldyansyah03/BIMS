@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
+import StartExamConfirmModal from '../components/StartExamConfirmModal'
 import { getStudentExamDetail } from '../services/examService'
 import { useLang } from '../hooks/useLang'
 
@@ -111,9 +112,11 @@ export default function StudentExamDetail() {
   const [searchParams] = useSearchParams()
   const examId = searchParams.get('id')
   const { lang, setLang } = useLang()
+  const navigate = useNavigate()
   const t = TEXT[lang]
 
   const [detail, setDetail]   = useState(null)
+  const [confirmOpen, setConfirmOpen] = useState(false)
   const [loading, setLoading] = useState(true)
   const [error, setError]     = useState('')
 
@@ -278,14 +281,15 @@ export default function StudentExamDetail() {
                       {t.backToCourse}
                     </Link>
                     {detail.can_attempt && (
-                      <Link
-                        to={`/student/exam?id=${detail.id}`}
-                        className="inline-flex items-center h-10 px-5 rounded-xl bg-[#1565C0] text-white font-bold text-sm no-underline hover:bg-[#1255A8] transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => setConfirmOpen(true)}
+                        className="inline-flex items-center h-10 px-5 rounded-xl bg-[#1565C0] text-white font-bold text-sm border-0 cursor-pointer hover:bg-[#1255A8] transition-colors"
                       >
                         {detail.in_progress
                           ? t.continueAttempt
                           : (detail.attempts_used > 0 ? t.reattempt : t.startNow)}
-                      </Link>
+                      </button>
                     )}
                   </div>
                 </div>
@@ -294,6 +298,15 @@ export default function StudentExamDetail() {
           </>
         )}
       </div>
+
+      {confirmOpen && detail && (
+        <StartExamConfirmModal
+          exam={detail}
+          lang={lang}
+          onCancel={() => setConfirmOpen(false)}
+          onConfirm={() => { setConfirmOpen(false); navigate(`/student/exam?id=${detail.id}`) }}
+        />
+      )}
     </StudentLayout>
   )
 }

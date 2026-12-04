@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+﻿import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -131,7 +131,7 @@ export default function Payment() {
           setPaymentStatus('success')
           const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
           if (updatedUser) {
-            localStorage.setItem('user', JSON.stringify(updatedUser))
+            sessionStorage.setItem('user', JSON.stringify(updatedUser))
             if (setUser) setUser(updatedUser)
           }
           navigate('/complete-profile', { replace: true })
@@ -210,7 +210,7 @@ export default function Payment() {
         return
       }
 
-      const storedPkgId = localStorage.getItem('selected_package_id')
+      const storedPkgId = sessionStorage.getItem('selected_package_id')
       if (storedPkgId) {
         const found = packages.find((p) => String(p.id) === String(storedPkgId))
         if (found) {
@@ -239,7 +239,7 @@ export default function Payment() {
           setPaymentStatus('success')
           const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
           if (updatedUser) {
-            localStorage.setItem('user', JSON.stringify(updatedUser))
+            sessionStorage.setItem('user', JSON.stringify(updatedUser))
             if (setUser) setUser(updatedUser)
           }
           navigate('/complete-profile', { replace: true })
@@ -330,7 +330,7 @@ export default function Payment() {
         setPaymentStatus('success')
         const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
         if (updatedUser) {
-          localStorage.setItem('user', JSON.stringify(updatedUser))
+          sessionStorage.setItem('user', JSON.stringify(updatedUser))
           if (setUser) setUser(updatedUser)
         }
         navigate('/complete-profile', { replace: true })

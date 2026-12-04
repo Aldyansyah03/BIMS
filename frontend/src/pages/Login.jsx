@@ -82,7 +82,17 @@ export default function Login() {
     try {
       const user = await login(email, password)
       const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-      if (user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')) {
+      const subStatus = (user.tenant?.latest_subscription?.status || '').toLowerCase()
+      const endDate = user.tenant?.latest_subscription?.end_date
+      const isEndDatePast = endDate ? new Date(endDate).setHours(23, 59, 59, 999) < Date.now() : false
+      if (
+        user.role !== 'super_admin' &&
+        (
+          status === 'menunggu' || status === 'pending' ||
+          status === 'nonaktif' || status === 'expired' || status === 'kedaluwarsa' ||
+          subStatus === 'kedaluwarsa' || subStatus === 'expired' || isEndDatePast
+        )
+      ) {
         navigate('/workspace-status', { replace: true })
         return
       }

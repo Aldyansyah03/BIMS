@@ -4,6 +4,7 @@ import StudentLayout from '../components/layout/StudentLayout'
 import { getMyClasses, getMyMaterials } from '../services/studentService'
 import { getStudentExams } from '../services/examService'
 import { useLang } from '../hooks/useLang'
+import { openProtectedMaterial } from '../utils/openMaterial'
 
 const TEXT = {
   en: {
@@ -238,15 +239,13 @@ export default function StudentCourseDetail() {
                               const isPDF   = kind === 'PDF'
                               const isVideo = kind === 'VIDEO'
                               const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
-                              const href    = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
                               return (
                                 <div key={`m-${m.id}`}>
                                   {idx > 0 && <Divider />}
-                                  <a
-                                    href={href}
-                                    target={href !== '#' ? '_blank' : undefined}
-                                    rel="noopener noreferrer"
-                                    className="flex items-center gap-3 px-5 py-3.5 no-underline text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
+                                  <button
+                                    type="button"
+                                    onClick={() => openProtectedMaterial(m).catch(() => {})}
+                                    className="w-full text-left flex items-center gap-3 px-5 py-3.5 bg-transparent border-0 cursor-pointer text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
                                   >
                                     <span className={`flex-none w-12 text-center font-mono text-[11px] font-bold py-1.5 rounded-md ${
                                       isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
@@ -260,7 +259,7 @@ export default function StudentCourseDetail() {
                                     <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
                                       <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                                     </svg>
-                                  </a>
+                                  </button>
                                 </div>
                               )
                             })}

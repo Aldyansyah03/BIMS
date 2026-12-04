@@ -2,11 +2,12 @@ import { useState, useEffect, useCallback, useRef } from 'react'
 import TutorLayout from '../components/layout/TutorLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { openProtectedMaterial } from '../utils/openMaterial'
 import {
   getTutorClasses, getMaterials, publishMaterial, updateMaterial, deleteMaterial,
-  getExams, createExam, updateExam, publishExam,
+  getExams, createExam, updateExam, deleteExam, publishExam, toggleExamReview,
   getExamQuestions, addExamQuestion, deleteExamQuestion, importExamQuestions,
-  getClassResults, getEssaySubmission, gradeEssaySubmission, exportResults,
+  getClassResults, getEssaySubmission, gradeEssaySubmission, resetStudentResult, exportResults,
 } from '../services/tutorService'
 
 const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
@@ -36,7 +37,7 @@ const TEXT = {
     studentsTitle: 'Students & results', examFilter: 'Exam', allExams: 'All exams',
     colName: 'Name', colStatus: 'Status', colScore: 'Score',
     sSubmitted: 'Submitted', sNotTaken: 'Not taken',
-    exportCsv: 'Export CSV', exporting: 'Exporting…',
+    exportCsv: 'Export Excel', exporting: 'Exporting…',
     noResults: 'No results yet.',
     loading: 'Loading…', errorRetry: 'Retry',
   },
@@ -63,7 +64,7 @@ const TEXT = {
     studentsTitle: 'Siswa & hasil', examFilter: 'Ujian', allExams: 'Semua ujian',
     colName: 'Nama', colStatus: 'Status', colScore: 'Skor',
     sSubmitted: 'Dikumpulkan', sNotTaken: 'Tidak mengerjakan',
-    exportCsv: 'Ekspor CSV', exporting: 'Mengekspor…',
+    exportCsv: 'Ekspor Excel', exporting: 'Mengekspor…',
     noResults: 'Belum ada hasil.',
     loading: 'Memuat…', errorRetry: 'Coba lagi',
   },
@@ -603,8 +604,32 @@ export default function TutorClass() {
     setQError('')
   }, [selExamId, loadQuestions])
 
+  const ensureExamId = async () => {
+    if (selExamId) return selExamId
+    if (!selClassId) return null
+    if (!examForm.title.trim()) {
+      setQError(lang === 'id' ? 'Isi judul ujian terlebih dahulu sebelum menambah soal.' : 'Please enter the exam title before adding questions.')
+      return null
+    }
+    const payload = {
+      ...examForm,
+      classroom_subject_id: selCsId || null,
+      week_number: examForm.week_number ? Number(examForm.week_number) : null,
+    }
+    const r = await createExam(selClassId, payload)
+    const newExam = r.data.data ?? r.data
+    setSelExamId(newExam.id)
+    setShowNewExam(false)
+    setExamForm((f) => ({
+      ...f,
+      opens_at: toLocalInput(newExam.opens_at ?? newExam.start_time),
+      closes_at: toLocalInput(newExam.closes_at ?? newExam.end_time),
+    }))
+    loadExams(selClassId, selCsId)
+    return newExam.id
+  }
+
   const handleAddQuestion = async () => {
-    if (!selExamId) return
     setQError('')
 
     if (!qForm.text.trim()) {
@@ -615,20 +640,24 @@ export default function TutorClass() {
     if (qMode === 'essay') {
       setQSaving(true)
       try {
-        await addExamQuestion(selExamId, {
+        const targetExamId = await ensureExamId()
+        if (!targetExamId) return
+        await addExamQuestion(targetExamId, {
           text: qForm.text.trim(),
           question_type: 'essay',
           essay_answer_key: essayKey.trim() || null,
         })
         setQForm((f) => ({ ...f, text: '' }))
         setEssayKey('')
-        loadQuestions(selExamId)
+        loadQuestions(targetExamId)
         loadExams(selClassId, selCsId)
       } catch (err) {
         const msg = extractApiError(err, '')
         if (err.response?.status === 422 && /options/i.test(msg)) {
           try {
-            await addExamQuestion(selExamId, {
+            const targetExamId = selExamId || (await ensureExamId())
+            if (!targetExamId) return
+            await addExamQuestion(targetExamId, {
               text: `[ESSAY] ${qForm.text.trim()}`,
               options: [
                 { letter: 'A', text: essayKey.trim() || '(Jawaban Essay)' },
@@ -638,7 +667,7 @@ export default function TutorClass() {
             })
             setQForm((f) => ({ ...f, text: '' }))
             setEssayKey('')
-            loadQuestions(selExamId)
+            loadQuestions(targetExamId)
             loadExams(selClassId, selCsId)
             return
           } catch (err2) {
@@ -671,14 +700,16 @@ export default function TutorClass() {
 
     setQSaving(true)
     try {
-      await addExamQuestion(selExamId, {
+      const targetExamId = await ensureExamId()
+      if (!targetExamId) return
+      await addExamQuestion(targetExamId, {
         text: qForm.text.trim(),
         question_type: 'multiple_choice',
         options: opts,
         correct_letter: qForm.correct_letter,
       })
       setQForm({ text: '', optA: '', optB: '', optC: '', optD: '', correct_letter: 'A' })
-      loadQuestions(selExamId)
+      loadQuestions(targetExamId)
       loadExams(selClassId, selCsId)
     } catch (err) {
       setQError(extractApiError(err, lang === 'id' ? 'Gagal menambah soal.' : 'Failed to add question.'))
@@ -705,33 +736,37 @@ export default function TutorClass() {
   const importInputRef              = useRef(null)
 
   const handleImportQuestions = async () => {
-    if (!selExamId || !importFile) return
+    if (!importFile) return
     setQError('')
     setImportMsg('')
     setImporting(true)
     try {
+      const targetExamId = await ensureExamId()
+      if (!targetExamId) return
       const fd = new FormData()
       fd.append('file', importFile)
-      const res = await importExamQuestions(selExamId, fd)
+      const res = await importExamQuestions(targetExamId, fd)
       const cnt = res.data?.data?.imported_count ?? 0
       setImportMsg(res.data?.message || (lang === 'id' ? `Berhasil mengimpor ${cnt} soal.` : `Successfully imported ${cnt} questions.`))
       setImportFile(null)
       if (importInputRef.current) importInputRef.current.value = ''
-      loadQuestions(selExamId)
+      loadQuestions(targetExamId)
       loadExams(selClassId, selCsId)
     } catch (err) {
       const status = err.response?.status
       if (status === 404 || status === 405) {
         try {
+          const targetExamId = selExamId || (await ensureExamId())
+          if (!targetExamId) return
           const parsed = await parseQuestionsFileClient(importFile)
           if (parsed && parsed.length > 0) {
             for (const q of parsed) {
-              await addExamQuestion(selExamId, q)
+              await addExamQuestion(targetExamId, q)
             }
             setImportMsg(lang === 'id' ? `Berhasil mengimpor ${parsed.length} soal.` : `Successfully imported ${parsed.length} questions.`)
             setImportFile(null)
             if (importInputRef.current) importInputRef.current.value = ''
-            loadQuestions(selExamId)
+            loadQuestions(targetExamId)
             loadExams(selClassId, selCsId)
             return
           }
@@ -794,7 +829,53 @@ export default function TutorClass() {
     URL.revokeObjectURL(url)
   }
 
-  // ── Update minggu untuk Materi / Quiz / Ujian ───────────────────────────────
+  // ── Update minggu / judul untuk Materi / Quiz / Ujian ──────────────────────
+  const [editMatId, setEditMatId]       = useState(null)
+  const [editMatTitle, setEditMatTitle] = useState('')
+
+  const handleSaveMaterialTitle = async (materialId) => {
+    if (!editMatTitle.trim()) return
+    try {
+      await updateMaterial(materialId, { title: editMatTitle.trim() })
+      setEditMatId(null)
+      setEditMatTitle('')
+      loadMaterials(selClassId, selCsId)
+    } catch (err) {
+      setMatError(extractApiError(err, lang === 'id' ? 'Gagal memperbarui judul materi.' : 'Failed to update material title.'))
+    }
+  }
+
+  const handleDeleteExam = async (examId) => {
+    if (!window.confirm(lang === 'id' ? 'Hapus ujian/quiz ini beserta seluruh soalnya?' : 'Delete this exam/quiz and all its questions?')) return
+    try {
+      await deleteExam(examId)
+      if (selExamId === examId) {
+        setSelExamId(null)
+        setShowNewExam(false)
+      }
+      loadExams(selClassId, selCsId)
+    } catch (err) {
+      setExamError(extractApiError(err, lang === 'id' ? 'Gagal menghapus ujian.' : 'Failed to delete exam.'))
+    }
+  }
+
+  const handleResetStudentResult = async (row) => {
+    if (!row?.result_id) return
+    const ok = window.confirm(
+      lang === 'id'
+        ? `Reset nilai & percobaan "${row.name}"? Siswa ini bisa mengerjakan ulang dan nilai siswa lain tidak berubah.`
+        : `Reset score & attempts for "${row.name}"? This student can retake while other students' scores stay unchanged.`
+    )
+    if (!ok) return
+    setExportError('')
+    try {
+      await resetStudentResult(row.result_id)
+      loadResults(selClassId, filterExamId)
+    } catch (err) {
+      setExportError(extractApiError(err, lang === 'id' ? 'Gagal mereset nilai siswa.' : 'Failed to reset student result.'))
+    }
+  }
+
   const handleUpdateMaterialWeek = async (materialId, weekVal) => {
     try {
       await updateMaterial(materialId, { week_number: weekVal ? Number(weekVal) : null })
@@ -818,12 +899,10 @@ export default function TutorClass() {
   const [gradeModal, setGradeModal]     = useState(null) // { result_id, student_name, exam_title, total_questions, mcq_correct, essay_questions: [] }
   const [gradeLoading, setGradeLoading] = useState(false)
   const [gradeSaving, setGradeSaving]   = useState(false)
-  const [customScore, setCustomScore]   = useState('')
 
   const openGradeModal = async (resultId) => {
     if (!resultId) return
     setGradeLoading(true)
-    setCustomScore('')
     try {
       const r = await getEssaySubmission(resultId)
       const d = r.data?.data ?? r.data
@@ -853,7 +932,6 @@ export default function TutorClass() {
           question_id: eq.question_id,
           is_correct: Boolean(eq.is_correct),
         })),
-        ...(customScore !== '' ? { custom_score: Number(customScore) } : {}),
       })
       setGradeModal(null)
       if (selClassId) loadResults(selClassId, filterExamId)
@@ -913,11 +991,29 @@ export default function TutorClass() {
     try {
       const res = await publishExam(selExamId)
       setExamSuccess(res.data?.message || 'Ujian berhasil diterbitkan ke siswa.')
-      loadExams(selClassId)
+      loadExams(selClassId, selCsId)
     } catch (err) {
       setExamError(extractApiError(err, 'Gagal menerbitkan ujian.'))
     } finally {
       setExamSaving(false)
+    }
+  }
+
+  const [togglingReviewId, setTogglingReviewId] = useState(null)
+  const handleToggleReview = async (examItem) => {
+    if (!examItem?.id) return
+    setTogglingReviewId(examItem.id)
+    setExamError('')
+    setExamSuccess('')
+    try {
+      const res = await toggleExamReview(examItem.id)
+      const nextVal = Boolean(res.data?.data?.allow_review)
+      setExams((prev) => prev.map((x) => (x.id === examItem.id ? { ...x, allow_review: nextVal } : x)))
+      setExamSuccess(res.data?.message || (nextVal ? 'Review jawaban diizinkan untuk siswa.' : 'Review jawaban ditutup.'))
+    } catch (err) {
+      setExamError(extractApiError(err, 'Gagal mengubah izin review siswa.'))
+    } finally {
+      setTogglingReviewId(null)
     }
   }
 
@@ -951,10 +1047,10 @@ export default function TutorClass() {
     setExportError('')
     try {
       const res = await exportResults(selClassId, filterExamId || undefined)
-      const url = URL.createObjectURL(new Blob([res.data]))
+      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
       const a = document.createElement('a')
       a.href = url
-      a.download = `results-class-${selClassId}.csv`
+      a.download = `rekap-nilai-kelas-${selClassId}.xlsx`
       a.click()
       URL.revokeObjectURL(url)
     } catch (err) {
@@ -964,8 +1060,23 @@ export default function TutorClass() {
     }
   }
 
+  const handleSelectClass = (c) => {
+    setSelClassId(c.id)
+    setSelCsId(c.subjects?.[0]?.cs_id ?? null)
+    setSelExamId(null)
+    setShowNewExam(false)
+    setMatError('')
+    setMatSuccess('')
+  }
+
   return (
-    <TutorLayout lang={lang} setLang={setLang}>
+    <TutorLayout
+      lang={lang}
+      setLang={setLang}
+      classes={classes}
+      selClassId={selClassId}
+      onSelectClass={handleSelectClass}
+    >
       <div className="p-6 flex flex-col gap-6">
 
         {/* ── Page header ───────────────────────────────────────────────── */}
@@ -999,32 +1110,6 @@ export default function TutorClass() {
           </div>
         ) : (
           <>
-            {/* Class tabs when multiple classes */}
-            {classes.length > 1 && (
-              <div className="flex flex-wrap gap-2">
-                {classes.map((c) => (
-                  <button
-                    key={c.id}
-                    type="button"
-                    onClick={() => {
-                      setSelClassId(c.id)
-                      setSelCsId(c.subjects?.[0]?.cs_id ?? null)
-                      setSelExamId(null)
-                      setMatError('')
-                      setMatSuccess('')
-                    }}
-                    className={`h-11 px-4 rounded-[10px] font-bold text-sm transition cursor-pointer border ${
-                      c.id === selClassId
-                        ? 'bg-[#0D47A1] text-white border-[#0D47A1]'
-                        : 'bg-white text-[#1F2937] border-[#C7C7CF] hover:border-[#0D47A1]'
-                    }`}
-                  >
-                    {c.name}
-                  </button>
-                ))}
-              </div>
-            )}
-
             {/* Class header & subject selector */}
             {selClass && (
               <div className="flex flex-col gap-2">
@@ -1265,14 +1350,38 @@ export default function TutorClass() {
                             {isPDF ? 'PDF' : kind === 'VIDEO' ? 'Video' : kind}
                           </span>
                           <div className="flex-1 min-w-[200px] flex flex-col gap-0.5">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="font-bold text-[15px]">{m.title}</span>
-                              {m.week_number && (
-                                <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0]">
-                                  {lang === 'id' ? `Minggu ${String(m.week_number).padStart(2, '0')}` : `Week #${m.week_number}`}
-                                </span>
-                              )}
-                            </div>
+                            {editMatId === m.id ? (
+                              <div className="flex items-center gap-2">
+                                <input
+                                  value={editMatTitle}
+                                  onChange={(e) => setEditMatTitle(e.target.value)}
+                                  className="h-9 flex-1 border border-[#0D47A1] rounded-lg px-2.5 text-sm font-semibold text-[#1F2937] focus:outline-none"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveMaterialTitle(m.id)}
+                                  className="h-9 px-3 rounded-lg bg-[#0D47A1] text-white text-xs font-bold border-0 cursor-pointer"
+                                >
+                                  {lang === 'id' ? 'Simpan' : 'Save'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditMatId(null)}
+                                  className="h-9 px-2.5 rounded-lg bg-[#F3F4F6] text-[#374151] text-xs font-bold border-0 cursor-pointer"
+                                >
+                                  {lang === 'id' ? 'Batal' : 'Cancel'}
+                                </button>
+                              </div>
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-2">
+                                <span className="font-bold text-[15px]">{m.title}</span>
+                                {m.week_number && (
+                                  <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0]">
+                                    {lang === 'id' ? `Minggu ${String(m.week_number).padStart(2, '0')}` : `Week #${m.week_number}`}
+                                  </span>
+                                )}
+                              </div>
+                            )}
                             <span className="text-[13px] text-[#5F6368]">
                               {[m.file_size_label, fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
                             </span>
@@ -1288,6 +1397,21 @@ export default function TutorClass() {
                               <option key={w} value={w}>{lang === 'id' ? `Minggu ${String(w).padStart(2, '0')}` : `Week #${w}`}</option>
                             ))}
                           </select>
+                          <button
+                            type="button"
+                            onClick={() => { setEditMatId(m.id); setEditMatTitle(m.title) }}
+                            className="h-9 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-xs cursor-pointer hover:bg-[#F3F6FA] transition"
+                          >
+                            {lang === 'id' ? 'Edit' : 'Edit'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => openProtectedMaterial(m).catch((e) => setMatError(e.message))}
+                            className="h-9 px-3 rounded-lg border border-[#0D47A1] bg-[#EEF4FF] text-[#0D47A1] font-bold text-xs cursor-pointer hover:bg-[#DCE9FF] transition flex items-center gap-1"
+                            title={lang === 'id' ? 'Buka & cek materi' : 'Open & preview material'}
+                          >
+                            {lang === 'id' ? 'Buka' : 'Open'}
+                          </button>
                           <button
                             type="button"
                             aria-label={`${t.more}: ${m.title}`}
@@ -1362,6 +1486,17 @@ export default function TutorClass() {
                           <span className={`flex-none text-[12px] font-bold px-2.5 py-1.5 rounded-full ${STATUS_STYLE[status] ?? STATUS_STYLE.draft}`}>
                             {t.statusLabels[status] ?? status}
                           </span>
+                          <button
+                            type="button"
+                            onClick={(ev) => { ev.stopPropagation(); handleDeleteExam(e.id) }}
+                            title={lang === 'id' ? 'Hapus ujian/quiz' : 'Delete exam/quiz'}
+                            aria-label={`Delete ${e.title}`}
+                            className="w-9 h-9 rounded-lg border border-[#E6E6EA] bg-white cursor-pointer flex items-center justify-center hover:bg-[#FDE7E5] hover:border-[#B42318] hover:text-[#B42318] transition text-[#5F6368]"
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true">
+                              <path d="M3 6h18 M19 6l-1 14H6L5 6 M10 11v6 M14 11v6 M9 6V4h6v2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                          </button>
                         </div>
                       )
                     })
@@ -1525,6 +1660,23 @@ export default function TutorClass() {
                     )}
 
                     <div className="flex flex-wrap gap-2.5 justify-end">
+                      {selExam && (
+                        <button
+                          type="button"
+                          onClick={() => handleToggleReview(selExam)}
+                          disabled={togglingReviewId === selExam.id}
+                          className={`h-11 px-4 rounded-[10px] font-bold text-sm cursor-pointer flex items-center gap-2 transition disabled:opacity-60 border ${
+                            selExam.allow_review
+                              ? 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] hover:bg-[#D1FAE5]'
+                              : 'bg-white border-[#C7C7CF] text-[#374151] hover:border-[#0D47A1]'
+                          }`}
+                          title={lang === 'id' ? 'Persetujuan tutor untuk menampilkan review soal & jawaban di siswa' : 'Approve showing answer review to students'}
+                        >
+                          {selExam.allow_review
+                            ? (lang === 'id' ? '✓ Review Siswa Diizinkan' : '✓ Student Review Allowed')
+                            : (lang === 'id' ? 'Izinkan Review Siswa' : 'Allow Student Review')}
+                        </button>
+                      )}
                       <button
                         type="button"
                         onClick={handleSaveDraft}
@@ -1534,20 +1686,26 @@ export default function TutorClass() {
                         <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
                           <path d="M5 3h11l5 5v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z M7 3v5h8 M7 21v-7h10v7" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
-                        {examSaving ? t.saving : t.saveDraft}
+                        {examSaving
+                          ? t.saving
+                          : isPublished
+                            ? (lang === 'id' ? 'Simpan perubahan' : 'Save changes')
+                            : t.saveDraft}
                       </button>
-                      <button
-                        type="button"
-                        onClick={handlePublishExam}
-                        disabled={!canPublish || examSaving}
-                        className="h-11 px-[18px] rounded-[10px] border-0 font-bold text-sm cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed bg-[#0D47A1] text-white hover:bg-[#0a3880]"
-                      >
-                        {t.publishExamBtn}
-                      </button>
+                      {!isPublished && (
+                        <button
+                          type="button"
+                          onClick={handlePublishExam}
+                          disabled={!canPublish || examSaving}
+                          className="h-11 px-[18px] rounded-[10px] border-0 font-bold text-sm cursor-pointer transition disabled:opacity-50 disabled:cursor-not-allowed bg-[#0D47A1] text-white hover:bg-[#0a3880]"
+                        >
+                          {t.publishExamBtn}
+                        </button>
+                      )}
                     </div>
 
                     {/* Bank Soal / Question Editor */}
-                    {selExamId && (
+                    {(selExamId || showNewExam) && (
                       <div className="mt-2 pt-5 border-t border-[#E6E6EA] flex flex-col gap-4">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <h3 className="m-0 text-[16px] font-extrabold text-[#111827]">
@@ -1998,6 +2156,26 @@ export default function TutorClass() {
                       <option key={e.id} value={e.id}>{e.title}</option>
                     ))}
                   </select>
+                  {(() => {
+                    const filteredExamObj = filterExamId ? exams.find((x) => String(x.id) === String(filterExamId)) : null
+                    if (!filteredExamObj) return null
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => handleToggleReview(filteredExamObj)}
+                        disabled={togglingReviewId === filteredExamObj.id}
+                        className={`h-11 px-4 rounded-[10px] font-bold text-sm cursor-pointer flex items-center gap-1.5 transition disabled:opacity-60 border ${
+                          filteredExamObj.allow_review
+                            ? 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] hover:bg-[#D1FAE5]'
+                            : 'bg-white border-[#C7C7CF] text-[#374151] hover:border-[#0D47A1]'
+                        }`}
+                      >
+                        {filteredExamObj.allow_review
+                          ? (lang === 'id' ? '✓ Review Siswa Aktif' : '✓ Review Allowed')
+                          : (lang === 'id' ? 'Izinkan Review Siswa' : 'Allow Student Review')}
+                      </button>
+                    )
+                  })()}
                   <button
                     type="button"
                     onClick={handleExportCsv}
@@ -2062,20 +2240,30 @@ export default function TutorClass() {
                               </td>
                               <td className="px-6 py-3.5 text-right">
                                 {r.result_id && (
-                                  <button
-                                    type="button"
-                                    onClick={() => openGradeModal(r.result_id)}
-                                    disabled={gradeLoading}
-                                    className={`h-8 px-3 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
-                                      needsGrading
-                                        ? 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
-                                        : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
-                                    }`}
-                                  >
-                                    {needsGrading
-                                      ? (lang === 'id' ? 'Koreksi Essay' : 'Grade Essay')
-                                      : (lang === 'id' ? 'Lihat / Edit Koreksi' : 'Review / Edit')}
-                                  </button>
+                                  <div className="inline-flex items-center gap-2 justify-end">
+                                    <button
+                                      type="button"
+                                      onClick={() => openGradeModal(r.result_id)}
+                                      disabled={gradeLoading}
+                                      className={`h-8 px-3 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
+                                        needsGrading
+                                          ? 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
+                                          : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
+                                      }`}
+                                    >
+                                      {needsGrading
+                                        ? (lang === 'id' ? 'Koreksi Essay' : 'Grade Essay')
+                                        : (lang === 'id' ? 'Lihat Jawaban' : 'View Answers')}
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => handleResetStudentResult(r)}
+                                      className="h-8 px-3 rounded-lg text-xs font-bold border border-[#FCA5A5] bg-[#FEF2F2] text-[#B91C1C] cursor-pointer hover:bg-[#FEE2E2] transition"
+                                      title={lang === 'id' ? 'Hapus nilai siswa ini agar bisa mengerjakan ulang' : 'Reset score so student can retake'}
+                                    >
+                                      {lang === 'id' ? 'Reset Nilai' : 'Reset Score'}
+                                    </button>
+                                  </div>
                                 )}
                               </td>
                             </tr>
@@ -2095,10 +2283,16 @@ export default function TutorClass() {
                   <div className="flex items-start justify-between gap-3 border-b border-[#E5E7EB] pb-3">
                     <div>
                       <h3 className="m-0 text-lg font-extrabold text-[#111827]">
-                        {lang === 'id' ? 'Koreksi Jawaban Essay' : 'Grade Essay Answers'}
+                        {gradeModal.essay_questions.length === 0
+                          ? (lang === 'id' ? 'Riwayat Jawaban Siswa' : 'Student Answer Review')
+                          : (lang === 'id' ? 'Koreksi Jawaban Essay' : 'Grade Essay Answers')}
                       </h3>
                       <p className="m-0 text-xs text-[#6B7280] mt-0.5">
-                        {gradeModal.student_name} · {gradeModal.exam_title} · PG Benar: {gradeModal.mcq_correct}/{gradeModal.total_questions}
+                        {gradeModal.student_name} · {gradeModal.exam_title} ·{' '}
+                        {gradeModal.is_graded
+                          ? `${lang === 'id' ? 'Nilai' : 'Score'}: ${gradeModal.score}`
+                          : (lang === 'id' ? 'Menunggu Koreksi' : 'Pending')}{' '}
+                        · PG Benar: {gradeModal.mcq_correct}/{gradeModal.total_questions}
                       </p>
                     </div>
                     <button
@@ -2110,11 +2304,73 @@ export default function TutorClass() {
                     </button>
                   </div>
 
-                  {gradeModal.essay_questions.length === 0 ? (
-                    <p className="m-0 text-sm text-[#6B7280]">
-                      {lang === 'id' ? 'Tidak ada soal essay pada ujian ini.' : 'No essay questions in this exam.'}
-                    </p>
-                  ) : (
+                  {/* Riwayat jawaban PG (tampil untuk semua ujian yang punya PG, terutama PG-only) */}
+                  {(gradeModal.all_questions ?? []).filter((q) => q.question_type !== 'essay').length > 0 && (
+                    <div className="flex flex-col gap-3">
+                      {(gradeModal.all_questions ?? [])
+                        .filter((q) => q.question_type !== 'essay')
+                        .map((q) => {
+                          const answered = q.selected_option_id != null
+                          const badgeCls = !answered
+                            ? 'bg-[#F3F4F6] text-[#4B5563]'
+                            : q.is_correct
+                              ? 'bg-[#E6F4EA] text-[#1E6B3A]'
+                              : 'bg-[#FDE7E5] text-[#B42318]'
+                          const badgeTxt = !answered
+                            ? (lang === 'id' ? 'Kosong' : 'Blank')
+                            : q.is_correct
+                              ? (lang === 'id' ? '✓ Benar' : '✓ Correct')
+                              : (lang === 'id' ? '✕ Salah' : '✕ Wrong')
+
+                          return (
+                            <div key={q.question_id} className="rounded-xl border border-[#E5E7EB] p-4 bg-[#F8FAFC] flex flex-col gap-2.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="text-xs font-extrabold uppercase tracking-wider text-[#4B5563]">
+                                  {lang === 'id' ? `Soal ${q.number}` : `Question ${q.number}`}
+                                </span>
+                                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}`}>
+                                  {badgeTxt}
+                                </span>
+                              </div>
+                              <p className="m-0 text-sm font-bold text-[#111827]">{q.text}</p>
+                              <div className="flex flex-col gap-1.5">
+                                {(q.options ?? []).map((opt) => {
+                                  const isChosen = Number(opt.id) === Number(q.selected_option_id)
+                                  const isKey = Boolean(opt.is_correct)
+                                  let rowCls = 'bg-white border-[#E5E7EB] text-[#374151]'
+                                  if (isChosen && isKey) rowCls = 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] font-semibold'
+                                  else if (isChosen && !isKey) rowCls = 'bg-[#FDE7E5] border-[#B42318] text-[#B42318] font-semibold'
+                                  else if (isKey) rowCls = 'bg-[#F0FDF4] border-[#86EFAC] text-[#166534]'
+
+                                  return (
+                                    <div key={opt.id} className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${rowCls}`}>
+                                      <div className="flex items-center gap-2">
+                                        <span className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center flex-none ${
+                                          isChosen ? 'border-current bg-current' : 'border-[#9CA3AF]'
+                                        }`}>
+                                          {isChosen && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                        </span>
+                                        <span className="font-mono font-bold">{opt.letter}.</span>
+                                        <span>{opt.text}</span>
+                                      </div>
+                                      <span className="text-[11px] font-bold flex-none">
+                                        {isChosen && isKey ? (lang === 'id' ? 'Jawaban Siswa ✓' : 'Student ✓')
+                                          : isChosen && !isKey ? (lang === 'id' ? 'Jawaban Siswa ✕' : 'Student ✕')
+                                          : isKey ? (lang === 'id' ? 'Kunci ✓' : 'Key ✓')
+                                          : ''}
+                                      </span>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            </div>
+                          )
+                        })}
+                    </div>
+                  )}
+
+                  {/* Bagian koreksi essay — hanya tampil jika ujian memang memiliki soal essay */}
+                  {gradeModal.essay_questions.length > 0 && (
                     <div className="flex flex-col gap-3">
                       {gradeModal.essay_questions.map((eq, idx) => (
                         <div key={eq.question_id} className="rounded-xl border border-[#E5E7EB] p-4 bg-[#FAFAFB] flex flex-col gap-2">
@@ -2156,40 +2412,45 @@ export default function TutorClass() {
                     </div>
                   )}
 
-                  <div className="border-t border-[#E5E7EB] pt-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <label className="text-xs font-bold text-[#374151]" htmlFor="custom-score">
-                        {lang === 'id' ? 'Nilai Akhir (opsional):' : 'Final Score (optional):'}
-                      </label>
-                      <input
-                        id="custom-score"
-                        type="number"
-                        min={0}
-                        max={100}
-                        placeholder={String(Math.round(((gradeModal.mcq_correct + gradeModal.essay_questions.filter((e) => e.is_correct).length) / Math.max(1, gradeModal.total_questions)) * 100))}
-                        value={customScore}
-                        onChange={(e) => setCustomScore(e.target.value)}
-                        className="w-24 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm font-mono"
-                      />
+                  {gradeModal.essay_questions.length > 0 ? (
+                    <div className="border-t border-[#E5E7EB] pt-3 flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-[#374151]">
+                          {lang === 'id' ? 'Nilai Akhir:' : 'Final Score:'}
+                        </span>
+                        <span className="px-3 py-1.5 rounded-lg bg-[#EEF4FF] text-[#0D47A1] text-sm font-mono font-bold">
+                          {Math.round(((gradeModal.mcq_correct + gradeModal.essay_questions.filter((e) => e.is_correct).length) / Math.max(1, gradeModal.total_questions)) * 100)}
+                        </span>
+                      </div>
+                      <div className="flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setGradeModal(null)}
+                          className="h-10 px-4 rounded-xl border border-[#D1D5DB] bg-white text-[#374151] font-bold text-xs cursor-pointer"
+                        >
+                          {lang === 'id' ? 'Batal' : 'Cancel'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveEssayGrade}
+                          disabled={gradeSaving}
+                          className="h-10 px-5 rounded-xl bg-[#0D47A1] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0a3880] disabled:opacity-60"
+                        >
+                          {gradeSaving ? t.saving : (lang === 'id' ? 'Simpan & Terbitkan Nilai' : 'Save & Publish Grade')}
+                        </button>
+                      </div>
                     </div>
-                    <div className="flex gap-2">
+                  ) : (
+                    <div className="border-t border-[#E5E7EB] pt-3 flex justify-end">
                       <button
                         type="button"
                         onClick={() => setGradeModal(null)}
-                        className="h-10 px-4 rounded-xl border border-[#D1D5DB] bg-white text-[#374151] font-bold text-xs cursor-pointer"
+                        className="h-10 px-5 rounded-xl bg-[#0D47A1] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0a3880]"
                       >
-                        {lang === 'id' ? 'Batal' : 'Cancel'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={handleSaveEssayGrade}
-                        disabled={gradeSaving}
-                        className="h-10 px-5 rounded-xl bg-[#0D47A1] text-white font-bold text-xs border-0 cursor-pointer hover:bg-[#0a3880] disabled:opacity-60"
-                      >
-                        {gradeSaving ? t.saving : (lang === 'id' ? 'Simpan & Terbitkan Nilai' : 'Save & Publish Grade')}
+                        {lang === 'id' ? 'Tutup' : 'Close'}
                       </button>
                     </div>
-                  </div>
+                  )}
                 </div>
               </div>
             )}

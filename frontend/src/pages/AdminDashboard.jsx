@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+﻿import { useState, useEffect, useCallback } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import AdminLayout from '../components/layout/AdminLayout'
 import { getDashboard, createSession, getAdminClasses, getAdminTutors, getAdminSubjects, exportPerformance } from '../services/adminService'
@@ -115,7 +115,7 @@ export default function AdminDashboard() {
     try {
       await api.post('/user/dismiss-welcome')
       const updatedUser = { ...user, welcome_shown: true }
-      localStorage.setItem('user', JSON.stringify(updatedUser))
+      sessionStorage.setItem('user', JSON.stringify(updatedUser))
       if (setUser) setUser(updatedUser)
     } catch (err) {
       console.warn('Gagal dismiss welcome modal:', err)

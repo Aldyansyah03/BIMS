@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -72,7 +72,7 @@ export default function VerifyEmail() {
   const [resendError, setResendError] = useState(false)
   const [checkMsg, setCheckMsg] = useState('')
 
-  const activeEmail = emailParam || user?.email || localStorage.getItem('registered_email') || ''
+  const activeEmail = emailParam || user?.email || sessionStorage.getItem('registered_email') || ''
 
   useEffect(() => {
     if (tokenParam && emailParam) {
@@ -105,10 +105,10 @@ export default function VerifyEmail() {
         setMessage(res.data.message || 'Email Anda berhasil diverifikasi!')
 
         if (res.data.data?.token) {
-          localStorage.setItem('token', res.data.data.token)
+          sessionStorage.setItem('token', res.data.data.token)
         }
         if (res.data.data?.user) {
-          localStorage.setItem('user', JSON.stringify(res.data.data.user))
+          sessionStorage.setItem('user', JSON.stringify(res.data.data.user))
           if (setUser) setUser(res.data.data.user)
         }
 
@@ -159,9 +159,9 @@ export default function VerifyEmail() {
       const res = await api.post('/check-email-verified', { email: activeEmail })
       if (res.data?.verified && res.data?.data) {
         const { token, user: verifiedUser } = res.data.data
-        if (token) localStorage.setItem('token', token)
+        if (token) sessionStorage.setItem('token', token)
         if (verifiedUser) {
-          localStorage.setItem('user', JSON.stringify(verifiedUser))
+          sessionStorage.setItem('user', JSON.stringify(verifiedUser))
           if (setUser) setUser(verifiedUser)
         }
         navigate('/payment', { replace: true })

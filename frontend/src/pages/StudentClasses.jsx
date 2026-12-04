@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
+import StudentTimeline from '../components/StudentTimeline'
+import StartExamConfirmModal from '../components/StartExamConfirmModal'
 import { getMyClasses, getMyMaterials } from '../services/studentService'
 import { getStudentExams } from '../services/examService'
 import { useAuth } from '../hooks/useAuth'
@@ -108,23 +110,29 @@ function Spinner() {
 function Divider() { return <div className="border-t border-[#F3F4F6]" /> }
 
 export default function StudentClasses() {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
+  const filterClassId = Number(searchParams.get('class_id') || 0)
   const { lang, setLang } = useLang()
   const t = TEXT[lang]
   const { user } = useAuth()
+  const [pendingStart, setPendingStart] = useState(null)
 
   // classesRaw: [{ id, name, academic_year, subjects: [{ cs_id, subject_name, tutor_name, material_count }] }]
   const { data: classesRaw, loading: classesLoading } = useFetch(getMyClasses)
   const { data: matsRaw,    loading: matsLoading     } = useFetch(() => getMyMaterials(100))
   const { data: examsRaw,   loading: examsLoading    } = useFetch(getStudentExams)
 
-  const classrooms = Array.isArray(classesRaw) ? classesRaw : []
+  const allClassrooms = Array.isArray(classesRaw) ? classesRaw : []
+  const classrooms = filterClassId
+    ? allClassrooms.filter((c) => Number(c.id) === filterClassId)
+    : allClassrooms
   const materials  = Array.isArray(matsRaw)    ? matsRaw    : []
   const exams      = Array.isArray(examsRaw)   ? examsRaw   : []
 
   // Track selected cs_id for material filter & collapsed weeks
   const [activeCsId, setActiveCsId] = useState(null)
   const [collapsedWeeks, setCollapsedWeeks] = useState({})
-  const [searchQ, setSearchQ] = useState('')
 
   // Build flat list of all subjects with color index
   let colorIdx = 0
@@ -147,12 +155,6 @@ export default function StudentClasses() {
         (!e.classroom_subject_id && Number(e.classroom_id) === Number(activeSubject.classroom_id))
       )
     : exams
-
-  const timelineExams = filteredExams.filter((e) => {
-    if (!searchQ.trim()) return true
-    const q = searchQ.toLowerCase()
-    return (e.title ?? '').toLowerCase().includes(q) || (e.subject ?? '').toLowerCase().includes(q)
-  })
 
   // Group materials + exams/quizzes by week_number (LMS weekly structure)
   const weekMap = new Map()
@@ -178,10 +180,41 @@ export default function StudentClasses() {
       <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
 
         {/* Header */}
-        <div className="mb-6">
-          <p className="text-[13px] text-[#9CA3AF] m-0 mb-0.5">{user?.tenant?.name ?? 'BIMS'}</p>
-          <h1 className="m-0 text-[24px] font-extrabold text-[#111827]">{t.title}</h1>
-          <p className="m-0 text-[14px] text-[#6B7280] mt-1">{t.subtitle}</p>
+        <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[13px] text-[#9CA3AF] m-0 mb-0.5">{user?.tenant?.name ?? 'BIMS'}</p>
+            <h1 className="m-0 text-[24px] font-extrabold text-[#111827]">{t.title}</h1>
+            <p className="m-0 text-[14px] text-[#6B7280] mt-1">{t.subtitle}</p>
+          </div>
+          {allClassrooms.length > 1 && (
+            <div className="flex flex-wrap items-center gap-1.5 bg-white border border-[#E5E7EB] p-1 rounded-xl">
+              <button
+                type="button"
+                onClick={() => { setSearchParams({}); setActiveCsId(null) }}
+                className={`h-8 px-3 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
+                  !filterClassId
+                    ? 'bg-[#1565C0] text-white'
+                    : 'bg-transparent text-[#4B5563] hover:text-[#111827]'
+                }`}
+              >
+                {lang === 'id' ? 'Semua Kelas' : 'All Classes'}
+              </button>
+              {allClassrooms.map((cls) => (
+                <button
+                  key={cls.id}
+                  type="button"
+                  onClick={() => { setSearchParams({ class_id: String(cls.id) }); setActiveCsId(null) }}
+                  className={`h-8 px-3 rounded-lg text-xs font-bold border-0 cursor-pointer transition ${
+                    filterClassId === Number(cls.id)
+                      ? 'bg-[#1565C0] text-white'
+                      : 'bg-transparent text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  {cls.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_290px] gap-6 items-start">
@@ -197,116 +230,78 @@ export default function StudentClasses() {
                 <p className="text-[14px] text-[#9CA3AF] m-0">{t.noClass}</p>
               </div>
             ) : (
-              <>
-                {/* Group by classroom */}
-                {classrooms.map(cls => (
-                  <div key={cls.id} className="mb-6">
-                    {/* Classroom heading */}
-                    <div className="flex items-center gap-2 mb-3">
-                      <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{cls.name}</h2>
-                      <span className="text-[12px] text-[#9CA3AF]">· {cls.academic_year}</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
+                {allSubjects.map((s, idx) => {
+                  const { bg, light } = SUBJECT_COLORS[idx % SUBJECT_COLORS.length]
+                  const isActive = activeCsId === s.cs_id
+                  return (
+                    <div
+                      key={s.cs_id}
+                      onClick={() => setActiveCsId(isActive ? null : s.cs_id)}
+                      className={`text-left bg-white rounded-2xl border p-4 flex flex-col gap-3 transition-all cursor-pointer ${
+                        isActive
+                          ? 'border-[#1565C0] shadow-[0_0_0_2px_#1565C020]'
+                          : 'border-[#E5E7EB] hover:shadow-md hover:border-[#C7D2FE]'
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
+                          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                            <path d={getSubjectIcon(s.subject_name)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                        </span>
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold bg-[#F3F4F6] text-[#4B5563] px-2 py-0.5 rounded-md">
+                            {s.classroom_name}
+                          </span>
+                          {isActive && (
+                            <span className="text-[10px] font-bold bg-[#EEF4FF] text-[#1565C0] px-1.5 py-0.5 rounded-full">Filter</span>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex-1">
+                        <p className="m-0 font-extrabold text-[15px] text-[#111827]">{s.subject_name}</p>
+                        <p className="m-0 text-[12px] text-[#6B7280] mt-0.5">
+                          {s.tutor_name ? `${t.tutor}: ${s.tutor_name}` : '—'}
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[#F3F4F6]">
+                        <span className="text-[12px] font-bold" style={{ color: bg }}>
+                          {s.material_count ?? 0} {t.materials}
+                        </span>
+                        <Link
+                          to={`/student/course?cs_id=${s.cs_id}`}
+                          onClick={(ev) => ev.stopPropagation()}
+                          className="inline-flex items-center h-8 px-3 rounded-lg border border-[#1565C0] text-[#1565C0] font-bold text-[12px] no-underline hover:bg-[#1565C0] hover:text-white transition-colors"
+                        >
+                          {t.viewCourse}
+                        </Link>
+                      </div>
                     </div>
-
-                    <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
-                      {(cls.subjects ?? []).map((s, idx) => {
-                        const { bg, light } = SUBJECT_COLORS[idx % SUBJECT_COLORS.length]
-                        const isActive = activeCsId === s.cs_id
-                        return (
-                          <div
-                            key={s.cs_id}
-                            onClick={() => setActiveCsId(isActive ? null : s.cs_id)}
-                            className={`text-left bg-white rounded-2xl border p-4 flex flex-col gap-3 transition-all cursor-pointer ${
-                              isActive
-                                ? 'border-[#1565C0] shadow-[0_0_0_2px_#1565C020]'
-                                : 'border-[#E5E7EB] hover:shadow-md hover:border-[#C7D2FE]'
-                            }`}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
-                                <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                                  <path d={getSubjectIcon(s.subject_name)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                </svg>
-                              </span>
-                              {isActive && (
-                                <span className="text-[10px] font-bold bg-[#EEF4FF] text-[#1565C0] px-1.5 py-0.5 rounded-full">Filter</span>
-                              )}
-                            </div>
-                            <div className="flex-1">
-                              <p className="m-0 font-extrabold text-[14px] text-[#111827]">{s.subject_name}</p>
-                              <p className="m-0 text-[12px] text-[#6B7280] mt-0.5">
-                                {s.tutor_name ? `${t.tutor}: ${s.tutor_name}` : '—'}
-                              </p>
-                            </div>
-                            <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#F3F4F6]">
-                              <span className="text-[12px] font-bold" style={{ color: bg }}>
-                                {s.material_count ?? 0} {t.materials}
-                              </span>
-                              <Link
-                                to={`/student/course?cs_id=${s.cs_id}`}
-                                onClick={(ev) => ev.stopPropagation()}
-                                className="inline-flex items-center h-8 px-3 rounded-lg border border-[#1565C0] text-[#1565C0] font-bold text-[12px] no-underline hover:bg-[#1565C0] hover:text-white transition-colors"
-                              >
-                                {t.viewCourse}
-                              </Link>
-                            </div>
-                          </div>
-                        )
-                      })}
-                    </div>
-                  </div>
-                ))}
-              </>
+                  )
+                })}
+              </div>
             )}
 
             {/* Timeline Card */}
-            <section className="bg-white rounded-2xl border border-[#E5E7EB] p-5 mb-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.timeline}</h2>
-                <input
-                  type="search"
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder={t.searchPh}
-                  className="h-9 px-3 rounded-xl border border-[#E5E7EB] text-[13px] text-[#111827] w-full sm:w-64 focus:outline-none focus:border-[#1565C0]"
-                />
-              </div>
-              {examsLoading ? (
-                <Spinner />
-              ) : timelineExams.length === 0 ? (
-                <p className="m-0 text-[13px] text-[#9CA3AF] py-3">{t.noTimeline}</p>
-              ) : (
-                <div className="flex flex-col divide-y divide-[#F3F4F6]">
-                  {timelineExams.slice(0, 6).map((e) => {
-                    const isQuiz = (e.exam_type ?? 'exam').toLowerCase() === 'quiz'
-                    return (
-                      <div key={e.id} className="py-3 flex flex-wrap items-center justify-between gap-3">
-                        <div className="flex items-center gap-3 min-w-0">
-                          <span className={`flex-none w-12 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
-                            isQuiz ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
-                          }`}>
-                            {isQuiz ? t.badgeQuiz : t.badgeExam}
-                          </span>
-                          <div className="min-w-0">
-                            <Link to={`/student/exam-detail?id=${e.id}`} className="font-bold text-[14px] text-[#111827] no-underline hover:text-[#1565C0] block truncate">
-                              {e.title}
-                            </Link>
-                            <p className="m-0 text-[12px] text-[#9CA3AF] truncate">
-                              {[e.subject, e.closes_at && fmtDate(e.closes_at, lang)].filter(Boolean).join(' · ')}
-                            </p>
-                          </div>
-                        </div>
-                        <Link
-                          to={`/student/exam-detail?id=${e.id}`}
-                          className="flex-none inline-flex items-center h-8 px-3 rounded-lg border border-[#D1D5DB] text-[#374151] font-bold text-[12px] no-underline hover:border-[#1565C0] hover:text-[#1565C0]"
-                        >
-                          {isQuiz ? (lang === 'id' ? 'Buka Quiz' : 'Open Quiz') : (lang === 'id' ? 'Buka Ujian' : 'Open Exam')}
-                        </Link>
-                      </div>
-                    )
-                  })}
-                </div>
-              )}
-            </section>
+            <div className="mb-6">
+              <StudentTimeline
+                exams={filteredExams}
+                loading={examsLoading}
+                lang={lang}
+                onStartExam={(e) => {
+                  const isQuiz = (e.exam_type ?? 'exam').toLowerCase() === 'quiz'
+                  const maxAtt = isQuiz ? Math.max(1, Number(e.max_attempts ?? 1)) : 1
+                  const usedAtt = Number(e.attempts_used ?? 0)
+                  setPendingStart({
+                    ...e,
+                    max_attempts: maxAtt,
+                    attempts_used: usedAtt,
+                    duration_minutes: e.duration_minutes ?? (e.duration_seconds ? Math.round(e.duration_seconds / 60) : 0),
+                  })
+                }}
+              />
+            </div>
 
         {/* Weekly LMS Course Content */}
         <section className="flex flex-col gap-3">
@@ -457,6 +452,17 @@ export default function StudentClasses() {
           </aside>
         </div>
       </div>
+
+      <StartExamConfirmModal
+        exam={pendingStart}
+        lang={lang}
+        onCancel={() => setPendingStart(null)}
+        onConfirm={() => {
+          const targetId = pendingStart?.id
+          setPendingStart(null)
+          if (targetId) navigate(`/student/exam?id=${targetId}`)
+        }}
+      />
     </StudentLayout>
   )
 }

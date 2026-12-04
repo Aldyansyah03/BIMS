@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+﻿import { useState, useEffect } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { usePackages } from '../hooks/usePackages'
@@ -197,13 +197,13 @@ export default function Register() {
       })
 
       if (res.data?.success) {
-        localStorage.setItem('registered_email', form.email)
+        sessionStorage.setItem('registered_email', form.email)
         if (selectedPkgId) {
-          localStorage.setItem('selected_package_id', selectedPkgId.toString())
+          sessionStorage.setItem('selected_package_id', selectedPkgId.toString())
         }
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
-        localStorage.removeItem('last_verification_token')
+        sessionStorage.removeItem('token')
+        sessionStorage.removeItem('user')
+        sessionStorage.removeItem('last_verification_token')
 
         navigate('/verify-email')
       } else {

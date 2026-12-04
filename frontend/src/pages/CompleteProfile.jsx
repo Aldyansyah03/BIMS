@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react'
+﻿import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api, { getImageUrl } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
@@ -191,7 +191,7 @@ export default function CompleteProfile() {
         const updatedUser = res.data.data.user
         const slug = res.data.data.slug || updatedUser?.tenant?.slug
 
-        localStorage.setItem('user', JSON.stringify(updatedUser))
+        sessionStorage.setItem('user', JSON.stringify(updatedUser))
         if (setUser) setUser(updatedUser)
 
         const targetUrl = slug ? `/${slug}/admin/dashboard` : '/admin/dashboard'

@@ -305,6 +305,94 @@ export default function Result() {
           )}
         </div>
         )}
+
+        {/* Review Jawaban Detail — tampil hanya jika tutor sudah menyetujui (allow_review) */}
+        {isGraded && (
+          result.allow_review && Array.isArray(result.review_questions) && result.review_questions.length > 0 ? (
+            <section className="bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="m-0 text-[19px] font-extrabold">
+                  {lang === 'id' ? 'Review Jawaban' : 'Answer Review'}
+                </h2>
+                <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-[#E6F4EA] text-[#1E6B3A]">
+                  {lang === 'id' ? '✓ Disetujui Tutor' : '✓ Approved by Tutor'}
+                </span>
+              </div>
+              <div className="flex flex-col gap-3">
+                {result.review_questions.map((q) => {
+                  const isEssay = q.question_type === 'essay'
+                  const answered = isEssay ? Boolean(q.student_answer?.trim()) : q.selected_option_id != null
+                  const badgeCls = !answered
+                    ? 'bg-[#F3F4F6] text-[#4B5563]'
+                    : q.is_correct
+                      ? 'bg-[#E6F4EA] text-[#1E6B3A]'
+                      : 'bg-[#FDE7E5] text-[#B42318]'
+                  const badgeTxt = !answered
+                    ? t.blank
+                    : q.is_correct ? `✓ ${t.correct}` : `✕ ${t.wrong}`
+
+                  return (
+                    <div key={q.question_id} className="rounded-xl border border-[#E5E7EB] p-4 bg-[#F8FAFC] flex flex-col gap-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-xs font-extrabold uppercase tracking-wider text-[#4B5563]">
+                          {t.q} {q.number}
+                        </span>
+                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${badgeCls}`}>
+                          {badgeTxt}
+                        </span>
+                      </div>
+                      <p className="m-0 text-sm font-bold text-[#111827]">{q.text}</p>
+                      {isEssay ? (
+                        <div className="flex flex-col gap-2">
+                          <div className="p-3 rounded-lg bg-white border border-[#D1D5DB] text-sm text-[#111827] whitespace-pre-wrap">
+                            {q.student_answer || <span className="text-[#9CA3AF] italic">({t.blank})</span>}
+                          </div>
+                          {q.essay_answer_key && (
+                            <p className="m-0 text-xs text-[#1E6B3A] font-semibold">
+                              {lang === 'id' ? 'Kunci / Referensi:' : 'Key / Reference:'} {q.essay_answer_key}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-1.5">
+                          {(q.options ?? []).map((opt) => {
+                            const isChosen = Number(opt.id) === Number(q.selected_option_id)
+                            const isKey = Boolean(opt.is_correct)
+                            let rowCls = 'bg-white border-[#E5E7EB] text-[#374151]'
+                            if (isChosen && isKey) rowCls = 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] font-semibold'
+                            else if (isChosen && !isKey) rowCls = 'bg-[#FDE7E5] border-[#B42318] text-[#B42318] font-semibold'
+                            else if (isKey) rowCls = 'bg-[#F0FDF4] border-[#86EFAC] text-[#166534]'
+
+                            return (
+                              <div key={opt.id} className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${rowCls}`}>
+                                <div className="flex items-center gap-2">
+                                  <span className="font-mono font-bold">{opt.letter}.</span>
+                                  <span>{opt.text}</span>
+                                </div>
+                                <span className="text-[11px] font-bold flex-none">
+                                  {isChosen && isKey ? (lang === 'id' ? 'Jawaban Kamu ✓' : 'Your Answer ✓')
+                                    : isChosen && !isKey ? (lang === 'id' ? 'Jawaban Kamu ✕' : 'Your Answer ✕')
+                                    : isKey ? (lang === 'id' ? 'Kunci ✓' : 'Key ✓')
+                                    : ''}
+                                </span>
+                              </div>
+                            )
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            </section>
+          ) : (
+            <div className="bg-white border border-[#E6E6EA] rounded-[18px] px-6 py-4 text-sm text-[#5F6368]">
+              {lang === 'id'
+                ? 'Review detail soal dan jawaban belum diizinkan oleh tutor untuk ujian ini.'
+                : 'Detailed question & answer review has not been enabled by your tutor yet.'}
+            </div>
+          )
+        )}
       </main>
     </div>
   )

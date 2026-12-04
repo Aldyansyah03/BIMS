@@ -16,6 +16,7 @@ $app = Application::configure(basePath: dirname(__DIR__))
         $middleware->redirectGuestsTo(fn () => null);
         $middleware->alias([
             'role' => \App\Http\Middleware\CheckRole::class,
+            'tenant.active' => \App\Http\Middleware\CheckTenantActive::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

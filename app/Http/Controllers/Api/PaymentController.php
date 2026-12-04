@@ -904,6 +904,81 @@ class PaymentController extends Controller
         ]);
     }
 
+    // 3. Admin Bimbel: Ambil / buat ulang Snap Token untuk invoice yang belum dibayar
+    public function payInvoice(Request $request, $id)
+    {
+        $user = $request->user();
+        $invoice = Invoice::with('subscription.package')
+            ->where('id', $id)
+            ->where(function ($q) use ($user) {
+                if ($user->tenant_id) {
+                    $q->where('tenant_id', $user->tenant_id);
+                }
+                $q->orWhere('user_id', $user->id);
+            })
+            ->firstOrFail();
+
+        if ($invoice->status === 'paid') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invoice ini sudah dibayar.',
+            ], 422);
+        }
+
+        if (!empty($invoice->snap_token) && !str_starts_with((string) $invoice->snap_token, 'mock_snap_')) {
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'snap_token' => $invoice->snap_token,
+                    'invoice_number' => $invoice->invoice_number,
+                    'order_id' => $invoice->invoice_number,
+                ],
+            ]);
+        }
+
+        $newOrderId = 'INV-' . now()->timestamp . '-' . ($user->tenant_id ?? $user->id) . '-' . $invoice->id;
+        $pkgName = $invoice->subscription?->package?->name ?? 'Paket Langganan BIMS';
+
+        try {
+            $snapToken = Snap::getSnapToken([
+                'transaction_details' => [
+                    'order_id' => $newOrderId,
+                    'gross_amount' => (int) $invoice->amount,
+                ],
+                'customer_details' => [
+                    'first_name' => $user->name,
+                    'email' => $user->email,
+                    'phone' => $user->phone ?? '08123456789',
+                ],
+                'item_details' => [[
+                    'id' => 'PKG-' . ($invoice->subscription?->package_id ?? $invoice->id),
+                    'price' => (int) $invoice->amount,
+                    'quantity' => 1,
+                    'name' => substr($pkgName, 0, 50),
+                ]],
+            ]);
+
+            $invoice->update([
+                'invoice_number' => $newOrderId,
+                'snap_token' => $snapToken,
+            ]);
+
+            return response()->json([
+                'success' => true,
+                'data' => [
+                    'snap_token' => $snapToken,
+                    'invoice_number' => $newOrderId,
+                    'order_id' => $newOrderId,
+                ],
+            ]);
+        } catch (\Exception $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Gagal membuat token pembayaran Midtrans: ' . $e->getMessage(),
+            ], 500);
+        }
+    }
+
     // 2. Super Admin: Melihat seluruh tagihan dari semua bimbel
     public function allInvoices(Request $request)
     {

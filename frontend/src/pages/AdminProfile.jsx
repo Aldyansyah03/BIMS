@@ -178,13 +178,17 @@ export default function AdminProfile() {
     setSuccessMsg('')
     setErrorMsg('')
 
-    if (form.password) {
+    if (form.password || form.password_confirmation) {
+      if (!form.password || !form.password_confirmation) {
+        setErrorMsg(lang === 'id' ? 'Isi kedua kolom kata sandi baru dan konfirmasinya.' : 'Please fill in both new password and confirmation fields.')
+        return
+      }
       if (form.password.length < 6) {
-        setErrorMsg('Kata sandi minimal 6 karakter.')
+        setErrorMsg(lang === 'id' ? 'Kata sandi minimal 6 karakter.' : 'Password must be at least 6 characters.')
         return
       }
       if (form.password !== form.password_confirmation) {
-        setErrorMsg('Konfirmasi kata sandi tidak cocok.')
+        setErrorMsg(lang === 'id' ? 'Konfirmasi kata sandi tidak cocok.' : 'Password confirmation does not match.')
         return
       }
     }
@@ -216,7 +220,7 @@ export default function AdminProfile() {
         setSuccessMsg(res.data.message || 'Profil berhasil diperbarui!')
         const updatedUser = res.data.data
         if (updatedUser) {
-          localStorage.setItem('user', JSON.stringify(updatedUser))
+          sessionStorage.setItem('user', JSON.stringify(updatedUser))
           if (setUser) setUser(updatedUser)
         } else if (refreshUser) {
           await refreshUser()

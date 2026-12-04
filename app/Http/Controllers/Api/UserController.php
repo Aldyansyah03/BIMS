@@ -371,8 +371,20 @@ class UserController extends Controller
         }
 
         $userName = $user->name;
+        $userRole = $user->role;
+        $tenantId = $user->tenant_id;
         $user->tokens()->delete();
         $user->delete();
+
+        // Jika yang dihapus adalah satu-satunya admin_bimbel pada tenant, hapus tenant beserta seluruh akun terkait
+        if ($userRole === 'admin_bimbel' && $tenantId) {
+            $hasRemainingAdmin = User::where('tenant_id', $tenantId)
+                ->where('role', 'admin_bimbel')
+                ->exists();
+            if (!$hasRemainingAdmin) {
+                \App\Models\Tenant::where('id', $tenantId)->delete();
+            }
+        }
 
         return response()->json([
             'success' => true,

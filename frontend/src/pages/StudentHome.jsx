@@ -1,10 +1,13 @@
 import { useState, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
+import StartExamConfirmModal from '../components/StartExamConfirmModal'
+import StudentTimeline from '../components/StudentTimeline'
 import { getStudentExams } from '../services/examService'
-import { getMyClasses, getMyMaterials, getTodaySchedule, getMyScores } from '../services/studentService'
+import { getMyClasses, getMyMaterials, getTodaySchedule } from '../services/studentService'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
+import { openProtectedMaterial } from '../utils/openMaterial'
 
 // ── i18n ──────────────────────────────────────────────────────────────────────
 const TEXT = {
@@ -130,21 +133,24 @@ function useFetch(fn) {
 // ═════════════════════════════════════════════════════════════════════════════
 export default function StudentHome() {
   const { lang, setLang } = useLang()
+  const navigate = useNavigate()
   const t = TEXT[lang]
   const { user } = useAuth()
+  const [pendingStart, setPendingStart] = useState(null)
   const [examTypeFilter, setExamTypeFilter] = useState('all')
 
   const { data: examsRaw,     loading: examsLoading     } = useFetch(getStudentExams)
   const { data: classesRaw,   loading: classesLoading   } = useFetch(getMyClasses)
   const { data: materialsRaw, loading: matsLoading      } = useFetch(getMyMaterials)
   const { data: scheduleRaw,  loading: schedLoading     } = useFetch(getTodaySchedule)
-  const { data: scoresRaw,    loading: scoresLoading    } = useFetch(getMyScores)
 
   const exams     = Array.isArray(examsRaw)     ? examsRaw     : []
   const classes   = Array.isArray(classesRaw)   ? classesRaw   : []
   const materials = Array.isArray(materialsRaw) ? materialsRaw : []
   const schedule  = Array.isArray(scheduleRaw)  ? scheduleRaw  : []
-  const scores    = Array.isArray(scoresRaw)    ? scoresRaw    : []
+  const [selectedClassId, setSelectedClassId] = useState('')
+  const activeSidebarClass = classes.find((c) => String(c.id) === String(selectedClassId)) ?? classes[0] ?? null
+  const sidebarSubjects = Array.isArray(activeSidebarClass?.subjects) ? activeSidebarClass.subjects : []
 
   const openExam   = exams.find((e) => e.status === 'open')
   const bimbelName = user?.tenant?.name ?? 'BIMS'
@@ -219,15 +225,19 @@ export default function StudentHome() {
                 </span>
               </div>
             </div>
-            <Link
-              to={`/student/exam?id=${openExam.id}`}
-              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-white text-[#1565C0] font-extrabold text-[13px] no-underline hover:bg-[#F0F7FF] transition-colors shadow-sm flex-none"
+            <button
+              type="button"
+              onClick={() => setPendingStart({
+                ...openExam,
+                duration_minutes: openExam.duration_minutes ?? (openExam.duration_seconds ? Math.round(openExam.duration_seconds / 60) : 0),
+              })}
+              className="inline-flex items-center gap-2 h-10 px-5 rounded-xl bg-white text-[#1565C0] font-extrabold text-[13px] border-0 cursor-pointer hover:bg-[#F0F7FF] transition-colors shadow-sm flex-none"
             >
               {t.startExam}
               <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                 <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
               </svg>
-            </Link>
+            </button>
           </div>
         )}
 
@@ -250,36 +260,97 @@ export default function StudentHome() {
               ) : classes.length === 0 ? (
                 <Empty text={t.noClass} />
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(148px,1fr))] gap-3">
-                  {classes.slice(0, 4).map((c, idx) => {
-                    const { bg, light } = CLASS_COLORS[idx % CLASS_COLORS.length]
-                    const name = c.name ?? c.subject ?? '—'
-                    return (
-                      <Link
-                        key={c.id}
-                        to="/student/classes"
-                        className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col gap-2.5 no-underline text-inherit hover:shadow-md hover:border-[#C7D2FE] transition-all"
-                      >
-                        <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
-                          <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d={getSubjectIcon(name)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                        </span>
-                        <div>
-                          <p className="m-0 font-extrabold text-[14px] text-[#111827] leading-snug">{name}</p>
-                          <p className="m-0 text-[12px] text-[#6B7280] mt-0.5">
-                            {c.tutor_name ? `Tutor: ${c.tutor_name}` : '—'}
-                          </p>
-                        </div>
-                        <span className="text-[12px] font-bold" style={{ color: bg }}>
-                          {c.material_count ?? 0} {t.materials}
-                        </span>
-                      </Link>
-                    )
-                  })}
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3">
+                  {(() => {
+                    const isSingleClass = classes.length === 1
+                    const cards = isSingleClass
+                      ? (() => {
+                          const c = classes[0]
+                          const subs = Array.isArray(c.subjects) ? c.subjects : []
+                          if (subs.length > 0) {
+                            return subs.map((s) => ({
+                              key: `cs-${s.cs_id}`,
+                              title: s.subject_name,
+                              subtitle: c.name,
+                              meta: s.tutor_name ? `Tutor: ${s.tutor_name}` : (lang === 'id' ? 'Belum ada tutor' : 'No tutor yet'),
+                              matCount: s.material_count ?? 0,
+                              to: `/student/course?cs_id=${s.cs_id}`,
+                            }))
+                          }
+                          return [{
+                            key: `cls-${c.id}`,
+                            title: c.name ?? c.subject ?? '—',
+                            subtitle: c.academic_year || '',
+                            meta: lang === 'id' ? 'Belum ada mata pelajaran' : 'No subjects yet',
+                            matCount: 0,
+                            to: `/student/classes?class_id=${c.id}`,
+                          }]
+                        })()
+                      : classes.map((c) => {
+                          const subs = Array.isArray(c.subjects) ? c.subjects : []
+                          const totalMat = subs.reduce((acc, s) => acc + (Number(s.material_count) || 0), 0)
+                          return {
+                            key: `cls-${c.id}`,
+                            title: c.name ?? c.subject ?? '—',
+                            subtitle: c.academic_year || '',
+                            meta: `${subs.length} ${lang === 'id' ? 'mata pelajaran' : 'subjects'}`,
+                            matCount: totalMat,
+                            to: `/student/classes?class_id=${c.id}`,
+                          }
+                        })
+
+                    return cards.slice(0, 6).map((item, idx) => {
+                      const { bg, light } = CLASS_COLORS[idx % CLASS_COLORS.length]
+                      return (
+                        <Link
+                          key={item.key}
+                          to={item.to}
+                          className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col gap-2.5 no-underline text-inherit hover:shadow-md hover:border-[#C7D2FE] transition-all"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
+                              <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
+                                <path d={getSubjectIcon(item.title)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                            </span>
+                            {item.subtitle && (
+                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F3F4F6] text-[#4B5563] truncate">
+                                {item.subtitle}
+                              </span>
+                            )}
+                          </div>
+                          <div>
+                            <p className="m-0 font-extrabold text-[14px] text-[#111827] leading-snug truncate">{item.title}</p>
+                            <p className="m-0 text-[12px] text-[#6B7280] mt-0.5 truncate">{item.meta}</p>
+                          </div>
+                          <span className="text-[12px] font-bold" style={{ color: bg }}>
+                            {item.matCount} {t.materials}
+                          </span>
+                        </Link>
+                      )
+                    })
+                  })()}
                 </div>
               )}
             </section>
+
+            {/* Moodle-style Timeline */}
+            <StudentTimeline
+              exams={exams}
+              loading={examsLoading}
+              lang={lang}
+              onStartExam={(e) => {
+                const isQuiz = (e.exam_type ?? 'exam').toLowerCase() === 'quiz'
+                const maxAtt = isQuiz ? Math.max(1, Number(e.max_attempts ?? 1)) : 1
+                const usedAtt = Number(e.attempts_used ?? 0)
+                setPendingStart({
+                  ...e,
+                  max_attempts: maxAtt,
+                  attempts_used: usedAtt,
+                  duration_minutes: e.duration_minutes ?? (e.duration_seconds ? Math.round(e.duration_seconds / 60) : 0),
+                })
+              }}
+            />
 
             {/* My Exams */}
             <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
@@ -369,7 +440,20 @@ export default function StudentHome() {
                           </svg>
                           {t[`s${status.charAt(0).toUpperCase()}${status.slice(1)}`] ?? status}
                         </span>
-                        {href && (
+                        {status === 'open' ? (
+                          <button
+                            type="button"
+                            onClick={() => setPendingStart({
+                              ...e,
+                              max_attempts: maxAtt,
+                              attempts_used: usedAtt,
+                              duration_minutes: e.duration_minutes ?? (e.duration_seconds ? Math.round(e.duration_seconds / 60) : 0),
+                            })}
+                            className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#1565C0] text-white border-0 cursor-pointer font-bold text-[12px] hover:bg-[#1255A8] transition-colors"
+                          >
+                            {ctaLabel}
+                          </button>
+                        ) : href && (
                           <Link to={href} className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#1565C0] text-white no-underline font-bold text-[12px] hover:bg-[#1255A8] transition-colors">
                             {ctaLabel}
                           </Link>
@@ -399,15 +483,13 @@ export default function StudentHome() {
                   const isPDF   = kind === 'PDF'
                   const isVideo = kind === 'VIDEO'
                   const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
-                  const href    = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
                   return (
                     <div key={m.id}>
                       {idx > 0 && <Divider />}
-                      <a
-                        href={href}
-                        target={href !== '#' ? '_blank' : undefined}
-                        rel="noopener noreferrer"
-                        className="flex items-center gap-3 px-5 py-3.5 no-underline text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
+                      <button
+                        type="button"
+                        onClick={() => openProtectedMaterial(m).catch(() => {})}
+                        className="w-full text-left flex items-center gap-3 px-5 py-3.5 bg-transparent border-0 cursor-pointer text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
                       >
                         <span className={`flex-none w-11 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
                           isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
@@ -421,7 +503,7 @@ export default function StudentHome() {
                         <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
                           <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                         </svg>
-                      </a>
+                      </button>
                     </div>
                   )
                 })
@@ -469,37 +551,53 @@ export default function StudentHome() {
               </div>
             </section>
 
-            {/* Recent Scores */}
+            {/* Daftar Mata Pelajaran */}
             <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.scores}</h2>
-                <Link to="/student/scores" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
+                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">
+                  {lang === 'id' ? 'Daftar Mata Pelajaran' : 'Subjects'}
+                </h2>
+                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline flex-none">
                   {t.viewAll} →
                 </Link>
               </div>
+              {classes.length > 1 && (
+                <div className="px-5 pt-3 pb-1">
+                  <select
+                    aria-label={lang === 'id' ? 'Pilih kelas' : 'Select class'}
+                    value={activeSidebarClass?.id ?? ''}
+                    onChange={(e) => setSelectedClassId(e.target.value)}
+                    className="w-full h-9 rounded-lg border border-[#D1D5DB] bg-[#F8FAFC] px-3 text-xs font-bold text-[#111827] cursor-pointer focus:outline-none focus:border-[#1565C0]"
+                  >
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
               <div className="px-5 py-1">
-                {scoresLoading ? (
+                {classesLoading ? (
                   <Spinner />
-                ) : scores.length === 0 ? (
-                  <Empty text={t.noScores} />
+                ) : sidebarSubjects.length === 0 ? (
+                  <Empty text={lang === 'id' ? 'Belum ada mata pelajaran.' : 'No subjects yet.'} />
                 ) : (
-                  scores.map((r, idx) => (
-                    <div key={r.id ?? r.result_id}>
+                  sidebarSubjects.map((s, idx) => (
+                    <div key={s.cs_id}>
                       {idx > 0 && <Divider />}
                       <Link
-                        to={r.result_id ? `/student/result?id=${r.result_id}` : '#'}
-                        className="flex items-center gap-3 py-3 no-underline text-[#1F2937] hover:opacity-75 transition-opacity"
+                        to={`/student/course?cs_id=${s.cs_id}`}
+                        className="flex items-center justify-between gap-3 py-3 no-underline text-[#1F2937] hover:opacity-80 transition-opacity"
                       >
                         <div className="flex-1 min-w-0">
-                          <p className="m-0 font-semibold text-[13px] text-[#111827] truncate">
-                            {r.exam_title ?? r.name ?? '—'}
+                          <p className="m-0 font-bold text-[13px] text-[#111827] truncate">
+                            {s.subject_name}
                           </p>
-                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
-                            {r.submitted_at ? fmtDate(r.submitted_at, lang) : r.date ?? ''}
+                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5 truncate">
+                            {s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
                           </p>
                         </div>
-                        <span className="font-mono text-[22px] font-extrabold text-[#1565C0] flex-none">
-                          {Math.round(r.score)}
+                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0] flex-none">
+                          {s.material_count ?? 0} {t.materials}
                         </span>
                       </Link>
                     </div>
@@ -510,6 +608,17 @@ export default function StudentHome() {
           </div>
         </div>
       </div>
+
+      <StartExamConfirmModal
+        exam={pendingStart}
+        lang={lang}
+        onCancel={() => setPendingStart(null)}
+        onConfirm={() => {
+          const targetId = pendingStart?.id
+          setPendingStart(null)
+          if (targetId) navigate(`/student/exam?id=${targetId}`)
+        }}
+      />
     </StudentLayout>
   )
 }

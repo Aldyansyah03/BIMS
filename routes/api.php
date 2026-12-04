@@ -6,6 +6,7 @@ use App\Http\Controllers\Api\ClassroomController;
 use App\Http\Controllers\Api\ClassroomSubjectController;
 use App\Http\Controllers\Api\ExamController;
 use App\Http\Controllers\Api\ExamResultController;
+use App\Http\Controllers\Api\LiveClassController;
 use App\Http\Controllers\Api\MaterialController;
 use App\Http\Controllers\Api\PackageController;
 use App\Http\Controllers\Api\PaymentController;
@@ -46,6 +47,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/checkout', [PaymentController::class, 'checkout']);
     Route::post('/checkout/check', [PaymentController::class, 'checkCheckoutStatus']);
     Route::get('/my-invoices', [PaymentController::class, 'myInvoices']);      // Untuk Admin Bimbel
+    Route::post('/invoices/{id}/pay', [PaymentController::class, 'payInvoice']);
     Route::get('/admin/invoices', [PaymentController::class, 'allInvoices']);   // Untuk Super Admin
     
     // Khusus Super Admin (Paket & Approval Bimbel)
@@ -53,6 +55,8 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/tenants', [TenantApprovalController::class, 'index']);
     Route::patch('/admin/tenants/{id}/status', [TenantApprovalController::class, 'updateStatus']);
 
+    // ========== ROUTE OPERASIONAL TENANT (TERKUNCI JIKA LANGGANAN OFF/NONAKTIF) ==========
+    Route::middleware('tenant.active')->group(function () {
     // ========== FITUR PENGGUNA & HAK AKSES (MODUL 2) ==========
     Route::middleware('role:admin_bimbel,super_admin')->group(function () {
         // Format Standard /users
@@ -99,19 +103,10 @@ Route::middleware('auth:sanctum')->group(function () {
             Route::delete('/subjects/{id}', [SubjectController::class, 'destroy']);
 
             // ── Multi-mapel per kelas (classroom_subjects) ──────────────────────
-            // GET  /admin/classrooms/:id/subjects          → list mapel di kelas
-            // POST /admin/classrooms/:id/subjects          → tambah mapel ke kelas
             Route::get('/classrooms/{classroomId}/subjects',  [ClassroomSubjectController::class, 'index']);
             Route::post('/classrooms/{classroomId}/subjects', [ClassroomSubjectController::class, 'store']);
-
-            // PUT    /admin/classroom-subjects/:id          → ganti tutor mapel
-            // DELETE /admin/classroom-subjects/:id          → hapus mapel dari kelas
             Route::put('/classroom-subjects/{id}',    [ClassroomSubjectController::class, 'update']);
             Route::delete('/classroom-subjects/{id}', [ClassroomSubjectController::class, 'destroy']);
-
-            // GET    /admin/classroom-subjects/:id/students        → daftar siswa mapel
-            // POST   /admin/classroom-subjects/:id/students        → tambah siswa ke mapel
-            // DELETE /admin/classroom-subjects/:id/students/:uid   → keluarkan siswa dari mapel
             Route::get('/classroom-subjects/{id}/students',              [ClassroomSubjectController::class, 'students']);
             Route::post('/classroom-subjects/{id}/students',             [ClassroomSubjectController::class, 'addStudents']);
             Route::delete('/classroom-subjects/{id}/students/{userId}',  [ClassroomSubjectController::class, 'removeStudent']);
@@ -152,6 +147,21 @@ Route::middleware('auth:sanctum')->group(function () {
 
     Route::get('/schedules', [ScheduleController::class, 'index']);
     Route::get('/schedules/{id}', [ScheduleController::class, 'show']);
+    Route::get('/materials/{materialId}/file', [MaterialController::class, 'streamFile']);
+
+    // ========== RUANGAN KELAS ONLINE (LIVE CLASSROOM WEBRTC) ==========
+    Route::get('/live-classes', [LiveClassController::class, 'index']);
+    Route::get('/live-classes/{id}', [LiveClassController::class, 'show']);
+    Route::post('/live-classes/{id}/join', [LiveClassController::class, 'join']);
+    Route::post('/live-classes/{id}/heartbeat', [LiveClassController::class, 'heartbeat']);
+    Route::post('/live-classes/{id}/signal', [LiveClassController::class, 'signal']);
+    Route::post('/live-classes/{id}/chat', [LiveClassController::class, 'chat']);
+    Route::post('/live-classes/{id}/leave', [LiveClassController::class, 'leave']);
+    Route::middleware('role:tutor,admin_bimbel,super_admin')->group(function () {
+        Route::post('/live-classes', [LiveClassController::class, 'store']);
+        Route::post('/live-classes/{id}/end', [LiveClassController::class, 'end']);
+        Route::post('/live-classes/{id}/recording', [LiveClassController::class, 'uploadRecording']);
+    });
 
     // ========== FITUR CBT ONLINE & EVALUASI NILAI (MODUL 5 & 6) ==========
     // Khusus Tutor, Admin Bimbel, Super Admin
@@ -197,6 +207,9 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/schedule/today', [\App\Http\Controllers\Api\StudentHelperController::class, 'todaySchedule']);
         // GET /student/scores            → nilai ujian terbaru
         Route::get('/scores', [\App\Http\Controllers\Api\StudentHelperController::class, 'myScores']);
+        // PATCH /student/profile & /student/change-password
+        Route::patch('/profile', [AuthController::class, 'updateStudentProfile']);
+        Route::patch('/change-password', [AuthController::class, 'changePassword']);
     });
 
     // ========== FITUR DISTRIBUSI MATERI & REKAP KELAS TUTOR (MODUL 4 & 6) ==========
@@ -212,6 +225,7 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::get('/classes/{classId}/results/export', [ExamResultController::class, 'exportClassResults']);
         Route::get('/exam-results/{resultId}/essay', [ExamResultController::class, 'getEssaySubmission']);
         Route::post('/exam-results/{resultId}/grade', [ExamResultController::class, 'gradeEssaySubmission']);
+        Route::delete('/exam-results/{resultId}', [ExamResultController::class, 'resetStudentResult']);
 
         // ── Alias tambahan yang dibutuhkan TutorClass.jsx ───────────────────────
         // GET /tutor/classes                      → kelas yang diampu tutor
@@ -224,6 +238,8 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::put('/exams/{examId}', [\App\Http\Controllers\Api\TutorHelperController::class, 'updateExam']);
         // POST /tutor/exams/:examId/publish       → terbitkan ujian
         Route::post('/exams/{examId}/publish', [\App\Http\Controllers\Api\TutorHelperController::class, 'publishExam']);
+        // POST /tutor/exams/:examId/toggle-review → izinkan/tutup review jawaban di siswa
+        Route::post('/exams/{examId}/toggle-review', [\App\Http\Controllers\Api\TutorHelperController::class, 'toggleReview']);
     });
 
     // ========== FITUR DASHBOARD & AUDIT LOG ADMIN (MODUL 6 & 7) ==========
@@ -234,5 +250,6 @@ Route::middleware('auth:sanctum')->group(function () {
         // Audit Trail & Activity Logs (MR-7)
         Route::get('/activity-logs', [ActivityLogController::class, 'index']);
         Route::get('/activity-logs/{id}', [ActivityLogController::class, 'show']);
+    });
     });
 });
