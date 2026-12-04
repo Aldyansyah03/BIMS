@@ -128,6 +128,7 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
   const videoRef = useRef(null)
   const onAudioBlockedRef = useRef(onAudioBlocked)
   const [, setTrackRev] = useState(0)
+  const [hasFrame, setHasFrame] = useState(false)
 
   useEffect(() => {
     onAudioBlockedRef.current = onAudioBlocked
@@ -139,9 +140,17 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
     if (stream && el.srcObject !== stream) {
       el.srcObject = stream
     }
-    if (!stream) return
+    if (!stream) {
+      setHasFrame(false)
+      return
+    }
 
-    const bump = () => setTrackRev((n) => n + 1)
+    const bump = () => {
+      if (!stream.getVideoTracks().some((tr) => tr.readyState === 'live' && !tr.muted && tr.enabled)) {
+        if (!videoRef.current || videoRef.current.videoWidth === 0) setHasFrame(false)
+      }
+      setTrackRev((n) => n + 1)
+    }
     const cleanups = []
     stream.getTracks().forEach((tr) => {
       tr.addEventListener('unmute', bump)
@@ -165,8 +174,20 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
   const videoTracks = stream ? stream.getVideoTracks().filter((tr) => tr.readyState !== 'ended') : []
   const hasVideoTrack = videoTracks.some((tr) => tr.enabled)
   const hasReceivingVideo = !isLocal && videoTracks.some((tr) => tr.readyState === 'live' && !tr.muted)
-  const showVideo = isLocal ? (hasVideoTrack && (isCamOn || isSharing)) : (hasVideoTrack && (isCamOn || isSharing || hasReceivingVideo))
+  const showVideo = isLocal
+    ? (hasVideoTrack && (isCamOn || isSharing))
+    : (hasVideoTrack && (isCamOn || isSharing || hasReceivingVideo) && (hasFrame || hasReceivingVideo))
   const initials = (name || '?').split(' ').slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
+
+  const remoteStatusLabel = (() => {
+    if (isLocal) return t.camOff
+    if (!isCamOn && !isSharing && !hasReceivingVideo) return t.camOff
+    if (connState === 'failed' || connState === 'disconnected') {
+      return 'Jaringan terblokir NAT (butuh TURN / coba WiFi sama)'
+    }
+    if (connState === 'connected' || connState === 'completed') return 'Memuat video…'
+    return 'Menghubungkan video…'
+  })()
 
   useEffect(() => {
     const el = videoRef.current
@@ -192,6 +213,7 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
         onLoadedMetadata={() => {
           const el = videoRef.current
           if (!el) return
+          if (el.videoWidth > 0) setHasFrame(true)
           el.play().catch(() => {
             if (!isLocal) {
               el.muted = true
@@ -200,16 +222,22 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
             }
           })
         }}
+        onPlaying={() => {
+          if (videoRef.current?.videoWidth > 0) setHasFrame(true)
+        }}
+        onResize={() => {
+          if (videoRef.current?.videoWidth > 0) setHasFrame(true)
+        }}
         className={`w-full h-full object-cover transition-opacity duration-150 ${isLocal && !isSharing ? 'scale-x-[-1]' : ''} ${showVideo ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
       />
 
       {!showVideo && (
-        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
           <div className="w-16 h-16 rounded-full bg-[#1565C0] text-white font-extrabold text-[22px] flex items-center justify-center select-none">
             {initials}
           </div>
           <span className="text-[12px] text-slate-400">
-            {!isLocal && connState && connState !== 'connected' ? 'Menghubungkan…' : t.camOff}
+            {remoteStatusLabel}
           </span>
         </div>
       )}
