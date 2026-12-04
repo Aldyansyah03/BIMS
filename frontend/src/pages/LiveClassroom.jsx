@@ -19,12 +19,21 @@ import {
 const DEFAULT_ICE_SERVERS = [
   { urls: 'stun:stun.l.google.com:19302' },
   { urls: 'stun:stun1.l.google.com:19302' },
-  {
-    urls: 'turns:openrelay.metered.ca:443',
-    username: 'openrelayproject',
-    credential: 'openrelayproject',
-  },
+  { urls: 'stun:stun.cloudflare.com:3478' },
 ]
+
+const SOFT_VIDEO_CONSTRAINTS = {
+  facingMode: 'user',
+  width: { ideal: 480 },
+  height: { ideal: 360 },
+  frameRate: { ideal: 20 },
+}
+
+const AUDIO_CONSTRAINTS = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+}
 
 const ICE_SERVERS = {
   iceServers: (() => {
@@ -178,6 +187,7 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
         ref={videoRef}
         autoPlay
         playsInline
+        webkit-playsinline="true"
         muted={isLocal}
         onLoadedMetadata={() => {
           const el = videoRef.current
@@ -260,7 +270,7 @@ function LiveRoom({ sessionId, basePath }) {
   const [camOn, setCamOn]               = useState(true)
   const [handRaised, setHandRaised]     = useState(false)
   const [isSharing, setIsSharing]       = useState(false)
-  const [sideTab, setSideTab]           = useState('chat') // 'chat' | 'participants' | null
+  const [sideTab, setSideTab]           = useState(() => (typeof window !== 'undefined' && window.innerWidth < 768 ? null : 'chat')) // 'chat' | 'participants' | null
   const [chatInput, setChatInput]       = useState('')
   const [sendingChat, setSendingChat]   = useState(false)
   const [chatError, setChatError]       = useState('')
@@ -281,6 +291,7 @@ function LiveRoom({ sessionId, basePath }) {
   const recStreamRef     = useRef(null)
   const recChunksRef     = useRef([])
   const recTimerRef      = useRef(null)
+  const serverIceRef        = useRef(null)
   const peersRef            = useRef({}) // { [peerId]: RTCPeerConnection }
   const remoteMediaRef      = useRef({}) // { [peerId]: MediaStream }
   const pendingIceRef       = useRef({}) // { [peerId]: RTCIceCandidateInit[] }
@@ -336,7 +347,8 @@ function LiveRoom({ sessionId, basePath }) {
   const createPeerConnection = useCallback((peerId, isInitiator = false) => {
     if (peersRef.current[peerId]) return peersRef.current[peerId]
 
-    const pc = new RTCPeerConnection({ ...ICE_SERVERS, iceCandidatePoolSize: 4 })
+    const iceConfig = serverIceRef.current ? { iceServers: serverIceRef.current } : ICE_SERVERS
+    const pc = new RTCPeerConnection({ ...iceConfig, iceCandidatePoolSize: 2 })
     peersRef.current[peerId] = pc
 
     const activeScreenTrack = screenStreamRef.current?.getVideoTracks()[0] ?? null
@@ -352,8 +364,8 @@ function LiveRoom({ sessionId, basePath }) {
           try {
             const params = sender.getParameters()
             if (!params.encodings || params.encodings.length === 0) params.encodings = [{}]
-            params.encodings[0].maxBitrate = 450_000
-            params.encodings[0].maxFramerate = 24
+            params.encodings[0].maxBitrate = 320_000
+            params.encodings[0].maxFramerate = 20
             params.degradationPreference = 'maintain-framerate'
             sender.setParameters(params).catch(() => {})
           } catch { /* ignore */ }
@@ -453,18 +465,21 @@ function LiveRoom({ sessionId, basePath }) {
 
     async function init() {
       let stream = null
-      const audioConstraints = { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      const videoConstraints = { width: { ideal: 640, max: 854 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 24, max: 24 } }
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraints, audio: audioConstraints })
+        stream = await navigator.mediaDevices.getUserMedia({ video: SOFT_VIDEO_CONSTRAINTS, audio: AUDIO_CONSTRAINTS })
       } catch {
         try {
-          stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints })
-          setCamOn(false)
+          // Retry tanpa constraint frameRate/ukuran jika kamera HP menolak soft constraints
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: AUDIO_CONSTRAINTS })
         } catch {
-          setMicOn(false)
-          setCamOn(false)
-          setMediaWarning(t.mediaFallback)
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ audio: AUDIO_CONSTRAINTS })
+            setCamOn(false)
+          } catch {
+            setMicOn(false)
+            setCamOn(false)
+            setMediaWarning(t.mediaFallback)
+          }
         }
       }
 
@@ -485,6 +500,9 @@ function LiveRoom({ sessionId, basePath }) {
         })
         if (!alive) return
         const d = res.data
+        if (Array.isArray(d.ice_servers) && d.ice_servers.length > 0) {
+          serverIceRef.current = d.ice_servers
+        }
         setSession(d.session)
         setParticipants(d.participants ?? [])
         const msgs = d.messages ?? []
@@ -666,11 +684,22 @@ function LiveRoom({ sessionId, basePath }) {
       }
     }
 
-    tick()
-    const timer = setInterval(tick, 1500)
+    let nextTimer = null
+    const scheduleNext = () => {
+      if (cancelled) return
+      const pcs = Object.values(peersRef.current)
+      const allConnected = pcs.length > 0 && pcs.every((p) => p.connectionState === 'connected')
+      const delay = allConnected ? 3500 : 1500
+      nextTimer = setTimeout(async () => {
+        await tick()
+        scheduleNext()
+      }, delay)
+    }
+
+    tick().then(scheduleNext)
     return () => {
       cancelled = true
-      clearInterval(timer)
+      if (nextTimer) clearTimeout(nextTimer)
     }
   }, [loading, ended, error, sessionId, user?.id, createPeerConnection, closePeer])
 
@@ -685,9 +714,12 @@ function LiveRoom({ sessionId, basePath }) {
     const existingTracks = localStreamRef.current?.getVideoTracks().filter((tr) => tr.readyState !== 'ended') ?? []
     if (next && existingTracks.length === 0) {
       try {
-        const camStream = await navigator.mediaDevices.getUserMedia({
-          video: { width: { ideal: 640, max: 854 }, height: { ideal: 360, max: 480 }, frameRate: { ideal: 24, max: 24 } },
-        })
+        let camStream
+        try {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: SOFT_VIDEO_CONSTRAINTS })
+        } catch {
+          camStream = await navigator.mediaDevices.getUserMedia({ video: true })
+        }
         const newTrack = camStream.getVideoTracks()[0]
         if (newTrack) {
           newTrack.contentHint = 'motion'
@@ -1062,10 +1094,10 @@ function LiveRoom({ sessionId, basePath }) {
           </div>
         </main>
 
-        {/* Side Panel */}
+        {/* Side Panel (drawer full-screen di HP, sidebar 320px di desktop) */}
         {sideTab && (
-          <aside className="w-80 flex-none min-h-0 bg-[#1E293B] border-l border-white/10 flex flex-col">
-            <div className="flex border-b border-white/10">
+          <aside className="fixed inset-x-0 top-14 bottom-16 z-30 md:static md:w-80 flex-none min-h-0 bg-[#1E293B] border-l border-white/10 flex flex-col">
+            <div className="flex items-center border-b border-white/10">
               <button
                 type="button"
                 onClick={() => setSideTab('chat')}
@@ -1083,6 +1115,14 @@ function LiveRoom({ sessionId, basePath }) {
                 }`}
               >
                 {t.participants} ({participants.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setSideTab(null)}
+                aria-label="Tutup panel"
+                className="md:hidden px-3.5 py-3 text-[14px] font-bold text-slate-300 border-0 bg-transparent cursor-pointer"
+              >
+                ✕
               </button>
             </div>
 
