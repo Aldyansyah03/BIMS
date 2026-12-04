@@ -16,11 +16,24 @@ import {
   uploadLiveRecording,
 } from '../services/liveClassService'
 
+const DEFAULT_ICE_SERVERS = [
+  { urls: 'stun:stun.l.google.com:19302' },
+  { urls: 'stun:stun1.l.google.com:19302' },
+  {
+    urls: 'turns:openrelay.metered.ca:443',
+    username: 'openrelayproject',
+    credential: 'openrelayproject',
+  },
+]
+
 const ICE_SERVERS = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' },
-  ],
+  iceServers: (() => {
+    try {
+      const envIce = import.meta.env.VITE_ICE_SERVERS
+      if (envIce) return JSON.parse(envIce)
+    } catch { /* fallback */ }
+    return DEFAULT_ICE_SERVERS
+  })(),
 }
 
 const TEXT = {
@@ -102,8 +115,14 @@ const TEXT = {
   },
 }
 
-function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised, isSharing, t }) {
+function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised, isSharing, connState, forceUnmuteTick, onAudioBlocked, t }) {
   const videoRef = useRef(null)
+  const onAudioBlockedRef = useRef(onAudioBlocked)
+  const [, setTrackRev] = useState(0)
+
+  useEffect(() => {
+    onAudioBlockedRef.current = onAudioBlocked
+  }, [onAudioBlocked])
 
   useEffect(() => {
     const el = videoRef.current
@@ -111,18 +130,47 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
     if (stream && el.srcObject !== stream) {
       el.srcObject = stream
     }
+    if (!stream) return
+
+    const bump = () => setTrackRev((n) => n + 1)
+    const cleanups = []
+    stream.getTracks().forEach((tr) => {
+      tr.addEventListener('unmute', bump)
+      tr.addEventListener('mute', bump)
+      tr.addEventListener('ended', bump)
+      cleanups.push(() => {
+        tr.removeEventListener('unmute', bump)
+        tr.removeEventListener('mute', bump)
+        tr.removeEventListener('ended', bump)
+      })
+    })
+    stream.addEventListener('addtrack', bump)
+    stream.addEventListener('removetrack', bump)
+    return () => {
+      stream.removeEventListener('addtrack', bump)
+      stream.removeEventListener('removetrack', bump)
+      cleanups.forEach((fn) => fn())
+    }
   }, [stream])
 
-  const hasVideoTrack = Boolean(stream && stream.getVideoTracks().some((tr) => tr.readyState !== 'ended' && tr.enabled))
-  const showVideo = hasVideoTrack && (isCamOn || isSharing)
+  const videoTracks = stream ? stream.getVideoTracks().filter((tr) => tr.readyState !== 'ended') : []
+  const hasVideoTrack = videoTracks.some((tr) => tr.enabled)
+  const hasReceivingVideo = !isLocal && videoTracks.some((tr) => tr.readyState === 'live' && !tr.muted)
+  const showVideo = isLocal ? (hasVideoTrack && (isCamOn || isSharing)) : (hasVideoTrack && (isCamOn || isSharing || hasReceivingVideo))
   const initials = (name || '?').split(' ').slice(0, 2).map((w) => w[0]?.toUpperCase()).join('')
 
   useEffect(() => {
     const el = videoRef.current
-    if (el && stream && showVideo) {
-      el.play().catch(() => {})
-    }
-  }, [stream, showVideo])
+    if (!el || !stream) return
+    if (!isLocal) el.muted = false
+    el.play().catch((err) => {
+      if (!isLocal && err?.name === 'NotAllowedError') {
+        el.muted = true
+        el.play().catch(() => {})
+        onAudioBlockedRef.current?.()
+      }
+    })
+  }, [stream, showVideo, isLocal, forceUnmuteTick])
 
   return (
     <div className="relative bg-[#1E293B] rounded-2xl overflow-hidden border border-white/10 aspect-video flex items-center justify-center shadow-lg">
@@ -131,15 +179,28 @@ function VideoTile({ stream, name, role, isLocal, isMicOn, isCamOn, isHandRaised
         autoPlay
         playsInline
         muted={isLocal}
-        className={`w-full h-full object-cover ${isLocal && !isSharing ? 'scale-x-[-1]' : ''} ${showVideo ? 'block' : 'hidden'}`}
+        onLoadedMetadata={() => {
+          const el = videoRef.current
+          if (!el) return
+          el.play().catch(() => {
+            if (!isLocal) {
+              el.muted = true
+              el.play().catch(() => {})
+              onAudioBlockedRef.current?.()
+            }
+          })
+        }}
+        className={`w-full h-full object-cover transition-opacity duration-150 ${isLocal && !isSharing ? 'scale-x-[-1]' : ''} ${showVideo ? 'opacity-100' : 'opacity-0 pointer-events-none'}`}
       />
 
       {!showVideo && (
-        <div className="flex flex-col items-center justify-center gap-2">
+        <div className="absolute inset-0 flex flex-col items-center justify-center gap-2">
           <div className="w-16 h-16 rounded-full bg-[#1565C0] text-white font-extrabold text-[22px] flex items-center justify-center select-none">
             {initials}
           </div>
-          <span className="text-[12px] text-slate-400">{t.camOff}</span>
+          <span className="text-[12px] text-slate-400">
+            {!isLocal && connState && connState !== 'connected' ? 'Menghubungkan…' : t.camOff}
+          </span>
         </div>
       )}
 
@@ -191,6 +252,9 @@ function LiveRoom({ sessionId, basePath }) {
   const [participants, setParticipants] = useState([])
   const [messages, setMessages]         = useState([])
   const [remoteStreams, setRemoteStreams] = useState({}) // { [userId]: MediaStream }
+  const [peerStates, setPeerStates]     = useState({}) // { [userId]: string }
+  const [audioBlocked, setAudioBlocked] = useState(false)
+  const [unmuteTick, setUnmuteTick]     = useState(0)
   const [localStream, setLocalStream]   = useState(null)
   const [micOn, setMicOn]               = useState(true)
   const [camOn, setCamOn]               = useState(true)
@@ -210,14 +274,19 @@ function LiveRoom({ sessionId, basePath }) {
   const [error, setError]               = useState('')
   const [loading, setLoading]           = useState(true)
 
-  const localStreamRef   = useRef(null)
-  const screenStreamRef  = useRef(null)
+  const localStreamRef      = useRef(null)
+  const placeholderStreamRef = useRef(null)
+  const screenStreamRef     = useRef(null)
   const recorderRef      = useRef(null)
   const recStreamRef     = useRef(null)
   const recChunksRef     = useRef([])
   const recTimerRef      = useRef(null)
-  const peersRef         = useRef({}) // { [peerId]: RTCPeerConnection }
-  const pendingIceRef    = useRef({}) // { [peerId]: RTCIceCandidateInit[] }
+  const peersRef            = useRef({}) // { [peerId]: RTCPeerConnection }
+  const remoteMediaRef      = useRef({}) // { [peerId]: MediaStream }
+  const pendingIceRef       = useRef({}) // { [peerId]: RTCIceCandidateInit[] }
+  const outIceQueueRef      = useRef({}) // { [peerId]: RTCIceCandidateInit[] }
+  const outIceTimerRef      = useRef({}) // { [peerId]: number }
+  const failTimerRef        = useRef({}) // { [peerId]: number }
   const afterSignalRef   = useRef(0)
   const afterMsgRef      = useRef(0)
   const participantsKeyRef = useRef('')
@@ -234,12 +303,28 @@ function LiveRoom({ sessionId, basePath }) {
   }, [messages])
 
   const closePeer = useCallback((peerId) => {
+    if (outIceTimerRef.current[peerId]) {
+      clearTimeout(outIceTimerRef.current[peerId])
+      delete outIceTimerRef.current[peerId]
+    }
+    if (failTimerRef.current[peerId]) {
+      clearTimeout(failTimerRef.current[peerId])
+      delete failTimerRef.current[peerId]
+    }
+    delete outIceQueueRef.current[peerId]
     const pc = peersRef.current[peerId]
     if (pc) {
       try { pc.close() } catch { /* ignore */ }
       delete peersRef.current[peerId]
     }
     delete pendingIceRef.current[peerId]
+    delete remoteMediaRef.current[peerId]
+    setPeerStates((prev) => {
+      if (!prev[peerId]) return prev
+      const next = { ...prev }
+      delete next[peerId]
+      return next
+    })
     setRemoteStreams((prev) => {
       if (!prev[peerId]) return prev
       const next = { ...prev }
@@ -276,11 +361,17 @@ function LiveRoom({ sessionId, basePath }) {
       })
     }
 
+    const ensureStream = () => {
+      if (localStreamRef.current) return localStreamRef.current
+      if (!placeholderStreamRef.current) placeholderStreamRef.current = new MediaStream()
+      return placeholderStreamRef.current
+    }
+
     if (activeScreenTrack) {
       activeScreenTrack.contentHint = 'detail'
       pc.addTrack(activeScreenTrack, screenStreamRef.current)
     } else if (isInitiator && !localHasVideo) {
-      pc.addTransceiver('video', { direction: 'sendrecv' })
+      pc.addTransceiver('video', { direction: 'sendrecv', streams: [ensureStream()] })
     }
 
     if (isInitiator && !localHasAudio) {
@@ -288,25 +379,70 @@ function LiveRoom({ sessionId, basePath }) {
     }
 
     pc.ontrack = (event) => {
-      const stream = event.streams?.[0] || new MediaStream([event.track])
-      setRemoteStreams((prev) => ({ ...prev, [peerId]: new MediaStream(stream.getTracks()) }))
+      let ms = remoteMediaRef.current[peerId]
+      if (!ms) {
+        ms = new MediaStream()
+        remoteMediaRef.current[peerId] = ms
+      }
+      const incomingTrack = event.track
+      ms.getTracks()
+        .filter((tr) => tr.kind === incomingTrack.kind && tr.id !== incomingTrack.id)
+        .forEach((oldTr) => ms.removeTrack(oldTr))
+      if (!ms.getTracks().some((tr) => tr.id === incomingTrack.id)) {
+        ms.addTrack(incomingTrack)
+      }
+
+      const publish = () => {
+        setRemoteStreams((prev) => ({ ...prev, [peerId]: new MediaStream(ms.getTracks()) }))
+      }
+      incomingTrack.onunmute = publish
+      publish()
     }
 
     pc.onicecandidate = (event) => {
       if (event.candidate) {
-        sendLiveSignal(sessionId, {
-          to_user_id: peerId,
-          type: 'ice',
-          payload: event.candidate.toJSON(),
-        }).catch(() => {})
+        const cand = event.candidate.toJSON()
+        outIceQueueRef.current[peerId] = [...(outIceQueueRef.current[peerId] ?? []), cand]
+        if (!outIceTimerRef.current[peerId]) {
+          outIceTimerRef.current[peerId] = setTimeout(() => {
+            delete outIceTimerRef.current[peerId]
+            const batch = outIceQueueRef.current[peerId] ?? []
+            outIceQueueRef.current[peerId] = []
+            if (batch.length > 0) {
+              sendLiveSignal(sessionId, {
+                to_user_id: peerId,
+                type: 'ice_batch',
+                payload: batch,
+              }).catch(() => {})
+            }
+          }, 150)
+        }
       }
     }
 
-    pc.onconnectionstatechange = () => {
-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+    const syncState = () => {
+      const st = pc.connectionState || pc.iceConnectionState
+      setPeerStates((prev) => (prev[peerId] === st ? prev : { ...prev, [peerId]: st }))
+      if (st === 'connected' || st === 'completed') {
+        if (failTimerRef.current[peerId]) {
+          clearTimeout(failTimerRef.current[peerId])
+          delete failTimerRef.current[peerId]
+        }
+      } else if (st === 'closed') {
         closePeer(peerId)
+      } else if (st === 'failed') {
+        if (!failTimerRef.current[peerId]) {
+          failTimerRef.current[peerId] = setTimeout(() => {
+            delete failTimerRef.current[peerId]
+            if (peersRef.current[peerId]?.connectionState === 'failed') {
+              closePeer(peerId)
+            }
+          }, 2500)
+        }
       }
     }
+    pc.onconnectionstatechange = syncState
+    pc.oniceconnectionstatechange = syncState
 
     return pc
   }, [sessionId, closePeer])
@@ -434,34 +570,34 @@ function LiveRoom({ sessionId, basePath }) {
           }
         })
 
-        // Deterministic initiator: user_id lebih kecil membuat offer
-        for (const p of activeList) {
-          const peerId = Number(p.user_id)
-          if (peerId === myId) continue
-          if (!peersRef.current[peerId] && myId < peerId) {
-            const pc = createPeerConnection(peerId, true)
-            try {
-              const offer = await pc.createOffer()
-              await pc.setLocalDescription(offer)
-              await sendLiveSignal(sessionId, {
-                to_user_id: peerId,
-                type: 'offer',
-                payload: pc.localDescription.toJSON(),
-              })
-            } catch { /* retry next tick */ }
-          }
-        }
-
-        // Proses incoming signals
+        // Proses incoming signals lebih dulu (termasuk 'rejoin' agar langsung negosiasi ulang bersih)
         const signals = d.signals ?? []
         for (const sig of signals) {
           if (sig.id > afterSignalRef.current) afterSignalRef.current = sig.id
           const fromId = Number(sig.from_user_id)
+
+          if (sig.type === 'rejoin') {
+            closePeer(fromId)
+            continue
+          }
+
           const pc = createPeerConnection(fromId, false)
 
           try {
+            const normalizeDesc = (desc) => {
+              if (!desc?.sdp) return desc
+              let safeSdp = desc.sdp
+                .replace(/\r\n/g, '\n')
+                .replace(/\r/g, '\n')
+                .replace(/msid:- /g, 'msid:bimsstream ')
+                .replace(/^a=msid:-$/gm, 'a=msid:bimsstream')
+                .replace(/\n/g, '\r\n')
+              if (!safeSdp.endsWith('\r\n')) safeSdp += '\r\n'
+              return { type: desc.type, sdp: safeSdp }
+            }
+
             if (sig.type === 'offer') {
-              await pc.setRemoteDescription(new RTCSessionDescription(sig.payload))
+              await pc.setRemoteDescription(new RTCSessionDescription(normalizeDesc(sig.payload)))
               const queued = pendingIceRef.current[fromId] ?? []
               for (const ice of queued) {
                 await pc.addIceCandidate(new RTCIceCandidate(ice))
@@ -477,7 +613,7 @@ function LiveRoom({ sessionId, basePath }) {
               })
             } else if (sig.type === 'answer') {
               if (pc.signalingState === 'have-local-offer') {
-                await pc.setRemoteDescription(new RTCSessionDescription(sig.payload))
+                await pc.setRemoteDescription(new RTCSessionDescription(normalizeDesc(sig.payload)))
                 const queued = pendingIceRef.current[fromId] ?? []
                 for (const ice of queued) {
                   await pc.addIceCandidate(new RTCIceCandidate(ice))
@@ -490,10 +626,42 @@ function LiveRoom({ sessionId, basePath }) {
               } else {
                 pendingIceRef.current[fromId] = [...(pendingIceRef.current[fromId] ?? []), sig.payload]
               }
+            } else if (sig.type === 'ice_batch' && Array.isArray(sig.payload)) {
+              for (const cand of sig.payload) {
+                if (pc.remoteDescription) {
+                  await pc.addIceCandidate(new RTCIceCandidate(cand))
+                } else {
+                  pendingIceRef.current[fromId] = [...(pendingIceRef.current[fromId] ?? []), cand]
+                }
+              }
             }
-          } catch { /* ignore transient signaling error */ }
+          } catch (sigErr) {
+            console.error('[LiveRTC] signal error', sig.type, sigErr)
+          }
         }
-      } catch { /* ignore transient poll error */ } finally {
+
+        // Deterministic initiator: user_id lebih kecil membuat offer
+        for (const p of activeList) {
+          const peerId = Number(p.user_id)
+          if (peerId === myId) continue
+          if (!peersRef.current[peerId] && myId < peerId) {
+            const pc = createPeerConnection(peerId, true)
+            try {
+              const offer = await pc.createOffer()
+              await pc.setLocalDescription(offer)
+              await sendLiveSignal(sessionId, {
+                to_user_id: peerId,
+                type: 'offer',
+                payload: pc.localDescription.toJSON(),
+              })
+            } catch (offerErr) {
+              console.error('[LiveRTC] offer error', offerErr)
+            }
+          }
+        }
+      } catch (pollErr) {
+        console.error('[LiveRTC] poll error', pollErr)
+      } finally {
         tickInFlightRef.current = false
       }
     }
@@ -815,6 +983,15 @@ function LiveRoom({ sessionId, basePath }) {
         </div>
 
         <div className="flex items-center gap-2.5">
+          {audioBlocked && (
+            <button
+              type="button"
+              onClick={() => { setAudioBlocked(false); setUnmuteTick((n) => n + 1) }}
+              className="px-3 py-1 rounded-full bg-amber-400 text-slate-900 text-[11px] font-bold border-0 cursor-pointer hover:bg-amber-300"
+            >
+              🔊 {lang === 'id' ? 'Aktifkan Suara' : 'Unmute Audio'}
+            </button>
+          )}
           {isRecording && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-red-600 text-white font-mono text-[11px] font-bold">
               <span className="w-2 h-2 rounded-full bg-white animate-pulse" />
@@ -876,6 +1053,9 @@ function LiveRoom({ sessionId, basePath }) {
                 isCamOn={p.is_cam_on}
                 isHandRaised={p.is_hand_raised}
                 isSharing={Boolean(p.is_sharing)}
+                connState={peerStates[p.user_id]}
+                forceUnmuteTick={unmuteTick}
+                onAudioBlocked={() => setAudioBlocked(true)}
                 t={t}
               />
             ))}
