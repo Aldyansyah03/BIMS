@@ -5,7 +5,9 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Material;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
 
 class LiveClassController extends Controller
@@ -17,11 +19,37 @@ class LiveClassController extends Controller
 
     private function configuredIceServers(): ?array
     {
+        $jsonIce = env('TURN_ICE_SERVERS');
+        if ($jsonIce) {
+            $decoded = json_decode($jsonIce, true);
+            if (is_array($decoded) && !empty($decoded)) {
+                return $decoded;
+            }
+        }
+
+        $meteredUrl = env('METERED_TURN_API_URL');
+        if ($meteredUrl) {
+            $cached = Cache::remember('bims_metered_ice_servers', 3600, function () use ($meteredUrl) {
+                try {
+                    $resp = Http::timeout(5)->get($meteredUrl);
+                    if ($resp->successful() && is_array($resp->json())) {
+                        return $resp->json();
+                    }
+                } catch (\Throwable $e) {
+                    // Fallback ke STUN default jika API Metered sementara tidak terjangkau
+                }
+                return null;
+            });
+            if (is_array($cached) && !empty($cached)) {
+                return $cached;
+            }
+        }
+
         $turnUrl = env('TURN_URL');
         if (!$turnUrl) {
             return null;
         }
-        $servers = [
+        return [
             ['urls' => 'stun:stun.l.google.com:19302'],
             ['urls' => 'stun:stun.cloudflare.com:3478'],
             array_filter([
@@ -30,7 +58,6 @@ class LiveClassController extends Controller
                 'credential' => env('TURN_CREDENTIAL'),
             ], fn ($v) => $v !== null && $v !== ''),
         ];
-        return $servers;
     }
 
     private function formatSession($row)
