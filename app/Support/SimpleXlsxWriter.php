@@ -27,26 +27,84 @@ class SimpleXlsxWriter
 
     public function toBinary(): string
     {
-        $tmpFile = tempnam(sys_get_temp_dir(), 'bims_xlsx_');
-        $zip = new ZipArchive();
-        $zip->open($tmpFile, ZipArchive::OVERWRITE);
-
-        $zip->addFromString('[Content_Types].xml', $this->contentTypesXml());
-        $zip->addFromString('_rels/.rels', $this->rootRelsXml());
-        $zip->addFromString('xl/workbook.xml', $this->workbookXml());
-        $zip->addFromString('xl/_rels/workbook.xml.rels', $this->workbookRelsXml());
-        $zip->addFromString('xl/styles.xml', $this->stylesXml());
+        $entries = [
+            '[Content_Types].xml'        => $this->contentTypesXml(),
+            '_rels/.rels'                => $this->rootRelsXml(),
+            'xl/workbook.xml'            => $this->workbookXml(),
+            'xl/_rels/workbook.xml.rels' => $this->workbookRelsXml(),
+            'xl/styles.xml'              => $this->stylesXml(),
+        ];
 
         foreach ($this->sheets as $i => $sheet) {
             $idx = $i + 1;
-            $zip->addFromString("xl/worksheets/sheet{$idx}.xml", $this->sheetXml($sheet));
+            $entries["xl/worksheets/sheet{$idx}.xml"] = $this->sheetXml($sheet);
         }
 
-        $zip->close();
-        $bytes = file_get_contents($tmpFile) ?: '';
-        @unlink($tmpFile);
+        if (class_exists(ZipArchive::class)) {
+            $tmpFile = @tempnam(sys_get_temp_dir(), 'bims_xlsx_');
+            if ($tmpFile !== false) {
+                $zip = new ZipArchive();
+                if ($zip->open($tmpFile, ZipArchive::CREATE | ZipArchive::OVERWRITE) === true) {
+                    foreach ($entries as $name => $content) {
+                        $zip->addFromString($name, $content);
+                    }
+                    $zip->close();
+                    $bytes = @file_get_contents($tmpFile);
+                    @unlink($tmpFile);
+                    if (is_string($bytes) && $bytes !== '') {
+                        return $bytes;
+                    }
+                }
+                @unlink($tmpFile);
+            }
+        }
 
-        return $bytes;
+        return $this->buildPurePhpZip($entries);
+    }
+
+    /**
+     * Pure-PHP in-memory ZIP builder (fallback jika ekstensi php-zip tidak tersedia di server).
+     *
+     * @param array<string, string> $entries
+     */
+    private function buildPurePhpZip(array $entries): string
+    {
+        $data = '';
+        $centralDir = '';
+        $offset = 0;
+        $count = 0;
+
+        foreach ($entries as $name => $content) {
+            $crc = crc32($content);
+            $uncLen = strlen($content);
+            $compressed = function_exists('gzdeflate') ? gzdeflate($content, 6) : false;
+            if ($compressed !== false) {
+                $method = 8; // deflate
+                $payload = $compressed;
+            } else {
+                $method = 0; // store
+                $payload = $content;
+            }
+            $compLen = strlen($payload);
+            $nameLen = strlen($name);
+
+            $localHeader = "\x50\x4b\x03\x04"
+                . pack('vvvvvVVVvv', 20, 0, $method, 0, 0, $crc, $compLen, $uncLen, $nameLen, 0)
+                . $name;
+            $data .= $localHeader . $payload;
+
+            $centralHeader = "\x50\x4b\x01\x02"
+                . pack('vvvvvvVVVvvvvvVV', 20, 20, 0, $method, 0, 0, $crc, $compLen, $uncLen, $nameLen, 0, 0, 0, 0, 0, $offset)
+                . $name;
+            $centralDir .= $centralHeader;
+            $offset += strlen($localHeader) + $compLen;
+            $count++;
+        }
+
+        $eocd = "\x50\x4b\x05\x06"
+            . pack('vvvvVVv', 0, 0, $count, $count, strlen($centralDir), $offset, 0);
+
+        return $data . $centralDir . $eocd;
     }
 
     private function colLetter(int $index): string
@@ -63,7 +121,8 @@ class SimpleXlsxWriter
 
     private function esc(string $val): string
     {
-        return htmlspecialchars($val, ENT_XML1 | ENT_QUOTES, 'UTF-8');
+        $clean = preg_replace('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', '', $val) ?? '';
+        return htmlspecialchars($clean, ENT_XML1 | ENT_QUOTES, 'UTF-8');
     }
 
     private function sheetXml(array $sheet): string

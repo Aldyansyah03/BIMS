@@ -509,19 +509,22 @@ class ExamResultController extends Controller
     public function exportClassResults(Request $request, $classId)
     {
         $examId = $request->query('exam_id');
+        $csId   = $request->query('cs_id');
         $classroom = Classroom::find($classId);
         if (!$classroom) {
             return response()->json(['success' => false, 'message' => 'Kelas tidak ditemukan.'], 404);
         }
 
-        // Ambil seluruh siswa kelas
+        // Ambil seluruh siswa kelas / mata pelajaran
         $memberIds = $classroom->students()->pluck('users.id');
         $subjectStudentIds = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
             ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
             ->where('classroom_subjects.classroom_id', $classroom->id)
+            ->when($csId, fn ($q) => $q->where('classroom_subjects.id', (int) $csId))
             ->pluck('classroom_subject_students.user_id');
         $resultUserIds = ExamResult::when($examId, fn ($q) => $q->where('exam_id', $examId))
-            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)))
+            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)
+                ->when($csId, fn ($sq) => $sq->where(fn ($sub) => $sub->where('classroom_subject_id', (int) $csId)->orWhereNull('classroom_subject_id')))))
             ->pluck('user_id');
         $allStudentIds = $memberIds->merge($subjectStudentIds)->merge($resultUserIds)->unique()->values();
         $students = \App\Models\User::whereIn('id', $allStudentIds)->select('id', 'name', 'email')->orderBy('name')->get();
@@ -628,6 +631,7 @@ class ExamResultController extends Controller
         } else {
             $exams = \App\Models\Exam::with('questions.options')
                 ->where('classroom_id', $classroom->id)
+                ->when($csId, fn ($q) => $q->where(fn ($sub) => $sub->where('classroom_subject_id', (int) $csId)->orWhereNull('classroom_subject_id')))
                 ->orderBy('id')
                 ->get();
             $quizzes = $exams->filter(fn ($e) => ($e->exam_type ?? 'exam') === 'quiz')->values();
@@ -770,9 +774,16 @@ class ExamResultController extends Controller
                             $st = !$isGraded ? 'Menunggu' : (($ans && $ans->is_correct) ? 'Benar' : 'Salah');
                         } else {
                             $opts = $q->options->keyBy('id');
-                            $chosen = $ans?->option_id ? $opts->get($ans->option_id) : null;
-                            $ansText = $chosen ? "{$chosen->letter}. {$chosen->text}" : '(Kosong)';
-                            $st = !$chosen ? 'Salah' : ($ans->is_correct ? 'Benar' : 'Salah');
+                            $selIds = ($q->question_type ?? 'multiple_choice') === 'multiple_select'
+                                ? array_map('intval', $ans?->selected_option_ids ?? [])
+                                : ($ans?->option_id ? [(int) $ans->option_id] : []);
+                            $chosenTexts = collect($selIds)
+                                ->map(fn ($oid) => $opts->get($oid))
+                                ->filter()
+                                ->map(fn ($o) => "{$o->letter}. {$o->text}")
+                                ->implode(' | ');
+                            $ansText = $chosenTexts !== '' ? $chosenTexts : '(Kosong)';
+                            $st = $chosenTexts === '' ? 'Salah' : ($ans->is_correct ? 'Benar' : 'Salah');
                         }
 
                         $detailRows[] = [
