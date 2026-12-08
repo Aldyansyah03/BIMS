@@ -196,6 +196,7 @@ class ExamResultController extends Controller
     public function getClassResults(Request $request, $classId)
     {
         $examId = $request->query('exam_id');
+        $csId   = $request->query('cs_id');
         $classroom = Classroom::find($classId);
 
         if (!$classroom) {
@@ -205,14 +206,16 @@ class ExamResultController extends Controller
             ], 404);
         }
 
-        // Ambil seluruh siswa di kelas (via classroom_members, classroom_subject_students, maupun yang sudah memiliki ExamResult di kelas/ujian ini)
+        // Ambil seluruh siswa di kelas/mapel (via classroom_members, classroom_subject_students, maupun yang sudah memiliki ExamResult)
         $memberIds = $classroom->students()->pluck('users.id');
         $subjectStudentIds = \Illuminate\Support\Facades\DB::table('classroom_subject_students')
             ->join('classroom_subjects', 'classroom_subject_students.classroom_subject_id', '=', 'classroom_subjects.id')
             ->where('classroom_subjects.classroom_id', $classroom->id)
+            ->when($csId, fn ($q) => $q->where('classroom_subjects.id', (int) $csId))
             ->pluck('classroom_subject_students.user_id');
         $resultUserIds = ExamResult::when($examId, fn ($q) => $q->where('exam_id', $examId))
-            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)))
+            ->when(!$examId, fn ($q) => $q->whereHas('exam', fn ($eq) => $eq->where('classroom_id', $classroom->id)
+                ->when($csId, fn ($sq) => $sq->where(fn ($sub) => $sub->where('classroom_subject_id', (int) $csId)->orWhereNull('classroom_subject_id')))))
             ->pluck('user_id');
         $allStudentIds = $memberIds->merge($subjectStudentIds)->merge($resultUserIds)->unique()->values();
         $students = \App\Models\User::whereIn('id', $allStudentIds)->select('id', 'name', 'email')->orderBy('name')->get();
@@ -223,27 +226,73 @@ class ExamResultController extends Controller
         if ($examId) {
             $resultsQuery->where('exam_id', $examId);
         } else {
-            $resultsQuery->whereHas('exam', fn ($q) => $q->where('classroom_id', $classroom->id));
+            $resultsQuery->whereHas('exam', fn ($q) => $q->where('classroom_id', $classroom->id)
+                ->when($csId, fn ($sq) => $sq->where(fn ($sub) => $sub->where('classroom_subject_id', (int) $csId)->orWhereNull('classroom_subject_id'))));
         }
-        $examResults = $resultsQuery->get()->unique('user_id')->keyBy('user_id');
+        $allResults = $resultsQuery->get();
 
-        $data = $students->map(function ($student) use ($examResults) {
-            $res = $examResults->get($student->id);
-            $isGraded = $res ? (bool) ($res->is_graded ?? true) : true;
-            $status = !$res ? 'not_taken' : ($isGraded ? 'submitted' : 'needs_grading');
+        if ($examId) {
+            $examResults = $allResults->unique('user_id')->keyBy('user_id');
+            $data = $students->map(function ($student) use ($examResults) {
+                $res = $examResults->get($student->id);
+                $isGraded = $res ? (bool) ($res->is_graded ?? true) : true;
+                $status = !$res ? 'not_taken' : ($isGraded ? 'submitted' : 'needs_grading');
 
-            return [
-                'id'         => $student->id,
-                'result_id'  => $res?->id,
-                'exam_id'    => $res?->exam_id,
-                'exam_title' => $res?->exam?->title,
-                'name'       => $student->name,
-                'email'      => $student->email,
-                'is_graded'  => $res ? $isGraded : null,
-                'status'     => $status,
-                'score'      => ($res && $isGraded) ? (float) $res->score : null,
-            ];
-        });
+                return [
+                    'id'         => $student->id,
+                    'result_id'  => $res?->id,
+                    'exam_id'    => $res?->exam_id,
+                    'exam_title' => $res?->exam?->title,
+                    'name'       => $student->name,
+                    'email'      => $student->email,
+                    'is_graded'  => $res ? $isGraded : null,
+                    'status'     => $status,
+                    'score'      => ($res && $isGraded) ? (float) $res->score : null,
+                ];
+            });
+        } else {
+            // Mode "Semua ujian": tampilkan SELURUH hasil ujian/quiz siswa, plus siswa yang belum pernah mengerjakan
+            $studentsById = $students->keyBy('id');
+            $rows = collect();
+
+            foreach ($allResults as $res) {
+                $stu = $studentsById->get($res->user_id);
+                if (!$stu) {
+                    continue;
+                }
+                $isGraded = (bool) ($res->is_graded ?? true);
+                $rows->push([
+                    'id'         => $stu->id,
+                    'result_id'  => $res->id,
+                    'exam_id'    => $res->exam_id,
+                    'exam_title' => $res->exam?->title,
+                    'name'       => $stu->name,
+                    'email'      => $stu->email,
+                    'is_graded'  => $isGraded,
+                    'status'     => $isGraded ? 'submitted' : 'needs_grading',
+                    'score'      => $isGraded ? (float) $res->score : null,
+                ]);
+            }
+
+            $usersWithResults = $allResults->pluck('user_id')->unique();
+            foreach ($students as $stu) {
+                if (!$usersWithResults->contains($stu->id)) {
+                    $rows->push([
+                        'id'         => $stu->id,
+                        'result_id'  => null,
+                        'exam_id'    => null,
+                        'exam_title' => null,
+                        'name'       => $stu->name,
+                        'email'      => $stu->email,
+                        'is_graded'  => null,
+                        'status'     => 'not_taken',
+                        'score'      => null,
+                    ]);
+                }
+            }
+
+            $data = $rows->values();
+        }
 
         return response()->json([
             'success' => true,
@@ -764,7 +813,10 @@ class ExamResultController extends Controller
             ->latest()
             ->first();
 
-        $usersCount = User::where('tenant_id', $tenantId)->count();
+        // Hanya hitung pengguna yang menggunakan kuota (tutor & siswa), admin_bimbel tidak dihitung
+        $usersCount = User::where('tenant_id', $tenantId)
+            ->whereIn('role', ['tutor', 'siswa'])
+            ->count();
         $limit = $subscription?->package?->max_users ?? 50;
 
         $activeUntil = now()->addMonth()->toDateString();
