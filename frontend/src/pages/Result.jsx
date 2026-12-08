@@ -208,7 +208,7 @@ export default function Result() {
             </div>
           )}
 
-          <div className="flex-1 min-w-[300px] flex flex-col gap-3">
+          <div className="flex-1 min-w-0 w-full sm:min-w-[260px] flex flex-col gap-3">
             <span className={`self-start text-[13px] font-bold px-2.5 py-1.5 rounded-full ${
               isGraded ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#FEF3C7] text-[#92400E]'
             }`}>
@@ -224,7 +224,7 @@ export default function Result() {
             </span>
             {isGraded ? (
               <>
-                <div className="grid grid-cols-3 gap-3 mt-2">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
                   {stats.map((s) => (
                     <div key={s.label} className={s.style}>
                       <span className="font-mono text-[28px] font-semibold">{s.n}</span>
@@ -253,7 +253,7 @@ export default function Result() {
             <h2 id="ov-h" className="m-0 text-[19px] font-extrabold">{t.perQ}</h2>
             {question_results.length > 0 ? (
               <>
-                <div className="grid grid-cols-10 gap-2">
+                <div className="grid grid-cols-5 sm:grid-cols-10 gap-2">
                   {question_results.map((qr, i) => {
                     const isWrong = qr.status === 'wrong'
                     const isBlank = qr.status === 'blank'
@@ -283,7 +283,7 @@ export default function Result() {
 
           {/* Score history */}
           {history.length > 0 && (
-            <section aria-labelledby="hist-h" className="flex-1 min-w-[280px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-3.5">
+            <section aria-labelledby="hist-h" className="flex-1 min-w-0 w-full lg:min-w-[280px] bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
               <h2 id="hist-h" className="m-0 text-[19px] font-extrabold">{t.history}</h2>
               {history.map((h, i) => (
                 <div key={i} className="flex flex-col gap-1.5">

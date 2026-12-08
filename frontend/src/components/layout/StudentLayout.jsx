@@ -65,13 +65,13 @@ export default function StudentLayout({ children, lang, setLang }) {
 
       {/* ── Navbar ── */}
       <header className="sticky top-0 z-40 bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-[1200px] mx-auto px-6 h-[60px] flex items-center gap-3">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[60px] flex items-center gap-3">
 
           {/* Logo bimbel */}
-          <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-3">
+          <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-1 sm:mr-3">
             {tenantLogo ? (
               <img src={tenantLogo} alt={tenantName}
-                className="h-9 w-auto max-w-[130px] object-contain rounded-lg"
+                className="h-9 w-auto max-w-[110px] sm:max-w-[130px] object-contain rounded-lg"
                 onError={(e) => { e.currentTarget.style.display = 'none' }} />
             ) : (
               <span className="h-9 w-9 rounded-lg bg-[#1565C0] text-white font-extrabold text-[15px] flex items-center justify-center flex-none">
@@ -83,8 +83,8 @@ export default function StudentLayout({ children, lang, setLang }) {
             </span>
           </Link>
 
-          {/* Nav links */}
-          <nav aria-label="Student" className="flex items-center gap-0.5 flex-1">
+          {/* Desktop Nav links */}
+          <nav aria-label="Student" className="hidden md:flex items-center gap-0.5 flex-1">
             {navItems.map((item) => {
               const active = item.matchExact
                 ? location.pathname === item.href
@@ -103,6 +103,8 @@ export default function StudentLayout({ children, lang, setLang }) {
               )
             })}
           </nav>
+
+          <div className="flex-1 md:hidden" />
 
           {/* Right: lang toggle + avatar dropdown */}
           <div className="flex items-center gap-2 flex-none">
@@ -186,6 +188,27 @@ export default function StudentLayout({ children, lang, setLang }) {
             </div>
           </div>
         </div>
+
+        {/* Mobile Nav strip */}
+        <nav aria-label="Student Mobile" className="md:hidden border-t border-[#F3F4F6] px-3 py-1.5 flex items-center gap-1 overflow-x-auto bg-white">
+          {navItems.map((item) => {
+            const active = item.matchExact
+              ? location.pathname === item.href
+              : location.pathname.startsWith(item.href)
+            return (
+              <Link key={item.label} to={item.href}
+                className={`flex items-center gap-1.5 h-8 px-3 rounded-lg no-underline text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                  active ? 'bg-[#EEF4FF] text-[#1565C0]' : 'text-[#6B7280] hover:text-[#1F2937] hover:bg-[#F3F6FA]'
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                  <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
       </header>
 
       {/* ── Content ── */}

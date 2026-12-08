@@ -631,7 +631,7 @@ export default function LiveClassroom() {
                     target="_blank"
                     rel="noopener noreferrer"
                     onClick={() => joinLiveClass(s.id).catch(() => {})}
-                    className="font-mono text-[#0D47A1] font-semibold truncate max-w-[320px] hover:underline"
+                    className="font-mono text-[#0D47A1] font-semibold break-all sm:truncate max-w-full sm:max-w-[320px] hover:underline"
                   >
                     {s.zoom_link}
                   </a>
@@ -702,7 +702,7 @@ export default function LiveClassroom() {
 
   return (
     <Layout lang={lang} setLang={setLang}>
-      <div className="p-6 max-w-[1100px] mx-auto flex flex-col gap-6">
+      <div className="p-4 sm:p-6 max-w-[1100px] mx-auto flex flex-col gap-6">
         {/* Page Header */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -777,8 +777,8 @@ export default function LiveClassroom() {
                 />
               </div>
 
-              <div className="grid grid-cols-[1fr_140px] gap-3">
-                <div className="flex flex-col gap-1.5">
+              <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_150px] gap-3">
+                <div className="flex flex-col gap-1.5 min-w-0">
                   <label className="text-[13px] font-bold text-[#1F2937]">{t.targetClass}</label>
                   <select
                     value={form.targetKey}
@@ -847,7 +847,7 @@ export default function LiveClassroom() {
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="flex flex-col gap-1.5">
                   <label className="text-[13px] font-bold text-[#1F2937]">{t.passcode}</label>
                   <input
@@ -969,7 +969,7 @@ export default function LiveClassroom() {
                           href={s.recording_path}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="text-xs font-mono text-[#0D47A1] hover:underline truncate max-w-[460px]"
+                          className="text-xs font-mono text-[#0D47A1] hover:underline break-all sm:truncate max-w-full sm:max-w-[460px]"
                         >
                           {s.recording_path}
                         </a>

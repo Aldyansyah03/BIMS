@@ -280,7 +280,7 @@ export default function AdminDashboard() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-6">
+      <div className="p-4 sm:p-6 flex flex-col gap-6">
 
         {/* ── Page header + plan banner ─────────────────────────────────── */}
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -407,7 +407,7 @@ export default function AdminDashboard() {
           </section>
 
           {/* ── Add session form ─────────────────────────────────────────────── */}
-          <section aria-labelledby="add-h" className="flex-1 min-w-[280px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-3.5">
+          <section aria-labelledby="add-h" className="flex-1 min-w-0 w-full lg:min-w-[300px] bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
             <h2 id="add-h" className="m-0 text-[19px] font-extrabold">{t.addTitle}</h2>
 
             {/* Class */}

@@ -242,7 +242,7 @@ export default function StudentHome() {
         )}
 
         {/* ── Main 2-column grid ── */}
-        <div className="grid grid-cols-[1fr_320px] gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
 
           {/* ══ LEFT ══ */}
           <div className="flex flex-col gap-5 min-w-0">

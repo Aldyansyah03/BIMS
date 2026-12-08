@@ -11,7 +11,7 @@ export default function HowItWorks({ t }) {
         {t.howTitle}
       </h2>
 
-      <ol className="m-0 p-0 list-none grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5">
+      <ol className="m-0 p-0 list-none grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5">
         {t.steps.map((s, i) => (
           <li key={i} className="flex flex-col gap-3 pt-5 border-t-[3px] border-[#0D47A1]">
             <div className="flex items-center justify-between gap-3">

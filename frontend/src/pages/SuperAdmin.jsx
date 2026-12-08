@@ -344,7 +344,7 @@ export default function SuperAdmin() {
               </button>
             </div>
 
-            <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E6E6EA]">
+            <dl className="m-0 grid grid-cols-1 sm:grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E6E6EA]">
               <dt className="text-[#5F6368]">Admin</dt>
               <dd className="m-0 font-semibold">{selectedTenant.owner_name} ({selectedTenant.owner_email})</dd>
               <dt className="text-[#5F6368]">{t.colPlan}</dt>

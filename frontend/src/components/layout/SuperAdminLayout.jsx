@@ -39,17 +39,17 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
   return (
     <div className="h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col overflow-hidden">
       {/* ── Header — floating pill style matching AdminLayout & TutorLayout ── */}
-      <header className="flex-none z-40 px-4 pt-3 pb-2">
-        <div className="bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.06)] px-5 py-2.5 flex items-center gap-4">
+      <header className="flex-none z-40 px-3 sm:px-4 pt-3 pb-2">
+        <div className="bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.06)] px-3 sm:px-5 py-2.5 flex items-center gap-2 sm:gap-4">
           {/* Logo */}
           <Link to="/super-admin" className="flex items-center no-underline flex-none group">
-            <img src="/logo.png" alt="BIMS" className="h-9 w-auto object-contain transition-transform group-hover:scale-105" />
+            <img src="/logo.png" alt="BIMS" className="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105" />
           </Link>
 
-          <span className="w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
+          <span className="hidden sm:block w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
 
           {/* Role / Platform */}
-          <div className="flex items-center gap-2.5 min-w-0">
+          <div className="hidden sm:flex items-center gap-2.5 min-w-0">
             <div className="flex flex-col min-w-0">
               <span className="font-bold text-[14px] text-[#1F2937] truncate leading-tight">BIMS Platform</span>
               <span className="text-[11px] text-[#5F6368] leading-tight font-medium">
@@ -119,7 +119,7 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
       </header>
 
       {/* ── Body: floating sidebar + main ────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden px-4 pb-4 gap-3">
+      <div className="flex flex-1 overflow-hidden px-3 sm:px-4 pb-4 gap-3">
         <nav
           aria-label="Super Admin"
           className="hidden md:flex w-[210px] flex-none bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.04)] p-3 flex-col gap-1 overflow-y-auto"
@@ -145,7 +145,7 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
           })}
         </nav>
 
-        <main className="flex-1 min-w-0 overflow-y-auto p-6">
+        <main className="flex-1 min-w-0 overflow-y-auto p-4 sm:p-6">
           {children}
         </main>
       </div>

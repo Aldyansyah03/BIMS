@@ -26,13 +26,13 @@ export default function Pricing({ t }) {
         </div>
 
         {loading ? (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5">
             {[1, 2, 3].map((i) => (
               <div key={i} className="bg-white/60 rounded-[20px] h-64 animate-pulse" />
             ))}
           </div>
         ) : (
-          <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-5 items-stretch">
+          <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,280px),1fr))] gap-5 items-stretch">
             {packages.map((pkg) => (
               <div
                 key={pkg.id}

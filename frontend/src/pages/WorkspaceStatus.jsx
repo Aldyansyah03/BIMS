@@ -376,7 +376,7 @@ export default function WorkspaceStatus() {
         )}
 
         {/* Status card */}
-        <section className="max-w-[680px] mx-auto w-full bg-white border border-[#E6E6EA] rounded-[22px] p-10 flex flex-col gap-5 items-start">
+        <section className="max-w-[680px] mx-auto w-full bg-white border border-[#E6E6EA] rounded-[22px] p-5 sm:p-10 flex flex-col gap-5 items-start">
           {/* Icon */}
           <span className={`w-16 h-16 rounded-[18px] flex items-center justify-center ${cfg.iconWrap}`}>
             <svg width="32" height="32" viewBox="0 0 24 24" aria-hidden="true">
@@ -402,7 +402,7 @@ export default function WorkspaceStatus() {
           {activeState === 'expired' && (
             <div className="w-full flex flex-col gap-3 p-5 rounded-[14px] bg-[#F3F6FA]">
               <span className="font-extrabold text-[15px]">{t.renewTitle}</span>
-              <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-sm">
+              <dl className="m-0 grid grid-cols-1 sm:grid-cols-[max-content_1fr] gap-x-5 gap-y-1.5 text-sm">
                 <dt className="text-[#5F6368]">{t.plan}</dt>
                 <dd className="m-0 font-bold">
                   {wsStatus?.plan_name ?? '—'}{wsStatus?.plan_price ? ` · ${wsStatus.plan_price}` : ''}

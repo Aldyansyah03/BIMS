@@ -243,9 +243,9 @@ export default function Exam() {
         </div>
       )}
 
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-12 flex flex-wrap gap-8 items-start">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-12 flex flex-col lg:flex-row gap-8 items-start">
         {/* Question area */}
-        <main className="flex-[999_1_560px] min-w-0 flex flex-col gap-6">
+        <main className="w-full min-w-0 lg:flex-1 flex flex-col gap-6">
           <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-sm font-semibold text-[#5F6368]">
               {t.qOf} {curIndex + 1} {t.of} {totalQ}
@@ -358,7 +358,7 @@ export default function Exam() {
         {/* Question grid */}
         <aside
           aria-labelledby="nav-h"
-          className="flex-1 min-w-[260px] p-5 border border-[#E6E6EA] rounded-[18px] bg-[#F7F7F8] flex flex-col gap-4 sticky top-[73px]"
+          className="w-full lg:w-[290px] flex-none p-5 border border-[#E6E6EA] rounded-[18px] bg-[#F7F7F8] flex flex-col gap-4 lg:sticky lg:top-[73px]"
         >
           <div className="flex justify-between items-baseline gap-2">
             <h2 id="nav-h" className="m-0 text-base font-extrabold">{t.questions}</h2>

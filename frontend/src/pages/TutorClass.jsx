@@ -1289,9 +1289,9 @@ export default function TutorClass() {
 
             {/* ── Tab: Materials ─────────────────────────────────────────── */}
             {tab === 'mat' && (
-              <div className="flex flex-wrap gap-5 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,390px)_1fr] gap-5 items-start">
                 {/* Upload form */}
-                <section aria-labelledby="pub-h" className="flex-1 min-w-[320px] bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+                <section aria-labelledby="pub-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
                   <h2 id="pub-h" className="m-0 text-[19px] font-extrabold">{t.publishTitle}</h2>
 
                   {matError && (
@@ -1332,24 +1332,24 @@ export default function TutorClass() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-[1fr_170px] gap-3">
-                    <div className="flex flex-col gap-1.5">
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_150px] gap-3">
+                    <div className="flex flex-col gap-1.5 min-w-0">
                       <label className="text-[13px] font-bold" htmlFor="mat-title">{t.fTitle}</label>
                       <input
                         id="mat-title"
                         value={matTitle}
                         onChange={(e) => setMatTitle(e.target.value)}
                         placeholder={t.titlePh}
-                        className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
+                        className="w-full min-w-0 h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
                       />
                     </div>
-                    <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-col gap-1.5 min-w-0">
                       <label className="text-[13px] font-bold" htmlFor="mat-week">{lang === 'id' ? 'Minggu Ke-' : 'Week #'}</label>
                       <select
                         id="mat-week"
                         value={matWeek}
                         onChange={(e) => setMatWeek(e.target.value)}
-                        className="h-11 border border-[#C7C7CF] rounded-[10px] px-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1] transition"
+                        className="w-full min-w-0 h-11 border border-[#C7C7CF] rounded-[10px] px-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1] transition"
                       >
                         <option value="">{lang === 'id' ? 'Umum' : 'General'}</option>
                         {Array.from({ length: 16 }, (_, i) => i + 1).map((w) => (
@@ -1548,9 +1548,9 @@ export default function TutorClass() {
 
             {/* ── Tab: CBT Exams ─────────────────────────────────────────── */}
             {tab === 'exam' && (
-              <div className="flex flex-wrap gap-5 items-start">
+              <div className="grid grid-cols-1 lg:grid-cols-[minmax(280px,360px)_1fr] gap-5 items-start">
                 {/* Exam list */}
-                <section aria-labelledby="ex-h" className="flex-1 min-w-[280px] bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
+                <section aria-labelledby="ex-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
                   <div className="px-6 py-5 flex items-center justify-between gap-2 border-b border-[#ECECF0]">
                     <h2 id="ex-h" className="m-0 text-[19px] font-extrabold">{t.examsTitle}</h2>
                     <button
@@ -1654,7 +1654,7 @@ export default function TutorClass() {
 
                 {/* Exam editor */}
                 {(selExamId || showNewExam) && (
-                  <section aria-labelledby="ed-h" className="flex-[2_1_480px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+                  <section aria-labelledby="ed-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
                     <h2 id="ed-h" className="m-0 text-[19px] font-extrabold">
                       {selExam ? selExam.title : t.newExam}
                     </h2>
@@ -1675,18 +1675,18 @@ export default function TutorClass() {
                     )}
 
                     {/* Exam form fields */}
-                    <div className="grid grid-cols-1 sm:grid-cols-[1fr_130px_155px] gap-3">
-                      <div className="flex flex-col gap-1.5">
+                    <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_130px_155px] gap-3">
+                      <div className="flex flex-col gap-1.5 min-w-0">
                         <label className="text-[13px] font-bold" htmlFor="exam-title">{t.examTitleLbl}</label>
                         <input
                           id="exam-title"
                           value={examForm.title}
                           onChange={setEF('title')}
                           placeholder={t.examTitlePh}
-                          className="h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
+                          className="w-full min-w-0 h-11 border border-[#C7C7CF] rounded-[10px] px-3 text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition"
                         />
                       </div>
-                      <div className="flex flex-col gap-1.5">
+                      <div className="flex flex-col gap-1.5 min-w-0">
                         <label className="text-[13px] font-bold" htmlFor="exam-type">{lang === 'id' ? 'Tipe' : 'Type'}</label>
                         <select
                           id="exam-type"

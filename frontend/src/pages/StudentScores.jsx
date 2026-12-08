@@ -424,7 +424,7 @@ export default function StudentScores() {
         ) : (
           <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
             {/* Table header */}
-            <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-3 bg-[#F9FAFB] border-b border-[#F3F4F6]">
+            <div className="hidden sm:grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-3 bg-[#F9FAFB] border-b border-[#F3F4F6]">
               <span className="text-[12px] font-semibold text-[#9CA3AF] uppercase tracking-wide">{t.exam}</span>
               <span className="text-[12px] font-semibold text-[#9CA3AF] uppercase tracking-wide w-28 text-right">{t.date}</span>
               <span className="text-[12px] font-semibold text-[#9CA3AF] uppercase tracking-wide w-16 text-right">{t.score}</span>
@@ -443,7 +443,7 @@ export default function StudentScores() {
               return (
                 <div key={r.id ?? r.result_id}>
                   {idx > 0 && <Divider />}
-                  <div className="grid grid-cols-[1fr_auto_auto_auto] items-center gap-4 px-5 py-4 hover:bg-[#F9FAFB] transition-colors">
+                  <div className="flex flex-col sm:grid sm:grid-cols-[1fr_auto_auto_auto] sm:items-center gap-2.5 sm:gap-4 px-4 sm:px-5 py-4 hover:bg-[#F9FAFB] transition-colors">
                     {/* Exam name + badge + subject */}
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">

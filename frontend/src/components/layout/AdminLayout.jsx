@@ -86,15 +86,15 @@ export default function AdminLayout({ children, lang, setLang }) {
     <div className="h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col overflow-hidden">
 
       {/* ── Top header — floating pill style matching landing Navbar ── */}
-      <header className="flex-none z-40 px-4 pt-3 pb-2">
-        <div className="bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.06)] px-5 py-2.5 flex items-center gap-4">
+      <header className="flex-none z-40 px-3 sm:px-4 pt-3 pb-2">
+        <div className="bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.06)] px-3 sm:px-5 py-2.5 flex items-center gap-2 sm:gap-4">
 
           {/* Logo Bimbel (Menggantikan logo default BIMS pada topbar dashboard) */}
           <Link to={`${baseAdmin}/dashboard`} className="flex items-center no-underline flex-none group" title={bimbelName}>
             <img
               src={getImageUrl(user?.tenant?.logo || user?.tenant?.logo_url) || '/logo.png'}
               alt={bimbelName}
-              className="h-9 w-auto max-w-[140px] object-contain rounded-lg transition-transform group-hover:scale-105"
+              className="h-8 sm:h-9 w-auto max-w-[100px] sm:max-w-[140px] object-contain rounded-lg transition-transform group-hover:scale-105"
               onError={(e) => {
                 if (e.currentTarget.src !== window.location.origin + '/logo.png') {
                   e.currentTarget.src = '/logo.png'
@@ -103,10 +103,10 @@ export default function AdminLayout({ children, lang, setLang }) {
             />
           </Link>
 
-          <span className="w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
+          <span className="hidden sm:block w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
 
           {/* Bimbel info */}
-          <div className="flex flex-col min-w-0">
+          <div className="hidden sm:flex flex-col min-w-0">
             <span className="font-bold text-[14px] text-[#1F2937] truncate leading-tight">{bimbelName}</span>
             <span className="text-[11px] text-[#5F6368] leading-tight font-medium">Admin Bimbel</span>
           </div>
@@ -131,7 +131,7 @@ export default function AdminLayout({ children, lang, setLang }) {
             <span className="hidden sm:block text-[13px] font-semibold text-[#1F2937]">{userName}</span>
           </Link>
 
-          <span className="w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
+          <span className="hidden sm:block w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />
 
           {/* Logout */}
           <button
@@ -139,7 +139,7 @@ export default function AdminLayout({ children, lang, setLang }) {
             onClick={handleLogout}
             aria-label={lang === 'id' ? 'Keluar' : 'Log out'}
             title={lang === 'id' ? 'Keluar' : 'Log out'}
-            className="inline-flex items-center gap-1.5 h-9 px-3 text-[#5F6368] font-semibold text-sm rounded-xl hover:bg-[#FDE7E5] hover:text-[#8A1C12] transition cursor-pointer border-0 bg-transparent"
+            className="inline-flex items-center gap-1.5 h-9 px-2.5 sm:px-3 text-[#5F6368] font-semibold text-sm rounded-xl hover:bg-[#FDE7E5] hover:text-[#8A1C12] transition cursor-pointer border-0 bg-transparent"
           >
             <svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
               <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4 M16 17l5-5-5-5 M21 12H9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -147,15 +147,43 @@ export default function AdminLayout({ children, lang, setLang }) {
             <span className="hidden sm:block">{lang === 'id' ? 'Keluar' : 'Log out'}</span>
           </button>
         </div>
+
+        {/* Mobile navigation strip */}
+        <nav aria-label={lang === 'id' ? 'Menu Admin Mobile' : 'Admin Mobile Menu'} className="md:hidden mt-2 bg-white border border-[#E6E6EA] rounded-xl p-1.5 flex items-center gap-1 overflow-x-auto">
+          {navGroups.flatMap((group) => group.items).map((item) => {
+            const targetPath = `${baseAdmin}/${item.path}`
+            const targetHref = `${targetPath}${item.hash || ''}`
+            const pathMatches = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
+            const active = item.hash
+              ? pathMatches && location.hash === item.hash
+              : pathMatches && location.hash !== '#subscription'
+            return (
+              <Link
+                key={item.label}
+                to={targetHref}
+                className={`flex items-center gap-1.5 h-9 px-3 rounded-lg no-underline text-[13px] whitespace-nowrap transition-all ${
+                  active
+                    ? 'bg-[#EEF4FF] text-[#0D47A1] font-bold'
+                    : 'text-[#4A4A55] font-medium hover:bg-[#F3F6FA]'
+                }`}
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                  <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
       </header>
 
       {/* ── Body: sidebar + main ─────────────────────────────────────────── */}
-      <div className="flex flex-1 overflow-hidden px-4 pb-4 gap-3">
+      <div className="flex flex-1 overflow-hidden px-3 sm:px-4 pb-4 gap-3">
 
-        {/* Sidebar */}
+        {/* Desktop Sidebar */}
         <nav
           aria-label={lang === 'id' ? 'Menu Admin' : 'Admin menu'}
-          className="w-[210px] flex-none bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.04)] p-3 flex flex-col gap-1 overflow-y-auto"
+          className="hidden md:flex w-[210px] flex-none bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.04)] p-3 flex-col gap-1 overflow-y-auto"
         >
           {navGroups.map((group, gi) => (
             <div key={gi} className={gi > 0 ? 'mt-2' : ''}>
