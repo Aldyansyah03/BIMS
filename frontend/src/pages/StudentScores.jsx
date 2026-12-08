@@ -317,7 +317,7 @@ export default function StudentScores() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-6 sm:py-7 pb-16">
 
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-4 mb-6">

@@ -294,7 +294,7 @@ export default function AdminDashboard() {
           {/* Plan pill */}
           <div
             id="subscription"
-            className={`flex items-center gap-3 bg-white border rounded-2xl px-4 py-2.5 shadow-[0_2px_8px_rgba(13,71,161,0.05)] transition ${location.hash === '#subscription'
+            className={`flex flex-wrap items-center gap-3 bg-white border rounded-2xl px-4 py-2.5 shadow-[0_2px_8px_rgba(13,71,161,0.05)] transition ${location.hash === '#subscription'
               ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/20'
               : 'border-[#E6E6EA]'
               }`}
@@ -359,9 +359,9 @@ export default function AdminDashboard() {
           })}
         </div>
 
-        <div className="flex flex-wrap gap-5">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)] gap-5 items-start">
           {/* ── Weekly schedule ────────────────────────────────────────────── */}
-          <section aria-labelledby="week-h" className="flex-[2_1_560px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+          <section aria-labelledby="week-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 id="week-h" className="m-0 text-[19px] font-extrabold">{t.weekTitle}</h2>
               {weekRange && <span className="font-mono text-[13px] text-[#5F6368]">{weekRange}</span>}
@@ -407,7 +407,7 @@ export default function AdminDashboard() {
           </section>
 
           {/* ── Add session form ─────────────────────────────────────────────── */}
-          <section aria-labelledby="add-h" className="flex-1 min-w-0 w-full lg:min-w-[300px] bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
+          <section aria-labelledby="add-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
             <h2 id="add-h" className="m-0 text-[19px] font-extrabold">{t.addTitle}</h2>
 
             {/* Class */}

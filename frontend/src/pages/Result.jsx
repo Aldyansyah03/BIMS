@@ -13,9 +13,9 @@ function ResultHeader({ lang, onLangChange }) {
   const homeLabel = lang === 'id' ? 'Kembali ke beranda' : 'Back to home'
   return (
     <header className="bg-white border-b border-[#E6E6EA] sticky top-0 z-40">
-      <div className="max-w-[1100px] mx-auto px-6 py-3 flex flex-wrap items-center gap-3 gap-x-6">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3">
         <Link to="/" className="flex items-center no-underline flex-none">
-          <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain" />
+          <img src="/logo.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain" />
         </Link>
         <div className="flex-1" />
         <div className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-[#F3F6FA]">
@@ -24,7 +24,7 @@ function ResultHeader({ lang, onLangChange }) {
         </div>
         <Link
           to="/student"
-          className="inline-flex items-center gap-2 h-11 px-4 rounded-xl border border-[#1F2937] text-[#1F2937] no-underline font-bold text-sm hover:bg-[#F3F6FA] transition"
+          className="inline-flex items-center gap-1.5 sm:gap-2 h-9 sm:h-11 px-3 sm:px-4 rounded-xl border border-[#1F2937] text-[#1F2937] no-underline font-bold text-xs sm:text-sm hover:bg-[#F3F6FA] transition"
         >
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
             <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -179,11 +179,11 @@ export default function Result() {
     <div className="min-h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937]">
       <ResultHeader lang={lang} onLangChange={setLang} />
 
-      <main className="max-w-[1100px] mx-auto px-6 py-8 pb-14 flex flex-col gap-6">
+      <main className="max-w-[1100px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-14 flex flex-col gap-6">
         {/* Score card */}
         <section
           aria-labelledby="res-h"
-          className="bg-white border border-[#E6E6EA] rounded-[22px] p-8 flex flex-wrap gap-8 items-center"
+          className="bg-white border border-[#E6E6EA] rounded-[22px] p-5 sm:p-8 flex flex-col md:flex-row gap-6 md:gap-8 items-center"
         >
           {isGraded ? (
             <div
@@ -208,7 +208,7 @@ export default function Result() {
             </div>
           )}
 
-          <div className="flex-1 min-w-0 w-full sm:min-w-[260px] flex flex-col gap-3">
+          <div className="w-full md:flex-1 min-w-0 flex flex-col gap-3">
             <span className={`self-start text-[13px] font-bold px-2.5 py-1.5 rounded-full ${
               isGraded ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#FEF3C7] text-[#92400E]'
             }`}>
@@ -216,7 +216,7 @@ export default function Result() {
                 ? t.finalized
                 : (lang === 'id' ? 'Sudah dikumpulkan · menunggu koreksi essay oleh tutor' : 'Submitted · pending tutor essay grading')}
             </span>
-            <h1 id="res-h" className="m-0 text-[32px] font-extrabold tracking-[-0.02em]">
+            <h1 id="res-h" className="m-0 text-[24px] sm:text-[32px] font-extrabold tracking-[-0.02em]">
               {exam_title ?? subject ?? '—'}
             </h1>
             <span className="text-[15px] text-[#4A4A55]">
@@ -247,9 +247,9 @@ export default function Result() {
         </section>
 
         {isGraded && (
-        <div className="flex flex-wrap gap-6 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[2fr_1fr] gap-6 items-start">
           {/* Per-question grid */}
-          <section aria-labelledby="ov-h" className="flex-[2_1_480px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+          <section aria-labelledby="ov-h" className="min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
             <h2 id="ov-h" className="m-0 text-[19px] font-extrabold">{t.perQ}</h2>
             {question_results.length > 0 ? (
               <>
@@ -283,7 +283,7 @@ export default function Result() {
 
           {/* Score history */}
           {history.length > 0 && (
-            <section aria-labelledby="hist-h" className="flex-1 min-w-0 w-full lg:min-w-[280px] bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
+            <section aria-labelledby="hist-h" className="min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
               <h2 id="hist-h" className="m-0 text-[19px] font-extrabold">{t.history}</h2>
               {history.map((h, i) => (
                 <div key={i} className="flex flex-col gap-1.5">
@@ -309,7 +309,7 @@ export default function Result() {
         {/* Review Jawaban Detail — tampil hanya jika tutor sudah menyetujui (allow_review) */}
         {isGraded && (
           result.allow_review && Array.isArray(result.review_questions) && result.review_questions.length > 0 ? (
-            <section className="bg-white border border-[#E6E6EA] rounded-[18px] p-6 flex flex-col gap-4">
+            <section className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="m-0 text-[19px] font-extrabold">
                   {lang === 'id' ? 'Review Jawaban' : 'Answer Review'}

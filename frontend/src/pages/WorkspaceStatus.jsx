@@ -329,9 +329,9 @@ export default function WorkspaceStatus() {
     <div className="min-h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937]">
       {/* Header */}
       <header className="bg-white border-b border-[#E6E6EA] sticky top-0 z-40">
-        <div className="max-w-[1100px] mx-auto px-6 py-3 flex flex-wrap items-center gap-3 gap-x-5">
+        <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3 gap-x-5">
           <Link to="/" className="flex items-center no-underline flex-none">
-            <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain" />
+            <img src="/logo.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain" />
           </Link>
           <div className="flex-1" />
           <div className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-[#F3F6FA]">
@@ -351,7 +351,7 @@ export default function WorkspaceStatus() {
         </div>
       </header>
 
-      <main className="max-w-[1100px] mx-auto px-6 py-8 pb-14 flex flex-col gap-7">
+      <main className="max-w-[1100px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-14 flex flex-col gap-7">
         {/* Tab switcher — hanya untuk prototype / development */}
         {!realStatus && (
           <div role="tablist" aria-label={t.statesAria} className="flex flex-wrap gap-2 items-center">
