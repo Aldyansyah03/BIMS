@@ -159,7 +159,9 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/live-classes/{id}/leave', [LiveClassController::class, 'leave']);
     Route::middleware('role:tutor,admin_bimbel,super_admin')->group(function () {
         Route::post('/live-classes', [LiveClassController::class, 'store']);
+        Route::put('/live-classes/{id}', [LiveClassController::class, 'update']);
         Route::post('/live-classes/{id}/end', [LiveClassController::class, 'end']);
+        Route::delete('/live-classes/{id}', [LiveClassController::class, 'destroy']);
         Route::post('/live-classes/{id}/recording', [LiveClassController::class, 'uploadRecording']);
     });
 
