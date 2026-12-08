@@ -51,7 +51,11 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/admin/invoices', [PaymentController::class, 'allInvoices']);   // Untuk Super Admin
     
     // Khusus Super Admin (Paket & Approval Bimbel)
+    Route::get('/admin/packages', [PackageController::class, 'adminIndex']);
     Route::post('/admin/packages', [PackageController::class, 'store']);
+    Route::put('/admin/packages/{id}', [PackageController::class, 'update']);
+    Route::patch('/admin/packages/{id}/status', [PackageController::class, 'toggleStatus']);
+    Route::delete('/admin/packages/{id}', [PackageController::class, 'destroy']);
     Route::get('/admin/tenants', [TenantApprovalController::class, 'index']);
     Route::patch('/admin/tenants/{id}/status', [TenantApprovalController::class, 'updateStatus']);
 
