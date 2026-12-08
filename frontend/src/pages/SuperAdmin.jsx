@@ -4,7 +4,8 @@ import SuperAdminLayout from '../components/layout/SuperAdminLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import {
-  getOverview, getTenants, recordPayment, renewTenant, deactivateTenant,
+  getOverview, getPendingRegistrations, approveRegistration, rejectRegistration,
+  getTenants, recordPayment, renewTenant, deactivateTenant,
 } from '../services/superAdminService'
 
 // ── Icon paths ────────────────────────────────────────────────────────────────
@@ -20,6 +21,7 @@ const BADGE = {
   warn:    'bg-[#FCEFC9] text-[#6B4A00]',
   bad:     'bg-[#FDE7E5] text-[#8A1C12]',
   gray:    'bg-[#F2F2F5] text-[#4A4A55]',
+  pending: 'bg-[#FCEFC9] text-[#6B4A00]',
 }
 
 // Map billing_status / status dari BE ke badge key
@@ -41,21 +43,31 @@ function toStatusBadge(s) {
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
   en: {
-    title: 'Overview', updated: 'Summary of active bimbels, users, and billing',
+    title: 'Service overview', updated: 'Indicators refresh every 60 seconds', allOk: 'All services running',
+    issue: 'Service issue detected',
+    pendingTitle: 'Registrations waiting for approval',
+    pendingHint: 'A workspace only switches on after you approve it.',
+    approve: 'Approve', reject: 'Reject',
+    sPending: 'Pending', sActive: 'Active', sRejected: 'Rejected',
     tenantsTitle: 'Plans & billing',
     colPlan: 'Plan', colUsers: 'Users / limit', colPeriod: 'Start – end',
     colBilling: 'Billing', colAction: 'Action', perMonth: '/ mo',
     details: 'Details', recordPay: 'Record payment', renew: 'Renew', reactivate: 'Reactivate',
-    noTenants: 'No tenants yet.',
+    noTenants: 'No tenants yet.', noPending: 'No pending registrations.',
     loading: 'Loading…', errorRetry: 'Retry',
   },
   id: {
-    title: 'Ringkasan', updated: 'Ringkasan bimbel aktif, pengguna, dan tagihan',
+    title: 'Ringkasan layanan', updated: 'Indikator diperbarui setiap 60 detik', allOk: 'Semua layanan berjalan',
+    issue: 'Terdeteksi masalah layanan',
+    pendingTitle: 'Pendaftaran menunggu persetujuan',
+    pendingHint: 'Ruang kerja baru aktif setelah Anda setujui.',
+    approve: 'Setujui', reject: 'Tolak',
+    sPending: 'Menunggu', sActive: 'Aktif', sRejected: 'Ditolak',
     tenantsTitle: 'Paket & tagihan',
     colPlan: 'Paket', colUsers: 'Pengguna / batas', colPeriod: 'Mulai – berakhir',
     colBilling: 'Tagihan', colAction: 'Tindakan', perMonth: '/ bln',
     details: 'Detail', recordPay: 'Catat pembayaran', renew: 'Perpanjang', reactivate: 'Aktifkan lagi',
-    noTenants: 'Belum ada tenant.',
+    noTenants: 'Belum ada tenant.', noPending: 'Tidak ada pendaftaran yang menunggu.',
     loading: 'Memuat…', errorRetry: 'Coba lagi',
   },
 }
@@ -82,7 +94,7 @@ function fmtDate(iso, lang) {
 export default function SuperAdmin() {
   const { lang, setLang } = useLang()
   const location = useLocation()
-  const t = TEXT[lang] || TEXT.id
+  const t = TEXT[lang]
   const [notice, setNotice] = useState('')
   const [actionErr, setActionErr] = useState('')
 
@@ -106,10 +118,44 @@ export default function SuperAdmin() {
       .finally(() => setOvLoading(false))
   }, [])
 
-  const kpis  = overview?.kpis ?? []
+  const kpis      = overview?.kpis ?? []
+
+  // ── Pending registrations ────────────────────────────────────────────────────
+  const [pending, setPending]     = useState([])
+  const [pendingLoading, setPendingLoading] = useState(true)
+
+  const loadPending = useCallback(() => {
+    setPendingLoading(true)
+    getPendingRegistrations()
+      .then((r) => setPending(r.data.data ?? r.data ?? []))
+      .catch(() => setPending([]))
+      .finally(() => setPendingLoading(false))
+  }, [])
+
+  useEffect(() => { loadPending() }, [loadPending])
+
+  const decide = async (id, action) => {
+    setActionErr('')
+    setNotice('')
+    try {
+      if (action === 'approve') {
+        await approveRegistration(id)
+        setNotice('Pendaftaran bimbel berhasil disetujui.')
+      } else {
+        await rejectRegistration(id)
+        setNotice('Pendaftaran bimbel ditolak.')
+      }
+      refreshAll()
+      loadPending()
+    } catch (err) {
+      setActionErr(extractApiError(err, 'Gagal memperbarui status pendaftaran.'))
+    }
+  }
+
+  const pendingWithStatus = pending
 
   // ── Tenants ──────────────────────────────────────────────────────────────────
-  const [tenants, setTenants]               = useState([])
+  const [tenants, setTenants]         = useState([])
   const [tenantsLoading, setTenantsLoading] = useState(true)
   const [actionLoading, setActionLoading]   = useState({}) // { [tenantId]: bool }
   const [selectedTenant, setSelectedTenant] = useState(null)
@@ -191,6 +237,8 @@ export default function SuperAdmin() {
     return t.details
   }
 
+  // ── Backup state dihapus ──────────────────────────────────────────────────
+
   return (
     <SuperAdminLayout lang={lang} setLang={setLang}>
       {actionErr && (
@@ -207,9 +255,9 @@ export default function SuperAdmin() {
         </div>
       )}
 
-      {/* ── Title ─────────────────────────────────────────────────────── */}
-      <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
-        <div className="flex flex-col gap-1.5">
+      {/* ── Title ────────────────────────────────────────────────────── */}
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+        <div className="flex flex-col gap-1">
           <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
           <span className="text-sm text-[#5F6368]">{t.updated}</span>
         </div>
@@ -219,13 +267,11 @@ export default function SuperAdmin() {
       {ovLoading ? (
         <Spinner label={t.loading} />
       ) : (
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4 mb-6">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4 mb-6">
           {kpis.map((k) => (
             <div key={k.label} className="bg-white border border-[#E6E6EA] rounded-2xl p-5 flex flex-col gap-2">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-[13px] font-semibold text-[#5F6368]">
-                  {lang === 'en' ? (k.labelEn || k.label) : k.label}
-                </span>
+                <span className="text-[13px] font-semibold text-[#5F6368]">{k.label}</span>
                 <span className="w-9 h-9 rounded-[10px] bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center flex-none">
                   <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
                     <path d={ICONS[k.icon] ?? ICONS.building} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -233,92 +279,152 @@ export default function SuperAdmin() {
                 </span>
               </div>
               <span className="font-mono text-[34px] font-semibold">{k.value}</span>
-              {(k.note || k.noteEn) && (
-                <span className="text-[13px] text-[#5F6368]">
-                  {lang === 'en' ? (k.noteEn || k.note) : k.note}
-                </span>
-              )}
+              {k.note && <span className="text-[13px] text-[#5F6368]">{k.note}</span>}
             </div>
           ))}
         </div>
       )}
 
-      {/* ── Tenants table (full width) ────────────────────────────────── */}
-      <section id="tenants" aria-labelledby="tenants-h" className="scroll-mt-6 w-full bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-        <h2 id="tenants-h" className="m-0 px-6 py-5 text-[19px] font-extrabold border-b border-[#ECECF0]">
-          {t.tenantsTitle}
-        </h2>
-        {tenantsLoading ? (
+      {/* ── Pending registrations ─────────────────────────────────────── */}
+      <section id="registrations" aria-labelledby="pending-h" className="scroll-mt-6 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden mb-6">
+        <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECECF0]">
+          <h2 id="pending-h" className="m-0 text-[19px] font-extrabold">{t.pendingTitle}</h2>
+          <span className="text-[13px] text-[#5F6368]">{t.pendingHint}</span>
+        </div>
+
+        {pendingLoading ? (
           <div className="px-6"><Spinner label={t.loading} /></div>
-        ) : tenants.length === 0 ? (
-          <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noTenants}</p>
+        ) : pendingWithStatus.length === 0 ? (
+          <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noPending}</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] border-collapse text-sm">
-              <thead>
-                <tr className="text-left text-[#5F6368] text-[12px] uppercase tracking-widest">
-                  <th className="px-6 py-3 font-bold">Bimbel</th>
-                  <th className="px-3 py-3 font-bold">{t.colPlan}</th>
-                  <th className="px-3 py-3 font-bold">{t.colUsers}</th>
-                  <th className="px-3 py-3 font-bold">{t.colPeriod}</th>
-                  <th className="px-3 py-3 font-bold">Status</th>
-                  <th className="px-3 py-3 font-bold">{t.colBilling}</th>
-                  <th className="px-6 py-3 font-bold text-right">{t.colAction}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tenants.map((r) => {
-                  const statusBadge  = toStatusBadge(r.status)
-                  const billingBadge = toBillingBadge(r.billing_status ?? r.billing)
-                  const action       = getTenantAction(r)
-                  const isLoading    = !!actionLoading[r.id]
-                  const usersLabel   = r.users_used != null
-                    ? `${r.users_used} / ${r.users_limit ?? '?'}`
-                    : r.users ?? '—'
-                  const periodLabel  = r.period_start && r.period_end
-                    ? `${fmtDate(r.period_start, lang)} – ${fmtDate(r.period_end, lang)}`
-                    : r.period ?? '—'
-                  return (
-                    <tr key={r.id ?? r.name} className="border-t border-[#F2F2F5]">
-                      <td className="px-6 py-3.5 font-bold">{r.name}</td>
-                      <td className="px-3 py-3.5">
-                        <span className="block">{r.plan_name ?? r.plan}</span>
-                        {r.plan_price && (
-                          <span className="font-mono text-[12px] text-[#5F6368]">
-                            {r.plan_price} {t.perMonth}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-3 py-3.5 font-mono">{usersLabel}</td>
-                      <td className="px-3 py-3.5 font-mono text-[13px]">{periodLabel}</td>
-                      <td className="px-3 py-3.5">
-                        <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${BADGE[statusBadge]}`}>
-                          {r.status}
-                        </span>
-                      </td>
-                      <td className="px-3 py-3.5">
-                        <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${BADGE[billingBadge]}`}>
-                          {r.billing_status ?? r.billing ?? '—'}
-                        </span>
-                      </td>
-                      <td className="px-6 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => handleTenantAction(r)}
-                          disabled={isLoading}
-                          className="h-10 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition disabled:opacity-50"
-                        >
-                          {isLoading ? '…' : action}
-                        </button>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
+          pendingWithStatus.map((p) => {
+            const status = p.status ?? 'pending'
+            return (
+              <div key={p.id} className="flex flex-wrap items-center gap-3 gap-x-6 px-6 py-4 border-b border-[#F2F2F5] last:border-0">
+                <div className="flex-[2_1_200px] flex flex-col gap-0.5">
+                  <span className="font-bold text-base">{p.tenant_name ?? p.name}</span>
+                  <span className="text-[13px] text-[#5F6368]">
+                    {[p.city, p.owner_name ?? p.owner].filter(Boolean).join(' · ')}
+                  </span>
+                </div>
+                <span className="flex-1 text-sm">{p.plan_name ?? p.plan}</span>
+                <span className="flex-1 font-mono text-[13px] text-[#5F6368]">
+                  {p.registered_at ? fmtDate(p.registered_at, lang) : p.date ?? ''}
+                </span>
+                <span className={`flex-none text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
+                  status === 'pending'  ? BADGE.pending :
+                  status === 'active'   ? BADGE.good    : BADGE.bad
+                }`}>
+                  {status === 'pending' ? t.sPending : status === 'active' ? t.sActive : t.sRejected}
+                </span>
+                {status === 'pending' && (
+                  <div className="flex gap-2 flex-none">
+                    <button
+                      type="button"
+                      onClick={() => decide(p.id, 'reject')}
+                      className="h-11 px-4 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#F3F6FA] transition"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                        <path d="M18 6 6 18 M6 6l12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      {t.reject}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => decide(p.id, 'approve')}
+                      className="h-11 px-4 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#0a3880] transition"
+                    >
+                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                        <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      {t.approve}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )
+          })
         )}
       </section>
+
+      <div className="flex flex-wrap gap-5">
+        {/* ── Tenants table ─────────────────────────────────────────────── */}
+        <section id="tenants" aria-labelledby="tenants-h" className="scroll-mt-6 w-full min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
+          <h2 id="tenants-h" className="m-0 px-6 py-5 text-[19px] font-extrabold border-b border-[#ECECF0]">
+            {t.tenantsTitle}
+          </h2>
+          {tenantsLoading ? (
+            <div className="px-6"><Spinner label={t.loading} /></div>
+          ) : tenants.length === 0 ? (
+            <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noTenants}</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[760px] border-collapse text-sm">
+                <thead>
+                  <tr className="text-left text-[#5F6368] text-[12px] uppercase tracking-widest">
+                    <th className="px-6 py-3 font-bold">Bimbel</th>
+                    <th className="px-3 py-3 font-bold">{t.colPlan}</th>
+                    <th className="px-3 py-3 font-bold">{t.colUsers}</th>
+                    <th className="px-3 py-3 font-bold">{t.colPeriod}</th>
+                    <th className="px-3 py-3 font-bold">Status</th>
+                    <th className="px-3 py-3 font-bold">{t.colBilling}</th>
+                    <th className="px-6 py-3 font-bold text-right">{t.colAction}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {tenants.map((r) => {
+                    const statusBadge  = toStatusBadge(r.status)
+                    const billingBadge = toBillingBadge(r.billing_status ?? r.billing)
+                    const action       = getTenantAction(r)
+                    const isLoading    = !!actionLoading[r.id]
+                    const usersLabel   = r.users_used != null
+                      ? `${r.users_used} / ${r.users_limit ?? '?'}`
+                      : r.users ?? '—'
+                    const periodLabel  = r.period_start && r.period_end
+                      ? `${fmtDate(r.period_start, lang)} – ${fmtDate(r.period_end, lang)}`
+                      : r.period ?? '—'
+                    return (
+                      <tr key={r.id ?? r.name} className="border-t border-[#F2F2F5]">
+                        <td className="px-6 py-3.5 font-bold">{r.name}</td>
+                        <td className="px-3 py-3.5">
+                          <span className="block">{r.plan_name ?? r.plan}</span>
+                          {r.plan_price && (
+                            <span className="font-mono text-[12px] text-[#5F6368]">
+                              {r.plan_price} {t.perMonth}
+                            </span>
+                          )}
+                        </td>
+                        <td className="px-3 py-3.5 font-mono">{usersLabel}</td>
+                        <td className="px-3 py-3.5 font-mono text-[13px]">{periodLabel}</td>
+                        <td className="px-3 py-3.5">
+                          <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${BADGE[statusBadge]}`}>
+                            {r.status}
+                          </span>
+                        </td>
+                        <td className="px-3 py-3.5">
+                          <span className={`text-[12px] font-bold px-2.5 py-1 rounded-full ${BADGE[billingBadge]}`}>
+                            {r.billing_status ?? r.billing ?? '—'}
+                          </span>
+                        </td>
+                        <td className="px-6 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleTenantAction(r)}
+                            disabled={isLoading}
+                            className="h-10 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:bg-[#F3F6FA] transition disabled:opacity-50"
+                          >
+                            {isLoading ? '…' : action}
+                          </button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+      </div>
 
       {/* ── Modal Detail & Kontrol Status Bimbel ─────────────────────── */}
       {selectedTenant && (
@@ -344,7 +450,7 @@ export default function SuperAdmin() {
               </button>
             </div>
 
-            <dl className="m-0 grid grid-cols-1 sm:grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E6E6EA]">
+            <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-5 gap-y-2 text-sm bg-[#F8FAFC] p-4 rounded-xl border border-[#E6E6EA]">
               <dt className="text-[#5F6368]">Admin</dt>
               <dd className="m-0 font-semibold">{selectedTenant.owner_name} ({selectedTenant.owner_email})</dd>
               <dt className="text-[#5F6368]">{t.colPlan}</dt>
