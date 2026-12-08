@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react'
+import { Link } from 'react-router-dom'
 import TutorLayout from '../components/layout/TutorLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
@@ -16,7 +17,7 @@ const MAX_PDF_BYTES = 20 * 1024 * 1024 // 20 MB
 const TEXT = {
   en: {
     myClasses: 'My classes', noClasses: 'No classes assigned.',
-    tabs: ['Materials', 'CBT Exams', 'Weekly Plan', 'Results & Students'],
+    tabs: ['Materials', 'Quizzes & Exams', 'Weekly Plan', 'Grades & Students'],
     // Materials
     publishTitle: 'Publish a material', fTitle: 'Title', titlePh: 'e.g. Integrals — practice set 2',
     drop: 'Drop a PDF or Video here', dropHint: 'PDF or Video (MP4, WebM, MOV) · up to 20 MB',
@@ -43,7 +44,7 @@ const TEXT = {
   },
   id: {
     myClasses: 'Kelas saya', noClasses: 'Belum ada kelas.',
-    tabs: ['Materi', 'Ujian CBT', 'Struktur Mingguan', 'Hasil & Siswa'],
+    tabs: ['Materi', 'Quiz & Ujian', 'Pertemuan Mingguan', 'Nilai & Siswa'],
     // Materials
     publishTitle: 'Terbitkan materi', fTitle: 'Judul', titlePh: 'mis. Integral — latihan 2',
     drop: 'Letakkan PDF atau Video di sini', dropHint: 'PDF atau Video (MP4, WebM, MOV) · maks. 20 MB',
@@ -1107,19 +1108,9 @@ export default function TutorClass() {
       selClassId={selClassId}
       onSelectClass={handleSelectClass}
     >
-      <div className="p-6 flex flex-col gap-6">
+      <div className="p-4 sm:p-6 flex flex-col gap-5 max-w-[1280px] mx-auto">
 
-        {/* ── Page header ───────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">
-            {lang === 'id' ? 'Kelas Saya' : 'My Classes'}
-          </h1>
-          <span className="text-sm text-[#5F6368]">
-            {lang === 'id' ? 'Kelola materi, ujian, dan hasil siswa' : 'Manage materials, exams and student results'}
-          </span>
-        </div>
-
-        {/* ── Class selector / title ─────────────────────────────────────── */}
+        {/* ── Class loading / empty / workspace ─────────────────────────── */}
         {classesLoading ? (
           <Spinner label={t.loading} />
         ) : classes.length === 0 ? (
@@ -1140,45 +1131,133 @@ export default function TutorClass() {
           </div>
         ) : (
           <>
-            {/* Class header & subject selector */}
+            {/* Unified Class Header Card */}
             {selClass && (
-              <div className="flex flex-col gap-2">
-                <h1 className="m-0 text-[32px] font-extrabold tracking-[-0.02em]">
-                  {selSubject ? `${selSubject.subject_name} · ${selClass.name}` : (selClass.subject ? `${selClass.subject} · ${selClass.name}` : selClass.name)}
-                </h1>
-                <span className="text-[15px] text-[#4A4A55]">
-                  {selSubject?.student_count ?? selClass.student_count ?? 0} {lang === 'id' ? 'siswa' : 'students'}
-                  {selClass.schedule_label ? ` · ${selClass.schedule_label}` : ''}
-                </span>
-                {Array.isArray(selClass.subjects) && selClass.subjects.length > 0 && (
-                  <div className="flex flex-wrap items-center gap-2 mt-1">
-                    <span className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
-                      {lang === 'id' ? 'Mata Pelajaran:' : 'Subject:'}
-                    </span>
-                    {selClass.subjects.map((s) => (
-                      <button
-                        key={s.cs_id}
-                        type="button"
-                        onClick={() => { setSelCsId(s.cs_id); setSelExamId(null) }}
-                        className={`h-8 px-3 rounded-lg text-[13px] font-bold border cursor-pointer transition ${
-                          selCsId === s.cs_id
-                            ? 'bg-[#1565C0] text-white border-[#1565C0]'
-                            : 'bg-white text-[#374151] border-[#D1D5DB] hover:border-[#1565C0]'
-                        }`}
-                      >
-                        {s.subject_name}
-                      </button>
-                    ))}
+              <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4 shadow-[0_2px_12px_rgba(13,71,161,0.03)]">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="flex flex-col gap-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#5F6368]">
+                      <span>{lang === 'id' ? 'Kelas Saya' : 'My Classes'}</span>
+                      <span>/</span>
+                      <span className="text-[#0D47A1] font-bold">{selClass.name}</span>
+                    </div>
+
+                    <h1 className="m-0 text-[26px] sm:text-[30px] font-extrabold tracking-[-0.02em] text-[#1F2937]">
+                      {selSubject ? `${selSubject.subject_name} · ${selClass.name}` : (selClass.subject ? `${selClass.subject} · ${selClass.name}` : selClass.name)}
+                    </h1>
+
+                    <div className="flex flex-wrap items-center gap-2 text-[13px] text-[#4A4A55]">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#F3F6FA] font-semibold">
+                        <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                        {selSubject?.student_count ?? selClass.student_count ?? 0} {lang === 'id' ? 'siswa' : 'students'}
+                      </span>
+                      {selClass.schedule_label && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EEF4FF] text-[#0D47A1] font-semibold">
+                          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                            <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
+                            <path d="M12 6v6l4 2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                          </svg>
+                          {selClass.schedule_label}
+                        </span>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Quick shortcut to Zoom Live Class */}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      to="/tutor/live"
+                      className="h-10 px-4 rounded-xl bg-[#0D47A1] text-white font-bold text-sm no-underline inline-flex items-center gap-2 hover:bg-[#0a3880] transition shadow-sm"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      {lang === 'id' ? 'Kelas Online (Zoom)' : 'Live Class (Zoom)'}
+                    </Link>
+                  </div>
+                </div>
+
+                {/* Mobile class switcher */}
+                {classes.length > 1 && (
+                  <div className="md:hidden flex flex-wrap items-center gap-2 pt-2 border-t border-[#F2F2F5]">
+                    <label htmlFor="mobile-class-sel" className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
+                      {lang === 'id' ? 'Kelas:' : 'Class:'}
+                    </label>
+                    <select
+                      id="mobile-class-sel"
+                      value={selClassId || ''}
+                      onChange={(e) => {
+                        const found = classes.find((c) => String(c.id) === e.target.value)
+                        if (found) handleSelectClass(found)
+                      }}
+                      className="h-9 px-3 rounded-lg border border-[#D1D5DB] bg-white text-sm font-bold text-[#1F2937]"
+                    >
+                      {classes.map((c) => (
+                        <option key={c.id} value={c.id}>{c.name}</option>
+                      ))}
+                    </select>
                   </div>
                 )}
+
+                {/* Subject selector + Quick jump stats */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F2F2F5]">
+                  {Array.isArray(selClass.subjects) && selClass.subjects.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
+                        {lang === 'id' ? 'Mata Pelajaran:' : 'Subject:'}
+                      </span>
+                      {selClass.subjects.map((s) => (
+                        <button
+                          key={s.cs_id}
+                          type="button"
+                          onClick={() => { setSelCsId(s.cs_id); setSelExamId(null) }}
+                          className={`h-8 px-3 rounded-lg text-[13px] font-bold border cursor-pointer transition ${
+                            selCsId === s.cs_id
+                              ? 'bg-[#0D47A1] text-white border-[#0D47A1]'
+                              : 'bg-white text-[#374151] border-[#D1D5DB] hover:border-[#0D47A1]'
+                          }`}
+                        >
+                          {s.subject_name}
+                        </button>
+                      ))}
+                    </div>
+                  ) : <div />}
+
+                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => setTab('mat')}
+                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
+                    >
+                      {materials.length} {lang === 'id' ? 'Materi' : 'Materials'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('exam')}
+                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
+                    >
+                      {exams.length} {lang === 'id' ? 'Quiz & Ujian' : 'Quizzes & Exams'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setTab('stu')}
+                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
+                    >
+                      {lang === 'id' ? 'Lihat Nilai & Ekspor →' : 'Grades & Export →'}
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 
             {/* ── Tabs ──────────────────────────────────────────────────── */}
-            <div role="tablist" aria-label="Class sections" className="flex flex-wrap gap-1.5 border-b border-[#E6E6EA]">
+            <div role="tablist" aria-label="Class sections" className="bg-white border border-[#E6E6EA] rounded-2xl p-1.5 flex flex-wrap gap-1">
               {t.tabs.map((label, i) => {
                 const id = TABS[i]
                 const active = tab === id
+                const badgeCount = id === 'mat' ? materials.length : (id === 'exam' ? exams.length : null)
                 return (
                   <button
                     key={id}
@@ -1186,16 +1265,23 @@ export default function TutorClass() {
                     role="tab"
                     aria-selected={active}
                     onClick={() => setTab(id)}
-                    className={`h-12 px-[18px] border-0 border-b-[3px] bg-transparent font-['Plus_Jakarta_Sans',sans-serif] text-[15px] cursor-pointer flex items-center gap-2 mb-[-1px] transition ${
+                    className={`h-10 px-4 rounded-xl border-0 font-['Plus_Jakarta_Sans',sans-serif] text-[14px] cursor-pointer flex items-center gap-2 transition ${
                       active
-                        ? 'border-[#0D47A1] text-[#1F2937] font-extrabold'
-                        : 'border-transparent text-[#5F6368] font-semibold hover:text-[#1F2937]'
+                        ? 'bg-[#EEF4FF] text-[#0D47A1] font-extrabold shadow-xs'
+                        : 'bg-transparent text-[#5F6368] font-semibold hover:bg-[#F3F6FA] hover:text-[#1F2937]'
                     }`}
                   >
-                    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
                       <path d={TAB_ICONS[i]} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                     </svg>
-                    {label}
+                    <span>{label}</span>
+                    {badgeCount !== null && (
+                      <span className={`text-[11px] font-mono px-1.5 py-0.5 rounded-md ${
+                        active ? 'bg-[#0D47A1] text-white' : 'bg-[#F3F4F6] text-[#6B7280]'
+                      }`}>
+                        {badgeCount}
+                      </span>
+                    )}
                   </button>
                 )
               })}
@@ -1532,6 +1618,39 @@ export default function TutorClass() {
                     })
                   )}
                 </section>
+
+                {/* Exam editor or friendly prompt */}
+                {!selExamId && !showNewExam && (
+                  <section className="flex-[2_1_480px] min-w-0 bg-white border border-[#E6E6EA] rounded-[18px] p-10 flex flex-col items-center justify-center text-center gap-3">
+                    <span className="w-12 h-12 rounded-2xl bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center">
+                      <svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                    </span>
+                    <h3 className="m-0 text-[17px] font-extrabold text-[#1F2937]">
+                      {lang === 'id' ? 'Kelola Quiz & Ujian di Sini' : 'Manage Quizzes & Exams Here'}
+                    </h3>
+                    <p className="m-0 text-sm text-[#5F6368] max-w-[380px]">
+                      {exams.length > 0
+                        ? (lang === 'id'
+                          ? 'Pilih salah satu quiz atau ujian di panel sebelah kiri untuk mengedit soal dan menerbitkan ke siswa, atau buat baru.'
+                          : 'Select an item on the left to edit questions and publish, or create a new one.')
+                        : (lang === 'id'
+                          ? 'Belum ada quiz atau ujian untuk kelas ini. Mulai dengan membuat yang pertama.'
+                          : 'No quizzes or exams yet for this class. Start by creating your first one.')}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => { setSelExamId(null); setExamForm({ title: '', exam_type: 'exam', week_number: '', duration_minutes: 45, opens_at: '', closes_at: '', max_attempts: 1, grading_method: 'highest', count_toward_grade: true }); setExamError(''); setExamSuccess(''); setShowNewExam(true) }}
+                      className="mt-1 h-11 px-5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer inline-flex items-center gap-2 hover:bg-[#0a3880] transition"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                        <path d="M12 5v14 M5 12h14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                      </svg>
+                      {t.newExam}
+                    </button>
+                  </section>
+                )}
 
                 {/* Exam editor */}
                 {(selExamId || showNewExam) && (
