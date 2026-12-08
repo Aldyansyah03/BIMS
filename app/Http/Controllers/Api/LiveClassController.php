@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Api;
 use App\Http\Controllers\Controller;
 use App\Models\Material;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -47,14 +48,45 @@ class LiveClassController extends Controller
         return (bool) preg_match('/(^|\.)zoom\.(us|com)$/i', $host);
     }
 
-    private function formatSession($row)
+    private function parseScheduledAt(?string $raw): ?Carbon
+    {
+        if (!$raw || trim($raw) === '') {
+            return null;
+        }
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $hasOffset = (bool) preg_match('/(Z|[+-]\d{2}:?\d{2})$/i', trim($raw));
+        $dt = $hasOffset ? Carbon::parse($raw) : Carbon::parse($raw, $tz);
+        return $dt->setTimezone($tz);
+    }
+
+    private function computePhase($row): string
+    {
+        if (($row->status ?? '') === 'ended') {
+            return 'ended';
+        }
+        if (!empty($row->scheduled_at)) {
+            $tz = config('app.timezone', 'Asia/Jakarta');
+            if (Carbon::parse($row->scheduled_at, $tz)->isFuture()) {
+                return 'scheduled';
+            }
+        }
+        return 'live';
+    }
+
+    private function formatSession($row, bool $hideFutureZoom = false)
     {
         if (!$row) {
             return null;
         }
+        $tz = config('app.timezone', 'Asia/Jakarta');
+        $phase = $this->computePhase($row);
+        $shouldHide = $hideFutureZoom && $phase === 'scheduled';
+
         $joinClicks = DB::table('live_session_participants')
             ->where('live_session_id', $row->id)
             ->count();
+
+        $iso = fn ($val) => $val ? Carbon::parse($val, $tz)->toIso8601String() : null;
 
         return [
             'id'                   => (int) $row->id,
@@ -68,16 +100,17 @@ class LiveClassController extends Controller
             'tutor_name'           => $row->tutor_name ?? 'Tutor',
             'title'                => $row->title,
             'room_code'            => $row->room_code,
-            'zoom_link'            => $row->zoom_link ?? null,
-            'zoom_meeting_id'      => $row->zoom_meeting_id ?? null,
-            'zoom_passcode'        => $row->zoom_passcode ?? null,
-            'scheduled_at'         => $row->scheduled_at ?? null,
+            'zoom_link'            => $shouldHide ? null : ($row->zoom_link ?? null),
+            'zoom_meeting_id'      => $shouldHide ? null : ($row->zoom_meeting_id ?? null),
+            'zoom_passcode'        => $shouldHide ? null : ($row->zoom_passcode ?? null),
+            'scheduled_at'         => $iso($row->scheduled_at ?? null),
             'description'          => $row->description ?? null,
             'recording_path'       => $row->recording_path ?? null,
             'material_id'          => $row->material_id ? (int) $row->material_id : null,
             'status'               => $row->status,
-            'started_at'           => $row->started_at,
-            'ended_at'             => $row->ended_at,
+            'phase'                => $phase,
+            'started_at'           => $iso($row->started_at ?? null),
+            'ended_at'             => $iso($row->ended_at ?? null),
             'participant_count'    => $joinClicks,
         ];
     }
@@ -177,8 +210,9 @@ class LiveClassController extends Controller
             ->limit(15);
         $this->applyStudentEnrollmentFilter($endedQuery, $user);
 
-        $sessions = $activeQuery->get()->map(fn ($row) => $this->formatSession($row))->values();
-        $endedSessions = $endedQuery->get()->map(fn ($row) => $this->formatSession($row))->values();
+        $hideFutureZoom = $user->role === 'siswa';
+        $sessions = $activeQuery->get()->map(fn ($row) => $this->formatSession($row, $hideFutureZoom))->values();
+        $endedSessions = $endedQuery->get()->map(fn ($row) => $this->formatSession($row, $hideFutureZoom))->values();
 
         // Daftar kelas/mapel untuk tutor/admin membuat sesi Zoom
         $classes = collect();
@@ -303,6 +337,8 @@ class LiveClassController extends Controller
             $meetingId = $this->extractZoomMeetingId($data['zoom_link']) ?? '';
         }
 
+        $scheduledAt = $this->parseScheduledAt($data['scheduled_at'] ?? null);
+
         $sessionId = DB::table('live_sessions')->insertGetId([
             'tenant_id'            => $user->tenant_id,
             'classroom_id'         => $classroomId,
@@ -314,7 +350,7 @@ class LiveClassController extends Controller
             'zoom_link'            => $data['zoom_link'],
             'zoom_meeting_id'      => $meetingId !== '' ? $meetingId : null,
             'zoom_passcode'        => !empty($data['zoom_passcode']) ? trim($data['zoom_passcode']) : null,
-            'scheduled_at'         => !empty($data['scheduled_at']) ? $data['scheduled_at'] : null,
+            'scheduled_at'         => $scheduledAt,
             'description'          => !empty($data['description']) ? trim($data['description']) : null,
             'status'               => 'active',
             'started_at'           => now(),
@@ -323,10 +359,13 @@ class LiveClassController extends Controller
         ]);
 
         $row = $this->fetchSessionRow($sessionId, $user->tenant_id);
+        $phase = $this->computePhase($row);
 
         return response()->json([
             'data'    => $this->formatSession($row),
-            'message' => 'Kelas Zoom berhasil dibagikan ke siswa.',
+            'message' => $phase === 'scheduled'
+                ? 'Kelas Zoom berhasil dijadwalkan untuk siswa.'
+                : 'Kelas Zoom berhasil dibagikan ke siswa.',
         ], 201);
     }
 
@@ -366,11 +405,14 @@ class LiveClassController extends Controller
         }
 
         $updates = ['updated_at' => now()];
-        foreach (['title', 'zoom_link', 'zoom_meeting_id', 'zoom_passcode', 'scheduled_at', 'description', 'week_number'] as $field) {
+        foreach (['title', 'zoom_link', 'zoom_meeting_id', 'zoom_passcode', 'description', 'week_number'] as $field) {
             if (array_key_exists($field, $data)) {
                 $val = $data[$field];
                 $updates[$field] = is_string($val) ? (trim($val) !== '' ? trim($val) : null) : $val;
             }
+        }
+        if (array_key_exists('scheduled_at', $data)) {
+            $updates['scheduled_at'] = $this->parseScheduledAt($data['scheduled_at']);
         }
         if (isset($updates['zoom_link']) && empty($updates['zoom_meeting_id'])) {
             $updates['zoom_meeting_id'] = $this->extractZoomMeetingId($updates['zoom_link']);
@@ -394,7 +436,7 @@ class LiveClassController extends Controller
         }
 
         return response()->json([
-            'session' => $this->formatSession($row),
+            'session' => $this->formatSession($row, $user->role === 'siswa'),
         ]);
     }
 
@@ -407,6 +449,13 @@ class LiveClassController extends Controller
         }
         if ($row->status !== 'active') {
             return response()->json(['message' => 'Sesi kelas online ini sudah berakhir.'], 410);
+        }
+        if ($user->role === 'siswa' && $this->computePhase($row) === 'scheduled') {
+            $tz = config('app.timezone', 'Asia/Jakarta');
+            $formatted = Carbon::parse($row->scheduled_at, $tz)->translatedFormat('d M Y, H:i');
+            return response()->json([
+                'message' => "Kelas Zoom belum dimulai. Jadwal masuk tersedia pada {$formatted} WIB.",
+            ], 403);
         }
 
         DB::table('live_session_participants')->updateOrInsert(

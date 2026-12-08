@@ -49,6 +49,12 @@ const TEXT = {
     noActiveStudent: 'No live Zoom classes are running for your classes right now.',
     joinZoom: 'Join Zoom',
     openZoom: 'Open Zoom',
+    openZoomHost: 'Open Zoom (Host)',
+    waitScheduleBtn: 'Not Started Yet',
+    scheduledTitle: 'Scheduled Zoom Classes',
+    scheduledBadge: 'Scheduled',
+    lockedStudentHint: 'Zoom link & passcode will unlock automatically at the scheduled time.',
+    startsInPrefix: 'Starts in',
     copyLink: 'Copy Link',
     copyPasscode: 'Copy Passcode',
     copied: 'Copied!',
@@ -107,6 +113,12 @@ const TEXT = {
     noActiveStudent: 'Belum ada kelas Zoom yang sedang berlangsung untuk kelas Anda saat ini.',
     joinZoom: 'Gabung Zoom',
     openZoom: 'Buka Zoom',
+    openZoomHost: 'Buka Zoom (Host)',
+    waitScheduleBtn: 'Menunggu Jadwal',
+    scheduledTitle: 'Kelas Zoom Terjadwal',
+    scheduledBadge: 'Terjadwal',
+    lockedStudentHint: 'Link Zoom & passcode terbuka otomatis sesuai jadwal.',
+    startsInPrefix: 'Mulai dalam',
     copyLink: 'Salin Link',
     copyPasscode: 'Salin Passcode',
     copied: 'Tersalin!',
@@ -167,6 +179,28 @@ function toDatetimeLocalValue(iso) {
   }
 }
 
+function isFutureSchedule(session, nowMs) {
+  if (!session?.scheduled_at) return false
+  const ms = new Date(session.scheduled_at).getTime()
+  return !Number.isNaN(ms) && ms > nowMs
+}
+
+function formatRemainingTime(iso, nowMs, lang) {
+  if (!iso) return ''
+  const diffSec = Math.max(0, Math.floor((new Date(iso).getTime() - nowMs) / 1000))
+  const days = Math.floor(diffSec / 86400)
+  const hrs = Math.floor((diffSec % 86400) / 3600)
+  const mins = Math.max(1, Math.floor((diffSec % 3600) / 60))
+  if (lang === 'id') {
+    if (days > 0) return `${days} hari ${hrs} jam`
+    if (hrs > 0) return `${hrs} jam ${mins} menit`
+    return `${mins} menit`
+  }
+  if (days > 0) return `${days}d ${hrs}h`
+  if (hrs > 0) return `${hrs}h ${mins}m`
+  return `${mins}m`
+}
+
 const EMPTY_FORM = {
   title: '',
   targetKey: '',
@@ -191,6 +225,7 @@ export default function LiveClassroom() {
   const [endedSessions, setEndedSessions] = useState([])
   const [classes, setClasses] = useState([])
   const [loading, setLoading] = useState(true)
+  const [nowMs, setNowMs] = useState(() => Date.now())
 
   const [form, setForm] = useState(EMPTY_FORM)
   const [editingId, setEditingId] = useState(null)
@@ -233,6 +268,25 @@ export default function LiveClassroom() {
   useEffect(() => {
     loadData()
   }, [loadData])
+
+  // Refresh jam lokal tiap 15 detik & otomatis muat ulang saat jadwal sesi dimulai
+  useEffect(() => {
+    const timer = setInterval(() => {
+      const nextNow = Date.now()
+      setNowMs((prevNow) => {
+        const crossedStart = sessions.some((s) => {
+          if (!s.scheduled_at) return false
+          const ms = new Date(s.scheduled_at).getTime()
+          return ms > prevNow && ms <= nextNow
+        })
+        if (crossedStart) {
+          loadData()
+        }
+        return nextNow
+      })
+    }, 15_000)
+    return () => clearInterval(timer)
+  }, [sessions, loadData])
 
   const handleCopy = async (text, key) => {
     if (!text) return
@@ -305,7 +359,7 @@ export default function LiveClassroom() {
       zoom_link: form.zoom_link.trim(),
       zoom_meeting_id: form.zoom_meeting_id.trim() || null,
       zoom_passcode: form.zoom_passcode.trim() || null,
-      scheduled_at: form.scheduled_at || null,
+      scheduled_at: form.scheduled_at ? new Date(form.scheduled_at).toISOString() : null,
       description: form.description.trim() || null,
       week_number: form.week_number ? Number(form.week_number) : null,
     }
@@ -405,6 +459,181 @@ export default function LiveClassroom() {
   }
 
   const inputCls = 'h-11 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full'
+
+  const liveSessions = sessions.filter((s) => !isFutureSchedule(s, nowMs))
+  const scheduledSessions = sessions
+    .filter((s) => isFutureSchedule(s, nowMs))
+    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+
+  const renderSessionCard = (s, isScheduled) => {
+    const isSelected = routeId && String(s.id) === String(routeId)
+    const canJoinOrOpen = !isScheduled || isTutorOrAdmin
+
+    return (
+      <div
+        key={s.id}
+        className={`bg-white border rounded-[18px] p-5 flex flex-col gap-4 transition ${
+          isSelected ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/20' : 'border-[#E6E6EA]'
+        }`}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex flex-col gap-1.5 min-w-0">
+            <div className="flex flex-wrap items-center gap-2">
+              {isScheduled ? (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#FCEFC9] text-[#6B4A00]">
+                  <span className="w-2 h-2 rounded-full bg-[#B7791F]" />
+                  {t.scheduledBadge} · {t.startsInPrefix} {formatRemainingTime(s.scheduled_at, nowMs, lang)}
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#E6F4EA] text-[#1E6B3A]">
+                  <span className="w-2 h-2 rounded-full bg-[#1E8E3E] animate-pulse" />
+                  {t.liveBadge}
+                </span>
+              )}
+              {(s.classroom_name || s.subject_name) && (
+                <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-[#EEF4FF] text-[#0D47A1]">
+                  {[s.classroom_name, s.subject_name].filter(Boolean).join(' · ')}
+                </span>
+              )}
+              {s.week_number && (
+                <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-[#F3F6FA] text-[#4A4A55]">
+                  {t.weekPrefix} {s.week_number}
+                </span>
+              )}
+            </div>
+
+            <h3 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{s.title}</h3>
+            {s.description && (
+              <p className="m-0 text-sm text-[#4A4A55]">{s.description}</p>
+            )}
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F6368] mt-0.5">
+              <span>{t.tutorLabel}: <strong className="text-[#1F2937]">{s.tutor_name}</strong></span>
+              {s.scheduled_at && (
+                <span>{t.scheduleLabel}: <strong className="text-[#1F2937]">{formatDateTime(s.scheduled_at, lang)}</strong></span>
+              )}
+              {!s.scheduled_at && s.started_at && (
+                <span>{t.startedLabel}: {formatDateTime(s.started_at, lang)}</span>
+              )}
+              {isTutorOrAdmin && !isScheduled && (
+                <span>{s.participant_count ?? 0} {t.participantsLabel}</span>
+              )}
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 flex-none">
+            {canJoinOrOpen ? (
+              <button
+                type="button"
+                onClick={() => handleJoinOrOpenZoom(s)}
+                className={`h-11 px-5 rounded-xl font-bold text-sm cursor-pointer transition inline-flex items-center gap-2 ${
+                  isScheduled
+                    ? 'border border-[#0D47A1] bg-white text-[#0D47A1] hover:bg-[#EEF4FF]'
+                    : 'border-0 bg-[#0D47A1] text-white hover:bg-[#0a3880]'
+                }`}
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {isScheduled ? t.openZoomHost : (isTutorOrAdmin ? t.openZoom : t.joinZoom)}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled
+                className="h-11 px-5 rounded-xl border border-[#E6E6EA] bg-[#F3F6FA] text-[#5F6368] font-bold text-sm cursor-not-allowed inline-flex items-center gap-2"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10" fill="none" stroke="currentColor" strokeWidth="2" />
+                  <path d="M12 6v6l4 2" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+                </svg>
+                {t.waitScheduleBtn}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Zoom Link, Meeting ID, Passcode Strip */}
+        <div className="bg-[#F8FAFC] border border-[#E6E6EA] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+          {isScheduled && !isTutorOrAdmin ? (
+            <span className="text-xs font-medium text-[#5F6368]">{t.lockedStudentHint}</span>
+          ) : (
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs min-w-0">
+              {s.zoom_link && (
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <span className="text-[#5F6368] font-semibold">Zoom:</span>
+                  <a
+                    href={s.zoom_link}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => joinLiveClass(s.id).catch(() => {})}
+                    className="font-mono text-[#0D47A1] font-semibold truncate max-w-[320px] hover:underline"
+                  >
+                    {s.zoom_link}
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(s.zoom_link, `link-${s.id}`)}
+                    className="h-7 px-2.5 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[11px] cursor-pointer hover:bg-[#F3F6FA]"
+                  >
+                    {copiedKey === `link-${s.id}` ? t.copied : t.copyLink}
+                  </button>
+                </div>
+              )}
+
+              {s.zoom_meeting_id && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#5F6368] font-semibold">ID:</span>
+                  <span className="font-mono font-bold text-[#1F2937]">{s.zoom_meeting_id}</span>
+                </div>
+              )}
+
+              {s.zoom_passcode && (
+                <div className="flex items-center gap-1.5">
+                  <span className="text-[#5F6368] font-semibold">Passcode:</span>
+                  <span className="font-mono font-bold text-[#1F2937]">{s.zoom_passcode}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleCopy(s.zoom_passcode, `pw-${s.id}`)}
+                    className="h-7 px-2.5 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[11px] cursor-pointer hover:bg-[#F3F6FA]"
+                  >
+                    {copiedKey === `pw-${s.id}` ? t.copied : t.copyPasscode}
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {isTutorOrAdmin && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => startEdit(s)}
+                className="h-8 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-xs cursor-pointer hover:bg-[#F3F6FA]"
+              >
+                {t.editBtn}
+              </button>
+              {!isScheduled && (
+                <button
+                  type="button"
+                  onClick={() => openRecModal(s)}
+                  className="h-8 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#0D47A1] font-semibold text-xs cursor-pointer hover:bg-[#EEF4FF]"
+                >
+                  {t.recBtn}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleEndSession(s)}
+                className="h-8 px-3 rounded-lg border border-[#F5C2C7] bg-[#FDE7E5] text-[#8A1C12] font-bold text-xs cursor-pointer hover:bg-[#FAD2CF]"
+              >
+                {t.endBtn}
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   return (
     <Layout lang={lang} setLang={setLang}>
@@ -592,7 +821,7 @@ export default function LiveClassroom() {
           </section>
         )}
 
-        {/* Active Zoom Sessions */}
+        {/* Live Zoom Sessions */}
         <section className="flex flex-col gap-3">
           <h2 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{t.activeTitle}</h2>
 
@@ -601,149 +830,26 @@ export default function LiveClassroom() {
               <div className="w-4 h-4 border-2 border-[#0D47A1] border-t-transparent rounded-full animate-spin" />
               {t.loading}
             </div>
-          ) : sessions.length === 0 ? (
+          ) : liveSessions.length === 0 ? (
             <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-6 text-sm text-[#5F6368]">
               {isTutorOrAdmin ? t.noActiveTutor : t.noActiveStudent}
             </div>
           ) : (
             <div className="grid grid-cols-1 gap-4">
-              {sessions.map((s) => {
-                const isSelected = routeId && String(s.id) === String(routeId)
-                return (
-                  <div
-                    key={s.id}
-                    className={`bg-white border rounded-[18px] p-5 flex flex-col gap-4 transition ${
-                      isSelected ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/20' : 'border-[#E6E6EA]'
-                    }`}
-                  >
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="flex flex-col gap-1.5 min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#E6F4EA] text-[#1E6B3A]">
-                            <span className="w-2 h-2 rounded-full bg-[#1E8E3E] animate-pulse" />
-                            {t.liveBadge}
-                          </span>
-                          {(s.classroom_name || s.subject_name) && (
-                            <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-[#EEF4FF] text-[#0D47A1]">
-                              {[s.classroom_name, s.subject_name].filter(Boolean).join(' · ')}
-                            </span>
-                          )}
-                          {s.week_number && (
-                            <span className="text-[12px] font-semibold px-2.5 py-1 rounded-full bg-[#F3F6FA] text-[#4A4A55]">
-                              {t.weekPrefix} {s.week_number}
-                            </span>
-                          )}
-                        </div>
-
-                        <h3 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{s.title}</h3>
-                        {s.description && (
-                          <p className="m-0 text-sm text-[#4A4A55]">{s.description}</p>
-                        )}
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#5F6368] mt-0.5">
-                          <span>{t.tutorLabel}: <strong className="text-[#1F2937]">{s.tutor_name}</strong></span>
-                          {s.scheduled_at && (
-                            <span>{t.scheduleLabel}: <strong className="text-[#1F2937]">{formatDateTime(s.scheduled_at, lang)}</strong></span>
-                          )}
-                          {!s.scheduled_at && s.started_at && (
-                            <span>{t.startedLabel}: {formatDateTime(s.started_at, lang)}</span>
-                          )}
-                          {isTutorOrAdmin && (
-                            <span>{s.participant_count ?? 0} {t.participantsLabel}</span>
-                          )}
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 flex-none">
-                        <button
-                          type="button"
-                          onClick={() => handleJoinOrOpenZoom(s)}
-                          className="h-11 px-5 rounded-xl border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer hover:bg-[#0a3880] transition inline-flex items-center gap-2"
-                        >
-                          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                            <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                          {isTutorOrAdmin ? t.openZoom : t.joinZoom}
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Zoom Link, Meeting ID, Passcode Strip */}
-                    <div className="bg-[#F8FAFC] border border-[#E6E6EA] rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs min-w-0">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="text-[#5F6368] font-semibold">Zoom:</span>
-                          <a
-                            href={s.zoom_link}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={() => joinLiveClass(s.id).catch(() => {})}
-                            className="font-mono text-[#0D47A1] font-semibold truncate max-w-[320px] hover:underline"
-                          >
-                            {s.zoom_link}
-                          </a>
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(s.zoom_link, `link-${s.id}`)}
-                            className="h-7 px-2.5 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[11px] cursor-pointer hover:bg-[#F3F6FA]"
-                          >
-                            {copiedKey === `link-${s.id}` ? t.copied : t.copyLink}
-                          </button>
-                        </div>
-
-                        {s.zoom_meeting_id && (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[#5F6368] font-semibold">ID:</span>
-                            <span className="font-mono font-bold text-[#1F2937]">{s.zoom_meeting_id}</span>
-                          </div>
-                        )}
-
-                        {s.zoom_passcode && (
-                          <div className="flex items-center gap-1.5">
-                            <span className="text-[#5F6368] font-semibold">Passcode:</span>
-                            <span className="font-mono font-bold text-[#1F2937]">{s.zoom_passcode}</span>
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(s.zoom_passcode, `pw-${s.id}`)}
-                              className="h-7 px-2.5 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-[11px] cursor-pointer hover:bg-[#F3F6FA]"
-                            >
-                              {copiedKey === `pw-${s.id}` ? t.copied : t.copyPasscode}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-
-                      {isTutorOrAdmin && (
-                        <div className="flex flex-wrap items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => startEdit(s)}
-                            className="h-8 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#1F2937] font-semibold text-xs cursor-pointer hover:bg-[#F3F6FA]"
-                          >
-                            {t.editBtn}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => openRecModal(s)}
-                            className="h-8 px-3 rounded-lg border border-[#C7C7CF] bg-white text-[#0D47A1] font-semibold text-xs cursor-pointer hover:bg-[#EEF4FF]"
-                          >
-                            {t.recBtn}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleEndSession(s)}
-                            className="h-8 px-3 rounded-lg border border-[#F5C2C7] bg-[#FDE7E5] text-[#8A1C12] font-bold text-xs cursor-pointer hover:bg-[#FAD2CF]"
-                          >
-                            {t.endBtn}
-                          </button>
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                )
-              })}
+              {liveSessions.map((s) => renderSessionCard(s, false))}
             </div>
           )}
         </section>
+
+        {/* Scheduled Zoom Sessions */}
+        {!loading && scheduledSessions.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <h2 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{t.scheduledTitle}</h2>
+            <div className="grid grid-cols-1 gap-4">
+              {scheduledSessions.map((s) => renderSessionCard(s, true))}
+            </div>
+          </section>
+        )}
 
         {/* Ended / History Zoom Sessions */}
         {endedSessions.length > 0 && (
