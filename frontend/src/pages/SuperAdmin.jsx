@@ -41,8 +41,7 @@ function toStatusBadge(s) {
 // ── Text strings ──────────────────────────────────────────────────────────────
 const TEXT = {
   en: {
-    title: 'Service overview', updated: 'Indicators refresh every 60 seconds', allOk: 'All services running',
-    issue: 'Service issue detected',
+    title: 'Overview', updated: 'Summary of active bimbels, users, and billing',
     tenantsTitle: 'Plans & billing',
     colPlan: 'Plan', colUsers: 'Users / limit', colPeriod: 'Start – end',
     colBilling: 'Billing', colAction: 'Action', perMonth: '/ mo',
@@ -51,8 +50,7 @@ const TEXT = {
     loading: 'Loading…', errorRetry: 'Retry',
   },
   id: {
-    title: 'Ringkasan layanan', updated: 'Indikator diperbarui setiap 60 detik', allOk: 'Semua layanan berjalan',
-    issue: 'Terdeteksi masalah layanan',
+    title: 'Ringkasan', updated: 'Ringkasan bimbel aktif, pengguna, dan tagihan',
     tenantsTitle: 'Paket & tagihan',
     colPlan: 'Paket', colUsers: 'Pengguna / batas', colPeriod: 'Mulai – berakhir',
     colBilling: 'Tagihan', colAction: 'Tindakan', perMonth: '/ bln',
@@ -109,7 +107,6 @@ export default function SuperAdmin() {
   }, [])
 
   const kpis  = overview?.kpis ?? []
-  const allOk = overview?.service_status?.all_ok ?? true
 
   // ── Tenants ──────────────────────────────────────────────────────────────────
   const [tenants, setTenants]               = useState([])
@@ -210,20 +207,12 @@ export default function SuperAdmin() {
         </div>
       )}
 
-      {/* ── Title + status indicator ──────────────────────────────────── */}
+      {/* ── Title ─────────────────────────────────────────────────────── */}
       <div className="flex flex-wrap items-end justify-between gap-3 mb-6">
         <div className="flex flex-col gap-1.5">
           <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
           <span className="text-sm text-[#5F6368]">{t.updated}</span>
         </div>
-        <span className={`inline-flex items-center gap-2 text-sm font-bold px-3.5 py-2 rounded-full ${
-          allOk ? 'text-[#1E6B3A] bg-[#E6F4EA]' : 'text-[#8A1C12] bg-[#FDE7E5]'
-        }`}>
-          <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true">
-            <circle cx="5" cy="5" r="5" fill={allOk ? '#1E8E3E' : '#B42318'} />
-          </svg>
-          {allOk ? t.allOk : t.issue}
-        </span>
       </div>
 
       {/* ── KPI cards ─────────────────────────────────────────────────── */}

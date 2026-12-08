@@ -3,16 +3,16 @@ import { useAuth } from '../../hooks/useAuth'
 
 const NAV_ITEMS = {
   en: [
-    { label: 'Overview',       href: '/super-admin',          matchPath: '/super-admin',          matchHash: '',         icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
-    { label: 'Invoices',       href: '/super-admin/invoices', matchPath: '/super-admin/invoices', matchHash: null,       icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-    { label: 'Plans',          href: '/super-admin/packages', matchPath: '/super-admin/packages', matchHash: null,       icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
-    { label: 'Service health', href: '/super-admin#tenants',  matchPath: '/super-admin',          matchHash: '#tenants', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
+    { label: 'Overview',       href: '/super-admin',                matchPath: '/super-admin',                icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+    { label: 'Invoices',       href: '/super-admin/invoices',       matchPath: '/super-admin/invoices',       icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+    { label: 'Plans',          href: '/super-admin/packages',       matchPath: '/super-admin/packages',       icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
+    { label: 'Service health', href: '/super-admin/service-health', matchPath: '/super-admin/service-health', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
   ],
   id: [
-    { label: 'Ringkasan',       href: '/super-admin',          matchPath: '/super-admin',          matchHash: '',         icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
-    { label: 'Tagihan',         href: '/super-admin/invoices', matchPath: '/super-admin/invoices', matchHash: null,       icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-    { label: 'Paket',           href: '/super-admin/packages', matchPath: '/super-admin/packages', matchHash: null,       icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
-    { label: 'Kondisi layanan', href: '/super-admin#tenants',  matchPath: '/super-admin',          matchHash: '#tenants', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
+    { label: 'Ringkasan',       href: '/super-admin',                matchPath: '/super-admin',                icon: 'M3 3h7v7H3z M14 3h7v7h-7z M14 14h7v7h-7z M3 14h7v7H3z' },
+    { label: 'Tagihan',         href: '/super-admin/invoices',       matchPath: '/super-admin/invoices',       icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+    { label: 'Paket',           href: '/super-admin/packages',       matchPath: '/super-admin/packages',       icon: 'M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z' },
+    { label: 'Kondisi layanan', href: '/super-admin/service-health', matchPath: '/super-admin/service-health', icon: 'M22 12h-4l-3 9L9 3l-3 9H2' },
   ],
 }
 
@@ -34,12 +34,7 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
 
   const navItems = NAV_ITEMS[lang] || NAV_ITEMS.id
 
-  const isNavActive = (item) => {
-    if (location.pathname !== item.matchPath) return false
-    if (item.matchHash === null) return true
-    if (item.matchHash === '') return location.hash !== '#tenants'
-    return location.hash === item.matchHash
-  }
+  const isNavActive = (item) => location.pathname === item.matchPath
 
   return (
     <div className="h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col overflow-hidden">

@@ -28,6 +28,7 @@ import LiveClassroom from './pages/LiveClassroom'
 import Exam from './pages/Exam'
 import Result from './pages/Result'
 import SuperAdmin from './pages/SuperAdmin'
+import SuperAdminHealth from './pages/SuperAdminHealth'
 import WorkspaceStatus from './pages/WorkspaceStatus'
 import Invoices from './pages/Invoices'
 import InvoicesAdmin from './pages/InvoicesAdmin'
@@ -234,7 +235,8 @@ function AppRoutes() {
       <Route path="/complete-profile" element={<OnboardingRoute requiredStep="complete_profile"><CompleteProfile /></OnboardingRoute>} />
 
       {/* Super Admin */}
-      <Route path="/super-admin"          element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdmin /></ProtectedRoute>} />
+      <Route path="/super-admin"                element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdmin /></ProtectedRoute>} />
+      <Route path="/super-admin/service-health" element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdminHealth /></ProtectedRoute>} />
       <Route path="/super-admin/invoices" element={<ProtectedRoute allowedRoles={['super_admin']}><InvoicesAdmin /></ProtectedRoute>} />
       <Route path="/super-admin/packages" element={<ProtectedRoute allowedRoles={['super_admin']}><Packages /></ProtectedRoute>} />
 
