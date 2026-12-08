@@ -141,7 +141,7 @@ export default function StudentExamDetail() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[980px] mx-auto px-6 py-7 pb-16">
+      <div className="max-w-[980px] mx-auto px-4 sm:px-6 py-7 pb-16">
         {loading ? (
           <div className="flex items-center justify-center py-20 gap-3 text-[#6B7280]">
             <div className="w-6 h-6 border-2 border-[#1565C0] border-t-transparent rounded-full animate-spin" />
@@ -158,8 +158,11 @@ export default function StudentExamDetail() {
           <>
             {/* Breadcrumb */}
             <nav className="text-[12px] text-[#6B7280] mb-3 flex flex-wrap items-center gap-1.5">
-              <Link to="/student/classes" className="text-[#1565C0] font-semibold no-underline hover:underline">
-                {detail.subject}
+              <Link
+                to={detail.classroom_subject_id ? `/student/course?cs_id=${detail.classroom_subject_id}` : '/student/classes'}
+                className="text-[#1565C0] font-semibold no-underline hover:underline"
+              >
+                {detail.subject || t.backToCourse}
               </Link>
               <span>/</span>
               <span>{detail.week_number ? t.week(detail.week_number) : t.general}</span>
@@ -273,13 +276,21 @@ export default function StudentExamDetail() {
                       </p>
                     )}
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <Link
-                      to="/student/classes"
+                      to={detail.classroom_subject_id ? `/student/course?cs_id=${detail.classroom_subject_id}` : '/student/exams'}
                       className="inline-flex items-center h-10 px-4 rounded-xl border border-[#D1D5DB] text-[#374151] font-bold text-sm no-underline hover:bg-[#F9FAFB]"
                     >
-                      {t.backToCourse}
+                      {detail.classroom_subject_id ? t.backToCourse : (lang === 'id' ? 'Daftar Ujian' : 'All Exams')}
                     </Link>
+                    {detail.classroom_subject_id && (
+                      <Link
+                        to="/student/exams"
+                        className="inline-flex items-center h-10 px-4 rounded-xl border border-[#E5E7EB] bg-[#F9FAFB] text-[#374151] font-semibold text-sm no-underline hover:bg-[#F3F4F6]"
+                      >
+                        {lang === 'id' ? 'Daftar Ujian' : 'All Exams'}
+                      </Link>
+                    )}
                     {detail.can_attempt && (
                       <button
                         type="button"

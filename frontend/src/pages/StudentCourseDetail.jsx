@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import StudentLayout from '../components/layout/StudentLayout'
 import { getMyClasses, getMyMaterials } from '../services/studentService'
 import { getStudentExams } from '../services/examService'
+import { getLiveClasses, joinLiveClass } from '../services/liveClassService'
 import { useLang } from '../hooks/useLang'
 import { openProtectedMaterial } from '../utils/openMaterial'
 
@@ -57,6 +58,7 @@ export default function StudentCourseDetail() {
   const [classes, setClasses]     = useState([])
   const [materials, setMaterials] = useState([])
   const [exams, setExams]         = useState([])
+  const [liveSessions, setLiveSessions] = useState([])
   const [loading, setLoading]     = useState(true)
   const [activeWeek, setActiveWeek] = useState(null)
   const [collapsed, setCollapsed]   = useState({})
@@ -64,12 +66,13 @@ export default function StudentCourseDetail() {
   useEffect(() => {
     let alive = true
     setLoading(true)
-    Promise.all([getMyClasses(), getMyMaterials(100), getStudentExams()])
-      .then(([cRes, mRes, eRes]) => {
+    Promise.all([getMyClasses(), getMyMaterials(100), getStudentExams(), getLiveClasses().catch(() => ({ data: { sessions: [] } }))])
+      .then(([cRes, mRes, eRes, lRes]) => {
         if (!alive) return
         setClasses(Array.isArray(cRes.data?.data ?? cRes.data) ? (cRes.data?.data ?? cRes.data) : [])
         setMaterials(Array.isArray(mRes.data?.data ?? mRes.data) ? (mRes.data?.data ?? mRes.data) : [])
         setExams(Array.isArray(eRes.data?.data ?? eRes.data) ? (eRes.data?.data ?? eRes.data) : [])
+        setLiveSessions(Array.isArray(lRes.data?.sessions) ? lRes.data.sessions : [])
       })
       .catch(() => {})
       .finally(() => { if (alive) setLoading(false) })
@@ -100,6 +103,13 @@ export default function StudentCourseDetail() {
       )
     : []
 
+  const subjectZooms = subject
+    ? liveSessions.filter((z) =>
+        Number(z.classroom_subject_id) === csId ||
+        (!z.classroom_subject_id && Number(z.classroom_id) === Number(subject.classroom_id))
+      )
+    : []
+
   const weekMap = new Map()
   for (const m of subjectMaterials) {
     const wk = m.week_number ? Number(m.week_number) : 0
@@ -125,7 +135,7 @@ export default function StudentCourseDetail() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
         {loading ? (
           <div className="flex items-center justify-center py-20 gap-3 text-[#6B7280]">
             <div className="w-6 h-6 border-2 border-[#1565C0] border-t-transparent rounded-full animate-spin" />
@@ -152,15 +162,81 @@ export default function StudentCourseDetail() {
             </nav>
 
             {/* Subject Header */}
-            <div className="bg-gradient-to-br from-[#1565C0] to-[#1E3A8A] rounded-2xl p-6 text-white mb-6 shadow-[0_4px_20px_rgba(21,101,192,.18)]">
-              <span className="text-[12px] font-semibold text-[#93C5FD]">
-                {subject.classroom_name}{subject.academic_year ? ` · ${subject.academic_year}` : ''}
-              </span>
-              <h1 className="m-0 mt-1 text-[26px] font-extrabold tracking-tight">{subject.subject_name}</h1>
-              <p className="m-0 mt-1 text-[13px] text-[#DBEAFE]">
-                {t.tutor}: {subject.tutor_name || '—'} · {subjectMaterials.length} materi · {subjectExams.length} quiz/ujian
-              </p>
+            <div className="bg-gradient-to-br from-[#1565C0] to-[#1E3A8A] rounded-2xl p-6 text-white mb-6 shadow-[0_4px_20px_rgba(21,101,192,.18)] flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <span className="text-[12px] font-semibold text-[#93C5FD]">
+                  {subject.classroom_name}{subject.academic_year ? ` · ${subject.academic_year}` : ''}
+                </span>
+                <h1 className="m-0 mt-1 text-[26px] font-extrabold tracking-tight">{subject.subject_name}</h1>
+                <p className="m-0 mt-1 text-[13px] text-[#DBEAFE]">
+                  {t.tutor}: {subject.tutor_name || '—'} · {subjectMaterials.length} materi · {subjectExams.length} quiz/ujian
+                </p>
+              </div>
+              <Link
+                to="/student/live"
+                className="inline-flex items-center gap-2 h-10 px-4 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-[13px] no-underline transition"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {lang === 'id' ? 'Kelas Online (Zoom)' : 'Live Class (Zoom)'}
+              </Link>
             </div>
+
+            {/* Subject Zoom Sessions Banner */}
+            {subjectZooms.length > 0 && (
+              <div className="mb-6 bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+                <div className="px-5 py-3.5 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
+                  <span className="font-extrabold text-[15px] text-[#111827]">
+                    {lang === 'id' ? 'Kelas Online (Zoom) Mata Pelajaran Ini' : 'Zoom Sessions for This Subject'}
+                  </span>
+                  <Link to="/student/live" className="text-[12px] font-bold text-[#1565C0] no-underline hover:underline">
+                    {lang === 'id' ? 'Lihat Detail →' : 'View Details →'}
+                  </Link>
+                </div>
+                {subjectZooms.map((zs, idx) => {
+                  const isScheduled = zs.phase === 'scheduled' || (zs.scheduled_at && new Date(zs.scheduled_at).getTime() > Date.now())
+                  return (
+                    <div key={zs.id} className={`px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 ${idx > 0 ? 'border-t border-[#F3F4F6]' : ''}`}>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                          <span className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-full ${
+                            isScheduled ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#15803D]'
+                          }`}>
+                            {isScheduled ? (lang === 'id' ? 'Terjadwal' : 'Scheduled') : 'LIVE'}
+                          </span>
+                          {zs.week_number && (
+                            <span className="text-[11px] font-semibold text-[#6B7280]">{t.weekLabel(zs.week_number)}</span>
+                          )}
+                        </div>
+                        <p className="m-0 font-bold text-[14px] text-[#111827] truncate">{zs.title}</p>
+                        {zs.scheduled_at && (
+                          <p className="m-0 text-[12px] text-[#6B7280]">
+                            {lang === 'id' ? 'Jadwal' : 'Schedule'}: {new Date(zs.scheduled_at).toLocaleString(lang === 'id' ? 'id-ID' : 'en-US', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })} WIB
+                          </p>
+                        )}
+                      </div>
+                      {isScheduled || !zs.zoom_link ? (
+                        <span className="h-9 px-3.5 rounded-lg bg-[#F3F4F6] text-[#6B7280] font-bold text-[12px] inline-flex items-center">
+                          {lang === 'id' ? 'Menunggu Jadwal' : 'Starts Soon'}
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            joinLiveClass(zs.id).catch(() => {})
+                            window.open(zs.zoom_link, '_blank', 'noopener,noreferrer')
+                          }}
+                          className="h-9 px-4 rounded-lg border-0 bg-[#1565C0] text-white font-bold text-[12px] cursor-pointer hover:bg-[#1255A8]"
+                        >
+                          {lang === 'id' ? 'Gabung Zoom' : 'Join Zoom'}
+                        </button>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+            )}
 
             {/* 2-Column LMS Layout: Left Weekly Sidebar + Main Content */}
             <div className="grid grid-cols-1 lg:grid-cols-[270px_1fr] gap-5 items-start">

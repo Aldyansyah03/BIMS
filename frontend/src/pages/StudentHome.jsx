@@ -5,6 +5,7 @@ import StartExamConfirmModal from '../components/StartExamConfirmModal'
 import StudentTimeline from '../components/StudentTimeline'
 import { getStudentExams } from '../services/examService'
 import { getMyClasses, getMyMaterials, getTodaySchedule } from '../services/studentService'
+import { getLiveClasses, joinLiveClass } from '../services/liveClassService'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { openProtectedMaterial } from '../utils/openMaterial'
@@ -19,7 +20,9 @@ const TEXT = {
     myExams: 'My exams', newMat: 'New materials',
     today: "Today's schedule", scores: 'Recent scores',
     sOpen: 'Open', sSoon: 'Opens soon', sDone: 'Submitted', sClosed: 'Closed',
-    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score',
+    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score', ctaDetail: 'Details',
+    liveTitle: 'Online Class (Zoom)', liveViewAll: 'All Zoom classes',
+    liveJoin: 'Join Zoom', liveWait: 'Starts soon', liveBadge: 'LIVE', schedBadge: 'Scheduled',
     typeAll: 'All', typeExam: 'Exam', typeQuiz: 'Quiz',
     badgeExam: 'Exam', badgeQuiz: 'Quiz',
     attemptsLeft: 'attempts left', singleAttempt: '1 attempt max', practiceOnly: 'Practice',
@@ -35,7 +38,9 @@ const TEXT = {
     myExams: 'Ujian saya', newMat: 'Materi terbaru',
     today: 'Jadwal hari ini', scores: 'Nilai terbaru',
     sOpen: 'Dibuka', sSoon: 'Akan dibuka', sDone: 'Selesai', sClosed: 'Ditutup',
-    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai',
+    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai', ctaDetail: 'Detail',
+    liveTitle: 'Kelas Online (Zoom)', liveViewAll: 'Semua kelas Zoom',
+    liveJoin: 'Gabung Zoom', liveWait: 'Menunggu Jadwal', liveBadge: 'LIVE', schedBadge: 'Terjadwal',
     typeAll: 'Semua', typeExam: 'Ujian', typeQuiz: 'Quiz',
     badgeExam: 'Ujian', badgeQuiz: 'Quiz',
     attemptsLeft: 'sisa percobaan', singleAttempt: 'Maks 1x percobaan', practiceOnly: 'Latihan',
@@ -143,11 +148,13 @@ export default function StudentHome() {
   const { data: classesRaw,   loading: classesLoading   } = useFetch(getMyClasses)
   const { data: materialsRaw, loading: matsLoading      } = useFetch(getMyMaterials)
   const { data: scheduleRaw,  loading: schedLoading     } = useFetch(getTodaySchedule)
+  const { data: liveRaw                                 } = useFetch(getLiveClasses)
 
   const exams     = Array.isArray(examsRaw)     ? examsRaw     : []
   const classes   = Array.isArray(classesRaw)   ? classesRaw   : []
   const materials = Array.isArray(materialsRaw) ? materialsRaw : []
   const schedule  = Array.isArray(scheduleRaw)  ? scheduleRaw  : []
+  const liveSessions = Array.isArray(liveRaw?.sessions) ? liveRaw.sessions : []
   const [selectedClassId, setSelectedClassId] = useState('')
   const activeSidebarClass = classes.find((c) => String(c.id) === String(selectedClassId)) ?? classes[0] ?? null
   const sidebarSubjects = Array.isArray(activeSidebarClass?.subjects) ? activeSidebarClass.subjects : []
@@ -158,7 +165,7 @@ export default function StudentHome() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
 
         {/* ── Hero greeting card ── */}
         <div className="mb-6 rounded-2xl overflow-hidden relative bg-gradient-to-br from-[#1565C0] to-[#1E3A8A] shadow-[0_4px_24px_rgba(21,101,192,.18)]">
@@ -247,6 +254,65 @@ export default function StudentHome() {
           {/* ══ LEFT ══ */}
           <div className="flex flex-col gap-5 min-w-0">
 
+            {/* Online Classes (Zoom) quick card */}
+            {liveSessions.length > 0 && (
+              <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+                <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
+                  <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.liveTitle}</h2>
+                  <Link to="/student/live" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                    {t.liveViewAll} →
+                  </Link>
+                </div>
+                {liveSessions.slice(0, 3).map((zs, idx) => {
+                  const isScheduled = zs.phase === 'scheduled' || (zs.scheduled_at && new Date(zs.scheduled_at).getTime() > Date.now())
+                  return (
+                    <div key={zs.id}>
+                      {idx > 0 && <Divider />}
+                      <div className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3">
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2 mb-1">
+                            <span className={`text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full ${
+                              isScheduled ? 'bg-[#FEF3C7] text-[#92400E]' : 'bg-[#DCFCE7] text-[#15803D]'
+                            }`}>
+                              {isScheduled ? t.schedBadge : t.liveBadge}
+                            </span>
+                            {(zs.classroom_name || zs.subject_name) && (
+                              <span className="text-[11px] font-semibold text-[#1565C0]">
+                                {[zs.classroom_name, zs.subject_name].filter(Boolean).join(' · ')}
+                              </span>
+                            )}
+                          </div>
+                          <p className="m-0 font-bold text-[14px] text-[#111827] truncate">{zs.title}</p>
+                          <p className="m-0 text-[12px] text-[#6B7280] mt-0.5">
+                            {zs.tutor_name}{zs.scheduled_at ? ` · ${fmtDate(zs.scheduled_at, lang)} ${fmtTime(zs.scheduled_at)} WIB` : ''}
+                          </p>
+                        </div>
+                        {isScheduled || !zs.zoom_link ? (
+                          <Link
+                            to="/student/live"
+                            className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#F3F4F6] text-[#4B5563] no-underline font-bold text-[12px] hover:bg-[#E5E7EB] transition-colors"
+                          >
+                            {t.liveWait}
+                          </Link>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              joinLiveClass(zs.id).catch(() => {})
+                              window.open(zs.zoom_link, '_blank', 'noopener,noreferrer')
+                            }}
+                            className="flex-none inline-flex items-center h-8 px-3.5 rounded-lg bg-[#1565C0] text-white border-0 cursor-pointer font-bold text-[12px] hover:bg-[#1255A8] transition-colors"
+                          >
+                            {t.liveJoin}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  )
+                })}
+              </section>
+            )}
+
             {/* My Classes */}
             <section>
               <div className="flex items-center justify-between mb-3">
@@ -260,44 +326,29 @@ export default function StudentHome() {
               ) : classes.length === 0 ? (
                 <Empty text={t.noClass} />
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(175px,1fr))] gap-3">
+                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,175px),1fr))] gap-3">
                   {(() => {
-                    const isSingleClass = classes.length === 1
-                    const cards = isSingleClass
-                      ? (() => {
-                          const c = classes[0]
-                          const subs = Array.isArray(c.subjects) ? c.subjects : []
-                          if (subs.length > 0) {
-                            return subs.map((s) => ({
-                              key: `cs-${s.cs_id}`,
-                              title: s.subject_name,
-                              subtitle: c.name,
-                              meta: s.tutor_name ? `Tutor: ${s.tutor_name}` : (lang === 'id' ? 'Belum ada tutor' : 'No tutor yet'),
-                              matCount: s.material_count ?? 0,
-                              to: `/student/course?cs_id=${s.cs_id}`,
-                            }))
-                          }
-                          return [{
-                            key: `cls-${c.id}`,
-                            title: c.name ?? c.subject ?? '—',
-                            subtitle: c.academic_year || '',
-                            meta: lang === 'id' ? 'Belum ada mata pelajaran' : 'No subjects yet',
-                            matCount: 0,
-                            to: `/student/classes?class_id=${c.id}`,
-                          }]
-                        })()
-                      : classes.map((c) => {
-                          const subs = Array.isArray(c.subjects) ? c.subjects : []
-                          const totalMat = subs.reduce((acc, s) => acc + (Number(s.material_count) || 0), 0)
-                          return {
-                            key: `cls-${c.id}`,
-                            title: c.name ?? c.subject ?? '—',
-                            subtitle: c.academic_year || '',
-                            meta: `${subs.length} ${lang === 'id' ? 'mata pelajaran' : 'subjects'}`,
-                            matCount: totalMat,
-                            to: `/student/classes?class_id=${c.id}`,
-                          }
-                        })
+                    const cards = classes.flatMap((c) => {
+                      const subs = Array.isArray(c.subjects) ? c.subjects : []
+                      if (subs.length > 0) {
+                        return subs.map((s) => ({
+                          key: `cs-${s.cs_id}`,
+                          title: s.subject_name,
+                          subtitle: c.name,
+                          meta: s.tutor_name ? `Tutor: ${s.tutor_name}` : (lang === 'id' ? 'Belum ada tutor' : 'No tutor yet'),
+                          matCount: s.material_count ?? 0,
+                          to: `/student/course?cs_id=${s.cs_id}`,
+                        }))
+                      }
+                      return [{
+                        key: `cls-${c.id}`,
+                        title: c.name ?? c.subject ?? '—',
+                        subtitle: c.academic_year || '',
+                        meta: lang === 'id' ? 'Belum ada mata pelajaran' : 'No subjects yet',
+                        matCount: 0,
+                        to: `/student/classes?class_id=${c.id}`,
+                      }]
+                    })
 
                     return cards.slice(0, 6).map((item, idx) => {
                       const { bg, light } = CLASS_COLORS[idx % CLASS_COLORS.length]
@@ -412,11 +463,11 @@ export default function StudentHome() {
                       ].filter(Boolean)
                   const href =
                     status === 'open'  ? `/student/exam?id=${e.id}` :
-                    status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : null
+                    status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : `/student/exam-detail?id=${e.id}`
                   const ctaLabel =
                     status === 'open'
                       ? (isQuiz && usedAtt > 0 && e.attempt_status !== 'in_progress' ? t.ctaRetake : t.ctaStart)
-                      : t.ctaScore
+                      : (status === 'done' && e.result_id ? t.ctaScore : t.ctaDetail)
                   return (
                     <div key={e.id}>
                       {idx > 0 && <Divider />}
@@ -454,7 +505,14 @@ export default function StudentHome() {
                             {ctaLabel}
                           </button>
                         ) : href && (
-                          <Link to={href} className="flex-none inline-flex items-center h-8 px-3 rounded-lg bg-[#1565C0] text-white no-underline font-bold text-[12px] hover:bg-[#1255A8] transition-colors">
+                          <Link
+                            to={href}
+                            className={`flex-none inline-flex items-center h-8 px-3 rounded-lg no-underline font-bold text-[12px] transition-colors ${
+                              status === 'done' && e.result_id
+                                ? 'bg-[#1565C0] text-white hover:bg-[#1255A8]'
+                                : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
+                            }`}
+                          >
                             {ctaLabel}
                           </Link>
                         )}

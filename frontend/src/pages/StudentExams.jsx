@@ -14,7 +14,7 @@ const TEXT = {
     typeAll: 'All', typeExam: 'Exam', typeQuiz: 'Quiz',
     badgeExam: 'Exam', badgeQuiz: 'Quiz',
     sOpen: 'Open', sSoon: 'Opens soon', sDone: 'Submitted', sClosed: 'Closed',
-    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score',
+    ctaStart: 'Start', ctaRetake: 'Retake', ctaScore: 'See score', ctaDetail: 'Details',
     noExam: 'No exams or quizzes found.',
     loading: 'Loading…',
     min: 'min', questions: 'questions', attempt: 'Attempts',
@@ -28,7 +28,7 @@ const TEXT = {
     typeAll: 'Semua', typeExam: 'Ujian', typeQuiz: 'Quiz',
     badgeExam: 'Ujian', badgeQuiz: 'Quiz',
     sOpen: 'Dibuka', sSoon: 'Akan dibuka', sDone: 'Selesai', sClosed: 'Ditutup',
-    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai',
+    ctaStart: 'Mulai', ctaRetake: 'Kerjakan lagi', ctaScore: 'Lihat nilai', ctaDetail: 'Detail',
     noExam: 'Belum ada ujian atau quiz.',
     loading: 'Memuat…',
     min: 'menit', questions: 'soal', attempt: 'Percobaan',
@@ -187,11 +187,11 @@ export default function StudentExams() {
               const totalQ    = e.total_questions ?? null
               const href =
                 status === 'open'  ? `/student/exam?id=${e.id}` :
-                status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : null
+                status === 'done' && e.result_id ? `/student/result?id=${e.result_id}` : `/student/exam-detail?id=${e.id}`
               const ctaLabel =
                 status === 'open'
                   ? (isQuiz && usedAtt > 0 && e.attempt_status !== 'in_progress' ? t.ctaRetake : t.ctaStart)
-                  : t.ctaScore
+                  : (status === 'done' && e.result_id ? t.ctaScore : t.ctaDetail)
 
               return (
                 <div
@@ -279,16 +279,18 @@ export default function StudentExams() {
                   ) : href ? (
                     <Link
                       to={href}
-                      className="flex-none inline-flex items-center gap-2 h-10 px-5 rounded-xl font-bold text-[13px] no-underline transition-colors bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]"
+                      className={`flex-none inline-flex items-center gap-2 h-10 px-5 rounded-xl font-bold text-[13px] no-underline transition-colors ${
+                        status === 'done' && e.result_id
+                          ? 'bg-[#1565C0] text-white hover:bg-[#1255A8]'
+                          : 'bg-[#F3F4F6] text-[#374151] hover:bg-[#E5E7EB]'
+                      }`}
                     >
                       {ctaLabel}
                       <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                         <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                       </svg>
                     </Link>
-                  ) : (
-                    <div className="flex-none w-[100px]" />
-                  )}
+                  ) : null}
                 </div>
               )
             })}

@@ -7,6 +7,7 @@ import { getMyClasses, getMyMaterials } from '../services/studentService'
 import { getStudentExams } from '../services/examService'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
+import { openProtectedMaterial } from '../utils/openMaterial'
 
 const TEXT = {
   en: {
@@ -233,16 +234,11 @@ export default function StudentClasses() {
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 mb-6">
                 {allSubjects.map((s, idx) => {
                   const { bg, light } = SUBJECT_COLORS[idx % SUBJECT_COLORS.length]
-                  const isActive = activeCsId === s.cs_id
                   return (
-                    <div
+                    <Link
                       key={s.cs_id}
-                      onClick={() => setActiveCsId(isActive ? null : s.cs_id)}
-                      className={`text-left bg-white rounded-2xl border p-4 flex flex-col gap-3 transition-all cursor-pointer ${
-                        isActive
-                          ? 'border-[#1565C0] shadow-[0_0_0_2px_#1565C020]'
-                          : 'border-[#E5E7EB] hover:shadow-md hover:border-[#C7D2FE]'
-                      }`}
+                      to={`/student/course?cs_id=${s.cs_id}`}
+                      className="text-left bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col gap-3 no-underline text-inherit hover:shadow-md hover:border-[#1565C0] transition-all"
                     >
                       <div className="flex items-start justify-between gap-2">
                         <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
@@ -250,14 +246,9 @@ export default function StudentClasses() {
                             <path d={getSubjectIcon(s.subject_name)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                           </svg>
                         </span>
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-[11px] font-bold bg-[#F3F4F6] text-[#4B5563] px-2 py-0.5 rounded-md">
-                            {s.classroom_name}
-                          </span>
-                          {isActive && (
-                            <span className="text-[10px] font-bold bg-[#EEF4FF] text-[#1565C0] px-1.5 py-0.5 rounded-full">Filter</span>
-                          )}
-                        </div>
+                        <span className="text-[11px] font-bold bg-[#F3F4F6] text-[#4B5563] px-2 py-0.5 rounded-md">
+                          {s.classroom_name}
+                        </span>
                       </div>
                       <div className="flex-1">
                         <p className="m-0 font-extrabold text-[15px] text-[#111827]">{s.subject_name}</p>
@@ -269,15 +260,11 @@ export default function StudentClasses() {
                         <span className="text-[12px] font-bold" style={{ color: bg }}>
                           {s.material_count ?? 0} {t.materials}
                         </span>
-                        <Link
-                          to={`/student/course?cs_id=${s.cs_id}`}
-                          onClick={(ev) => ev.stopPropagation()}
-                          className="inline-flex items-center h-8 px-3 rounded-lg border border-[#1565C0] text-[#1565C0] font-bold text-[12px] no-underline hover:bg-[#1565C0] hover:text-white transition-colors"
-                        >
-                          {t.viewCourse}
-                        </Link>
+                        <span className="inline-flex items-center h-8 px-3 rounded-lg bg-[#EEF4FF] text-[#1565C0] font-bold text-[12px]">
+                          {t.viewCourse} →
+                        </span>
                       </div>
-                    </div>
+                    </Link>
                   )
                 })}
               </div>
@@ -305,7 +292,7 @@ export default function StudentClasses() {
 
         {/* Weekly LMS Course Content */}
         <section className="flex flex-col gap-3">
-          <div className="bg-white rounded-2xl border border-[#E5E7EB] px-5 py-4 flex items-center justify-between">
+          <div className="bg-white rounded-2xl border border-[#E5E7EB] px-5 py-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.matTitle}</h2>
               {activeCsId && (
@@ -314,11 +301,30 @@ export default function StudentClasses() {
                 </p>
               )}
             </div>
-            {activeCsId && (
-              <button type="button" onClick={() => setActiveCsId(null)}
-                className="text-[12px] font-semibold text-[#9CA3AF] hover:text-[#1565C0] border-0 bg-transparent cursor-pointer">
-                {t.allMat} ×
-              </button>
+            {allSubjects.length > 1 && (
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveCsId(null)}
+                  className={`h-8 px-3 rounded-lg text-[12px] font-bold border-0 cursor-pointer transition ${
+                    !activeCsId ? 'bg-[#1565C0] text-white' : 'bg-[#F3F4F6] text-[#4B5563] hover:text-[#111827]'
+                  }`}
+                >
+                  {t.allMat}
+                </button>
+                {allSubjects.map((s) => (
+                  <button
+                    key={s.cs_id}
+                    type="button"
+                    onClick={() => setActiveCsId(activeCsId === s.cs_id ? null : s.cs_id)}
+                    className={`h-8 px-3 rounded-lg text-[12px] font-bold border-0 cursor-pointer transition ${
+                      activeCsId === s.cs_id ? 'bg-[#1565C0] text-white' : 'bg-[#F3F4F6] text-[#4B5563] hover:text-[#111827]'
+                    }`}
+                  >
+                    {s.subject_name}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
 
@@ -358,12 +364,14 @@ export default function StudentClasses() {
                         const isPDF   = kind === 'PDF'
                         const isVideo = kind === 'VIDEO'
                         const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
-                        const href    = m.url ?? m.file_url ?? m.video_url ?? m.file_path ?? '#'
                         return (
                           <div key={`m-${m.id}`}>
                             {idx > 0 && <Divider />}
-                            <a href={href} target={href !== '#' ? '_blank' : undefined} rel="noopener noreferrer"
-                              className="flex items-center gap-3 px-5 py-3.5 no-underline text-[#1F2937] hover:bg-[#F9FAFB] transition-colors">
+                            <button
+                              type="button"
+                              onClick={() => openProtectedMaterial(m).catch(() => {})}
+                              className="w-full text-left flex items-center gap-3 px-5 py-3.5 bg-transparent border-0 cursor-pointer text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
+                            >
                               <span className={`flex-none w-12 text-center font-mono text-[11px] font-bold py-1.5 rounded-md ${
                                 isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
                               }`}>{label}</span>
@@ -376,7 +384,7 @@ export default function StudentClasses() {
                               <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
                                 <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
                               </svg>
-                            </a>
+                            </button>
                           </div>
                         )
                       })}
