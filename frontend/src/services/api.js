@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { clearSession, getToken, getUser, setStoredUser } from '../utils/authStorage'
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -15,7 +16,7 @@ const api = axios.create({
 
 // Setiap request, otomatis sisipkan token dan preferensi bahasa kalau ada
 api.interceptors.request.use((config) => {
-  const token = sessionStorage.getItem('token')
+  const token = getToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -29,9 +30,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      sessionStorage.removeItem('token')
-      sessionStorage.removeItem('user')
-      sessionStorage.removeItem('bims_last_activity')
+      clearSession()
       if (
         typeof window !== 'undefined' &&
         !window.location.pathname.startsWith('/register') &&
@@ -51,13 +50,10 @@ api.interceptors.response.use(
       !window.location.pathname.startsWith('/login')
     ) {
       try {
-        const rawUser = sessionStorage.getItem('user')
-        if (rawUser) {
-          const parsed = JSON.parse(rawUser)
-          if (parsed?.tenant) {
-            parsed.tenant.status = error.response?.data?.tenant_status || 'nonaktif'
-            sessionStorage.setItem('user', JSON.stringify(parsed))
-          }
+        const parsed = getUser()
+        if (parsed?.tenant) {
+          parsed.tenant.status = error.response?.data?.tenant_status || 'nonaktif'
+          setStoredUser(parsed)
         }
       } catch { /* ignore */ }
       window.location.href = '/workspace-status'

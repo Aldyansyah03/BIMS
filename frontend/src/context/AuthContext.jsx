@@ -1,51 +1,48 @@
-import { createContext, useState, useEffect } from 'react'
+import { createContext, useState, useEffect, useRef } from 'react'
 import api from '../services/api'
+import {
+  AUTH_CHANNEL_NAME,
+  clearSession as clearStoredSession,
+  getLastActivity,
+  getToken,
+  getUser,
+  setSession,
+  setStoredUser,
+  touchActivity as touchStoredActivity,
+} from '../utils/authStorage'
 
 export const AuthContext = createContext(null)
 
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000 // 30 menit tidak aktif -> otomatis logout
-const ACTIVITY_KEY = 'bims_last_activity'
 
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      // Hapus sesi lama dari localStorage agar penutupan browser selalu mewajibkan login ulang
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
-      const saved = sessionStorage.getItem('user')
-      return saved ? JSON.parse(saved) : null
-    } catch {
-      return null
-    }
-  })
+  const [user, setUser] = useState(() => getUser())
   const [loading, setLoading] = useState(true)
+  const userRef = useRef(user)
+  userRef.current = user
 
   const clearSession = () => {
-    sessionStorage.removeItem('token')
-    sessionStorage.removeItem('user')
-    sessionStorage.removeItem(ACTIVITY_KEY)
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
+    clearStoredSession()
   }
 
   // Validasi token saat app pertama dibuka
   useEffect(() => {
-    const savedToken = sessionStorage.getItem('token')
+    const savedToken = getToken()
     if (savedToken) {
-      const lastAct = Number(sessionStorage.getItem(ACTIVITY_KEY) || 0)
+      const lastAct = getLastActivity()
       if (lastAct && Date.now() - lastAct > IDLE_TIMEOUT_MS) {
         clearSession()
         setUser(null)
         setLoading(false)
         return
       }
-      sessionStorage.setItem(ACTIVITY_KEY, String(Date.now()))
+      touchStoredActivity()
       api.get('/me')
         .then((res) => {
           if (res.data.success) {
             const userData = res.data.data
             setUser(userData)
-            sessionStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
           } else {
             clearSession()
             setUser(null)
@@ -57,23 +54,73 @@ export function AuthProvider({ children }) {
         })
         .finally(() => setLoading(false))
     } else {
+      setUser(null)
       setLoading(false)
+    }
+  }, [])
+
+  // Sinkronisasi sesi antar tab di Chrome yang sama (1 Chrome = 1 sesi aktif)
+  useEffect(() => {
+    const syncFromStorage = () => {
+      const token = getToken()
+      const nextUser = token ? getUser() : null
+      const prevUser = userRef.current
+
+      if (!token || !nextUser) {
+        if (prevUser) {
+          setUser(null)
+        }
+        return
+      }
+
+      if (prevUser?.id && nextUser?.id && prevUser.id !== nextUser.id) {
+        setUser(nextUser)
+        window.location.href = '/'
+        return
+      }
+
+      setUser(nextUser)
+    }
+
+    const handleStorage = (e) => {
+      if (!e.key || e.key === 'token' || e.key === 'user') {
+        syncFromStorage()
+      }
+    }
+
+    window.addEventListener('storage', handleStorage)
+
+    let channel = null
+    if (typeof BroadcastChannel !== 'undefined') {
+      try {
+        channel = new BroadcastChannel(AUTH_CHANNEL_NAME)
+        channel.onmessage = () => {
+          syncFromStorage()
+        }
+      } catch {
+        channel = null
+      }
+    }
+
+    return () => {
+      window.removeEventListener('storage', handleStorage)
+      if (channel) channel.close()
     }
   }, [])
 
   // Polling /me setiap 90 detik (dengan jeda minimal 20 detik antar cek) & idle timeout 30 menit
   useEffect(() => {
-    const token = sessionStorage.getItem('token')
+    const token = getToken()
     if (!token || !user) return
 
     let isChecking = false
     let lastMeFetchAt = Date.now()
     const touchActivity = () => {
-      sessionStorage.setItem(ACTIVITY_KEY, String(Date.now()))
+      touchStoredActivity()
     }
 
     const checkIdleOrSession = (force = false) => {
-      const lastAct = Number(sessionStorage.getItem(ACTIVITY_KEY) || 0)
+      const lastAct = getLastActivity()
       if (lastAct && Date.now() - lastAct > IDLE_TIMEOUT_MS) {
         api.post('/logout').catch(() => {})
         clearSession()
@@ -83,7 +130,7 @@ export function AuthProvider({ children }) {
 
       if (!force && Date.now() - lastMeFetchAt < 20_000) return
 
-      const currentToken = sessionStorage.getItem('token')
+      const currentToken = getToken()
       if (!currentToken || isChecking) return
       isChecking = true
       lastMeFetchAt = Date.now()
@@ -93,7 +140,7 @@ export function AuthProvider({ children }) {
           if (res.data.success) {
             const userData = res.data.data
             setUser(userData)
-            sessionStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
           }
         })
         .catch(() => {
@@ -130,6 +177,16 @@ export function AuthProvider({ children }) {
 
   const login = async (email, password) => {
     try {
+      // Cegah login akun kedua di Chrome yang sama jika sesi lain sudah aktif
+      const activeToken = getToken()
+      const activeUser = getUser()
+      if (activeToken && activeUser) {
+        setUser(activeUser)
+        throw new Error(
+          `Sesi aktif sudah berjalan untuk ${activeUser.email}. Keluar terlebih dahulu untuk masuk dengan akun lain.`
+        )
+      }
+
       const response = await api.post('/login', { email, password })
       const result = response.data
 
@@ -139,15 +196,14 @@ export function AuthProvider({ children }) {
 
       const { token } = result.data
 
-      // Simpan token di sessionStorage (hilang otomatis saat Chrome ditutup)
-      sessionStorage.setItem('token', token)
-      sessionStorage.setItem(ACTIVITY_KEY, String(Date.now()))
+      // Simpan sesi di localStorage + session cookie agar 1 Chrome hanya memiliki 1 sesi aktif
+      setSession({ token })
 
       // Fetch /api/me untuk data lengkap (termasuk tenant)
       const meRes = await api.get('/me')
       const userData = meRes.data.data
 
-      sessionStorage.setItem('user', JSON.stringify(userData))
+      setSession({ token, user: userData })
       setUser(userData)
       return userData
     } catch (err) {
@@ -164,7 +220,7 @@ export function AuthProvider({ children }) {
       if (res.data?.success) {
         const userData = res.data.data
         setUser(userData)
-        sessionStorage.setItem('user', JSON.stringify(userData))
+        setStoredUser(userData)
         return userData
       }
     } catch (err) {

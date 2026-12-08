@@ -1,4 +1,4 @@
-﻿import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link, useLocation, useParams } from 'react-router-dom'
 import AdminLayout from '../components/layout/AdminLayout'
 import { getDashboard, createSession, getAdminClasses, getAdminTutors, getAdminSubjects, exportPerformance } from '../services/adminService'
@@ -6,6 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import { getAdminBasePath } from '../utils/tenant'
+import { setStoredUser } from '../utils/authStorage'
 import api from '../services/api'
 
 // ── Icon paths ────────────────────────────────────────────────────────────────
@@ -115,7 +116,7 @@ export default function AdminDashboard() {
     try {
       await api.post('/user/dismiss-welcome')
       const updatedUser = { ...user, welcome_shown: true }
-      sessionStorage.setItem('user', JSON.stringify(updatedUser))
+      setStoredUser(updatedUser)
       if (setUser) setUser(updatedUser)
     } catch (err) {
       console.warn('Gagal dismiss welcome modal:', err)

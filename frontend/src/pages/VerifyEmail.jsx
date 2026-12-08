@@ -1,9 +1,10 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { setSession } from '../utils/authStorage'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const TEXT = {
@@ -72,7 +73,7 @@ export default function VerifyEmail() {
   const [resendError, setResendError] = useState(false)
   const [checkMsg, setCheckMsg] = useState('')
 
-  const activeEmail = emailParam || user?.email || sessionStorage.getItem('registered_email') || ''
+  const activeEmail = emailParam || user?.email || localStorage.getItem('registered_email') || sessionStorage.getItem('registered_email') || ''
 
   useEffect(() => {
     if (tokenParam && emailParam) {
@@ -104,12 +105,9 @@ export default function VerifyEmail() {
         setStatus('success')
         setMessage(res.data.message || 'Email Anda berhasil diverifikasi!')
 
-        if (res.data.data?.token) {
-          sessionStorage.setItem('token', res.data.data.token)
-        }
-        if (res.data.data?.user) {
-          sessionStorage.setItem('user', JSON.stringify(res.data.data.user))
-          if (setUser) setUser(res.data.data.user)
+        if (res.data.data?.token || res.data.data?.user) {
+          setSession({ token: res.data.data?.token, user: res.data.data?.user })
+          if (res.data.data?.user && setUser) setUser(res.data.data.user)
         }
 
         setTimeout(() => {
@@ -159,11 +157,8 @@ export default function VerifyEmail() {
       const res = await api.post('/check-email-verified', { email: activeEmail })
       if (res.data?.verified && res.data?.data) {
         const { token, user: verifiedUser } = res.data.data
-        if (token) sessionStorage.setItem('token', token)
-        if (verifiedUser) {
-          sessionStorage.setItem('user', JSON.stringify(verifiedUser))
-          if (setUser) setUser(verifiedUser)
-        }
+        setSession({ token, user: verifiedUser })
+        if (verifiedUser && setUser) setUser(verifiedUser)
         navigate('/payment', { replace: true })
       } else {
         setCheckMsg(res.data?.message || 'Email Anda belum terverifikasi di sistem kami. Silakan buka kotak masuk email Anda dan klik tombol "Verifikasi Email Saya".')

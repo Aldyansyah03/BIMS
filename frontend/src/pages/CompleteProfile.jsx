@@ -1,9 +1,10 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api, { getImageUrl } from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { setStoredUser } from '../utils/authStorage'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const INDONESIA_CITIES = [
@@ -191,7 +192,7 @@ export default function CompleteProfile() {
         const updatedUser = res.data.data.user
         const slug = res.data.data.slug || updatedUser?.tenant?.slug
 
-        sessionStorage.setItem('user', JSON.stringify(updatedUser))
+        setStoredUser(updatedUser)
         if (setUser) setUser(updatedUser)
 
         const targetUrl = slug ? `/${slug}/admin/dashboard` : '/admin/dashboard'

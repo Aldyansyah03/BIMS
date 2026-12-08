@@ -1,10 +1,11 @@
-﻿import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import { usePackages } from '../hooks/usePackages'
+import { setStoredUser } from '../utils/authStorage'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const formatPrice = (price) =>
@@ -131,7 +132,7 @@ export default function Payment() {
           setPaymentStatus('success')
           const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
           if (updatedUser) {
-            sessionStorage.setItem('user', JSON.stringify(updatedUser))
+            setStoredUser(updatedUser)
             if (setUser) setUser(updatedUser)
           }
           navigate('/complete-profile', { replace: true })
@@ -210,7 +211,7 @@ export default function Payment() {
         return
       }
 
-      const storedPkgId = sessionStorage.getItem('selected_package_id')
+      const storedPkgId = localStorage.getItem('selected_package_id') || sessionStorage.getItem('selected_package_id')
       if (storedPkgId) {
         const found = packages.find((p) => String(p.id) === String(storedPkgId))
         if (found) {
@@ -239,7 +240,7 @@ export default function Payment() {
           setPaymentStatus('success')
           const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
           if (updatedUser) {
-            sessionStorage.setItem('user', JSON.stringify(updatedUser))
+            setStoredUser(updatedUser)
             if (setUser) setUser(updatedUser)
           }
           navigate('/complete-profile', { replace: true })
@@ -330,7 +331,7 @@ export default function Payment() {
         setPaymentStatus('success')
         const updatedUser = res.data?.data?.user || (refreshUser ? await refreshUser() : null)
         if (updatedUser) {
-          sessionStorage.setItem('user', JSON.stringify(updatedUser))
+          setStoredUser(updatedUser)
           if (setUser) setUser(updatedUser)
         }
         navigate('/complete-profile', { replace: true })

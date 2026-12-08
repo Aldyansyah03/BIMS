@@ -1,10 +1,11 @@
-﻿import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { getAdminBasePath } from '../utils/tenant'
 import { usePackages } from '../hooks/usePackages'
 import { extractApiError } from '../utils/i18n'
+import { setStoredUser } from '../utils/authStorage'
 import api from '../services/api'
 
 const formatPrice = (price) =>
@@ -217,7 +218,7 @@ export default function WorkspaceStatus() {
 
           if (mapped === 'active') {
             if (setUser) setUser(userData)
-            sessionStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
             redirectToHome(userData)
             return
           }
@@ -249,7 +250,7 @@ export default function WorkspaceStatus() {
           const tenant = userData?.tenant
           if (tenant && mapTenantState(tenant) === 'active') {
             if (setUser) setUser(userData)
-            sessionStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
             redirectToHome(userData)
           }
         })
@@ -282,7 +283,7 @@ export default function WorkspaceStatus() {
             if (checkRes.data?.paid) {
               const updatedUser = checkRes.data?.data?.user || (refreshUser ? await refreshUser() : null)
               if (updatedUser) {
-                sessionStorage.setItem('user', JSON.stringify(updatedUser))
+                setStoredUser(updatedUser)
                 if (setUser) setUser(updatedUser)
               }
               setRenewSuccess(checkRes.data?.message || 'Perpanjangan berhasil!')

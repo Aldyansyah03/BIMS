@@ -1,9 +1,10 @@
-﻿import { useState, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Link, useSearchParams, useNavigate } from 'react-router-dom'
 import api from '../services/api'
 import { usePackages } from '../hooks/usePackages'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { clearSession } from '../utils/authStorage'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const formatPrice = (price) =>
@@ -197,12 +198,11 @@ export default function Register() {
       })
 
       if (res.data?.success) {
-        sessionStorage.setItem('registered_email', form.email)
+        localStorage.setItem('registered_email', form.email)
         if (selectedPkgId) {
-          sessionStorage.setItem('selected_package_id', selectedPkgId.toString())
+          localStorage.setItem('selected_package_id', selectedPkgId.toString())
         }
-        sessionStorage.removeItem('token')
-        sessionStorage.removeItem('user')
+        clearSession()
         sessionStorage.removeItem('last_verification_token')
 
         navigate('/verify-email')

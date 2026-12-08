@@ -15,14 +15,35 @@ export const getOverview = async () => {
     const invoices = invoicesRes.data?.data ?? []
 
     const activeTenants = tenants.filter((t) => t.status === 'aktif' || t.status === 'active').length
-    const pendingTenants = tenants.filter((t) => t.status === 'menunggu' || t.status === 'pending').length
+    const totalUsers = tenants.reduce((sum, t) => sum + (t.users_count ?? t.users?.length ?? 0), 0)
 
     return {
       data: {
         kpis: [
-          { label: 'Bimbel Aktif', value: activeTenants, note: 'Tenant beroperasi', icon: 'building' },
-          { label: 'Menunggu Persetujuan', value: pendingTenants, note: 'Perlu review Super Admin', icon: 'alert' },
-          { label: 'Total Transaksi', value: invoices.length, note: 'Tagihan / Invoice tercatat', icon: 'server' },
+          {
+            label: 'Bimbel Aktif',
+            labelEn: 'Active Bimbels',
+            value: activeTenants,
+            note: `Dari ${tenants.length} bimbel terdaftar`,
+            noteEn: `Of ${tenants.length} registered bimbels`,
+            icon: 'building',
+          },
+          {
+            label: 'Total Pengguna',
+            labelEn: 'Total Users',
+            value: totalUsers,
+            note: 'Tutor & siswa terdaftar',
+            noteEn: 'Registered tutors & students',
+            icon: 'users',
+          },
+          {
+            label: 'Total Transaksi',
+            labelEn: 'Total Transactions',
+            value: invoices.length,
+            note: 'Tagihan / invoice tercatat',
+            noteEn: 'Recorded invoices',
+            icon: 'server',
+          },
         ],
         service_status: { all_ok: true }
       }
@@ -31,8 +52,9 @@ export const getOverview = async () => {
     return {
       data: {
         kpis: [
-          { label: 'Bimbel Aktif', value: 0, note: 'Tenant beroperasi', icon: 'building' },
-          { label: 'Menunggu Persetujuan', value: 0, note: 'Perlu review', icon: 'alert' },
+          { label: 'Bimbel Aktif', labelEn: 'Active Bimbels', value: 0, note: 'Tenant beroperasi', noteEn: 'Operating tenants', icon: 'building' },
+          { label: 'Total Pengguna', labelEn: 'Total Users', value: 0, note: 'Tutor & siswa terdaftar', noteEn: 'Registered users', icon: 'users' },
+          { label: 'Total Transaksi', labelEn: 'Total Transactions', value: 0, note: 'Tagihan / invoice tercatat', noteEn: 'Recorded invoices', icon: 'server' },
         ],
         service_status: { all_ok: true }
       }

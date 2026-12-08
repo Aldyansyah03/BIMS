@@ -3,6 +3,7 @@ import AdminLayout from '../components/layout/AdminLayout'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { setStoredUser } from '../utils/authStorage'
 import api, { getImageUrl } from '../services/api'
 
 const INDONESIA_CITIES = [
@@ -220,7 +221,7 @@ export default function AdminProfile() {
         setSuccessMsg(res.data.message || 'Profil berhasil diperbarui!')
         const updatedUser = res.data.data
         if (updatedUser) {
-          sessionStorage.setItem('user', JSON.stringify(updatedUser))
+          setStoredUser(updatedUser)
           if (setUser) setUser(updatedUser)
         } else if (refreshUser) {
           await refreshUser()
