@@ -23,7 +23,7 @@ class TenantApprovalController extends Controller
                 $q->where('role', 'admin_bimbel');
             },
             'latestSubscription.package',
-        ])->withCount('users');
+        ])->withCount(['users' => fn ($q) => $q->whereIn('role', ['tutor', 'siswa'])]);
 
         if ($request->has('status')) {
             $query->where('status', $request->status);

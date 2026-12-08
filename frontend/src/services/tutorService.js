@@ -96,8 +96,13 @@ export const downloadWordTemplate = () =>
  * GET /api/tutor/classes/:classId/results?exam_id=:examId
  * Response: [{ id, name, status: 'submitted'|'not_taken', score }]
  */
-export const getClassResults = (classId, examId) =>
-  api.get(`/tutor/classes/${classId}/results`, { params: { exam_id: examId } })
+export const getClassResults = (classId, examId, csId) =>
+  api.get(`/tutor/classes/${classId}/results`, {
+    params: {
+      exam_id: examId,
+      ...(csId ? { cs_id: csId } : {}),
+    },
+  })
 
 export const getEssaySubmission = (resultId) =>
   api.get(`/tutor/exam-results/${resultId}/essay`)

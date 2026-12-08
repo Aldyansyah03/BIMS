@@ -870,7 +870,7 @@ export default function TutorClass() {
     setExportError('')
     try {
       await resetStudentResult(row.result_id)
-      loadResults(selClassId, filterExamId)
+      loadResults(selClassId, filterExamId, selCsId)
     } catch (err) {
       setExportError(extractApiError(err, lang === 'id' ? 'Gagal mereset nilai siswa.' : 'Failed to reset student result.'))
     }
@@ -934,7 +934,7 @@ export default function TutorClass() {
         })),
       })
       setGradeModal(null)
-      if (selClassId) loadResults(selClassId, filterExamId)
+      if (selClassId) loadResults(selClassId, filterExamId, selCsId)
     } catch { /* ignore */ }
     finally { setGradeSaving(false) }
   }
@@ -1027,19 +1027,19 @@ export default function TutorClass() {
   const [exporting, setExporting]       = useState(false)
   const [exportError, setExportError]   = useState('')
 
-  const loadResults = useCallback((classId, examId) => {
+  const loadResults = useCallback((classId, examId, csId) => {
     if (!classId) return
     setResultsLoading(true)
-    getClassResults(classId, examId || undefined)
+    getClassResults(classId, examId || undefined, csId || undefined)
       .then((r) => setResults(r.data.data ?? r.data ?? []))
       .catch(() => setResults([]))
       .finally(() => setResultsLoading(false))
   }, [])
 
   useEffect(() => {
-    if (tab === 'stu' && selClassId) loadResults(selClassId, filterExamId)
+    if (tab === 'stu' && selClassId) loadResults(selClassId, filterExamId, selCsId)
   // oxlint-disable-next-line react-hooks/exhaustive-deps
-  }, [tab, selClassId, filterExamId, loadResults])
+  }, [tab, selClassId, filterExamId, selCsId, loadResults])
 
   const handleExportCsv = async () => {
     if (!selClassId) return
@@ -2215,7 +2215,7 @@ export default function TutorClass() {
                           const needsGrading = r.status === 'needs_grading'
                           const submitted = r.status === 'submitted'
                           return (
-                            <tr key={r.id} className="border-t border-[#F2F2F5]">
+                            <tr key={r.result_id ? `res-${r.result_id}` : `stu-${r.id}`} className="border-t border-[#F2F2F5]">
                               <td className="px-6 py-3.5">
                                 <div className="font-semibold text-[#111827]">{r.name}</div>
                                 {r.exam_title && <div className="text-xs text-[#6B7280]">{r.exam_title}</div>}
