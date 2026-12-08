@@ -577,14 +577,13 @@ export default function TutorClass() {
   const [qSaving, setQSaving]     = useState(false)
   const [qError, setQError]       = useState('')
   const [qMode, setQMode]         = useState('upload') // 'upload' | 'pilgan' | 'essay'
+  const OPTION_LETTERS = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H']
   const [essayKey, setEssayKey]   = useState('')
   const [qForm, setQForm]         = useState({
     text: '',
-    optA: '',
-    optB: '',
-    optC: '',
-    optD: '',
-    correct_letter: 'A',
+    answer_mode: 'single', // 'single' | 'multi'
+    options: ['', '', '', ''],
+    correct_letters: ['A'],
   })
 
   const loadQuestions = useCallback((examId) => {
@@ -682,21 +681,32 @@ export default function TutorClass() {
       return
     }
 
-    const opts = [
-      { letter: 'A', text: qForm.optA.trim() },
-      { letter: 'B', text: qForm.optB.trim() },
-      { letter: 'C', text: qForm.optC.trim() },
-      { letter: 'D', text: qForm.optD.trim() },
-    ].filter((o) => o.text !== '')
+    const rawFilled = (qForm.options ?? [])
+      .map((txt, idx) => ({ origLetter: OPTION_LETTERS[idx], text: String(txt || '').trim() }))
+      .filter((o) => o.text !== '')
 
-    if (opts.length < 2) {
+    if (rawFilled.length < 2) {
       setQError(lang === 'id' ? 'Minimal 2 opsi jawaban harus diisi.' : 'At least 2 options are required.')
       return
     }
-    if (!opts.some((o) => o.letter === qForm.correct_letter)) {
-      setQError(lang === 'id' ? 'Kunci jawaban harus berasal dari opsi yang terisi.' : 'Correct answer must be a filled option.')
+
+    const letterMap = {}
+    const opts = rawFilled.map((o, idx) => {
+      const newLetter = OPTION_LETTERS[idx]
+      letterMap[o.origLetter] = newLetter
+      return { letter: newLetter, text: o.text }
+    })
+
+    const mappedCorrect = (qForm.correct_letters ?? [])
+      .map((l) => letterMap[l])
+      .filter(Boolean)
+
+    if (mappedCorrect.length === 0) {
+      setQError(lang === 'id' ? 'Pilih minimal 1 kunci jawaban yang benar dari opsi yang terisi.' : 'Select at least 1 correct answer from filled options.')
       return
     }
+
+    const qType = (qForm.answer_mode === 'multi' || mappedCorrect.length > 1) ? 'multiple_select' : 'multiple_choice'
 
     setQSaving(true)
     try {
@@ -704,11 +714,17 @@ export default function TutorClass() {
       if (!targetExamId) return
       await addExamQuestion(targetExamId, {
         text: qForm.text.trim(),
-        question_type: 'multiple_choice',
+        question_type: qType,
         options: opts,
-        correct_letter: qForm.correct_letter,
+        correct_letter: mappedCorrect[0],
+        correct_letters: mappedCorrect,
       })
-      setQForm({ text: '', optA: '', optB: '', optC: '', optD: '', correct_letter: 'A' })
+      setQForm((f) => ({
+        text: '',
+        answer_mode: f.answer_mode,
+        options: Array.from({ length: Math.max(2, f.options.length) }, () => ''),
+        correct_letters: ['A'],
+      }))
       loadQuestions(targetExamId)
       loadExams(selClassId, selCsId)
     } catch (err) {
@@ -1789,12 +1805,51 @@ export default function TutorClass() {
                           </div>
                         )}
 
-                        {/* Mode 2: Pilihan Ganda */}
+                        {/* Mode 2: Pilihan Ganda (Dinamis 2–8 opsi, 1 jawaban atau lebih dari 1) */}
                         {qMode === 'pilgan' && (
                           <div className="rounded-xl border border-[#DBEAFE] bg-[#F8FAFF] p-4 flex flex-col gap-3">
-                            <h4 className="m-0 text-[14px] font-extrabold text-[#0D47A1]">
-                              {lang === 'id' ? '+ Tambah Soal Pilihan Ganda' : '+ Add Multiple-Choice Question'}
-                            </h4>
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <h4 className="m-0 text-[14px] font-extrabold text-[#0D47A1]">
+                                {lang === 'id' ? '+ Tambah Soal Pilihan Ganda' : '+ Add Multiple-Choice Question'}
+                              </h4>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setQForm((f) => ({ ...f, answer_mode: 'single', correct_letters: [f.correct_letters[0] || 'A'] }))}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                    qForm.answer_mode === 'single'
+                                      ? 'bg-[#0D47A1] border-[#0D47A1] text-white'
+                                      : 'bg-white border-[#C7C7CF] text-[#4B5563]'
+                                  }`}
+                                >
+                                  {lang === 'id' ? '1 Jawaban Benar' : 'Single Choice'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQForm((f) => ({ ...f, answer_mode: 'multi' }))}
+                                  className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border cursor-pointer ${
+                                    qForm.answer_mode === 'multi'
+                                      ? 'bg-[#6D28D9] border-[#6D28D9] text-white'
+                                      : 'bg-white border-[#C7C7CF] text-[#4B5563]'
+                                  }`}
+                                >
+                                  {lang === 'id' ? 'Jawaban > 1 (Centang)' : 'Multiple Select'}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setQForm((f) => ({
+                                    ...f,
+                                    answer_mode: 'single',
+                                    options: [lang === 'id' ? 'Benar' : 'True', lang === 'id' ? 'Salah' : 'False'],
+                                    correct_letters: ['A'],
+                                  }))}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[#C7C7CF] bg-white text-[#374151] cursor-pointer hover:border-[#0D47A1]"
+                                >
+                                  {lang === 'id' ? 'Preset Benar / Salah' : 'True / False'}
+                                </button>
+                              </div>
+                            </div>
+
                             <div className="flex flex-col gap-1">
                               <label className="text-[12px] font-bold text-[#374151]" htmlFor="q-text">
                                 {lang === 'id' ? 'Pertanyaan' : 'Question'}
@@ -1808,27 +1863,86 @@ export default function TutorClass() {
                                 className="border border-[#C7C7CF] rounded-[10px] p-2.5 text-sm text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1]"
                               />
                             </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-[#4B5563]">
+                                {qForm.answer_mode === 'multi'
+                                  ? (lang === 'id' ? 'Centang semua kunci jawaban yang benar (bisa lebih dari 1):' : 'Check all correct options:')
+                                  : (lang === 'id' ? 'Pilih 1 kunci jawaban yang benar (2–8 opsi):' : 'Select the correct option (2–8 options):')}
+                              </span>
+                              {qForm.options.length < 8 && (
+                                <button
+                                  type="button"
+                                  onClick={() => setQForm((f) => ({ ...f, options: [...f.options, ''] }))}
+                                  className="px-2.5 py-1 rounded-lg text-[11px] font-bold border border-[#0D47A1] text-[#0D47A1] bg-white cursor-pointer hover:bg-[#EEF4FF]"
+                                >
+                                  + {lang === 'id' ? 'Tambah Opsi' : 'Add Option'} ({OPTION_LETTERS[qForm.options.length]})
+                                </button>
+                              )}
+                            </div>
+
                             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                              {['A', 'B', 'C', 'D'].map((letter) => (
-                                <div key={letter} className="flex items-center gap-2">
-                                  <input
-                                    type="radio"
-                                    name="q-correct"
-                                    aria-label={`Correct ${letter}`}
-                                    checked={qForm.correct_letter === letter}
-                                    onChange={() => setQForm((f) => ({ ...f, correct_letter: letter }))}
-                                    className="w-4 h-4 accent-[#0D47A1] flex-none cursor-pointer"
-                                  />
-                                  <span className="font-mono text-xs font-bold w-4">{letter}.</span>
-                                  <input
-                                    type="text"
-                                    value={qForm[`opt${letter}`]}
-                                    onChange={(e) => setQForm((f) => ({ ...f, [`opt${letter}`]: e.target.value }))}
-                                    placeholder={lang === 'id' ? `Opsi ${letter}` : `Option ${letter}`}
-                                    className="flex-1 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm bg-white focus:outline-none focus:border-[#0D47A1]"
-                                  />
-                                </div>
-                              ))}
+                              {qForm.options.map((optVal, idx) => {
+                                const letter = OPTION_LETTERS[idx]
+                                const isKey = (qForm.correct_letters ?? []).includes(letter)
+                                const toggleKey = () => {
+                                  if (qForm.answer_mode === 'single') {
+                                    setQForm((f) => ({ ...f, correct_letters: [letter] }))
+                                  } else {
+                                    setQForm((f) => {
+                                      const cur = f.correct_letters ?? []
+                                      const next = cur.includes(letter) ? cur.filter((x) => x !== letter) : [...cur, letter]
+                                      return { ...f, correct_letters: next }
+                                    })
+                                  }
+                                }
+                                return (
+                                  <div key={letter} className="flex items-center gap-2">
+                                    <input
+                                      type={qForm.answer_mode === 'multi' ? 'checkbox' : 'radio'}
+                                      name="q-correct"
+                                      aria-label={`Correct ${letter}`}
+                                      checked={isKey}
+                                      onChange={toggleKey}
+                                      className={`w-4 h-4 flex-none cursor-pointer ${qForm.answer_mode === 'multi' ? 'accent-[#6D28D9]' : 'accent-[#0D47A1]'}`}
+                                    />
+                                    <span className="font-mono text-xs font-bold w-4">{letter}.</span>
+                                    <input
+                                      type="text"
+                                      value={optVal}
+                                      onChange={(e) => {
+                                        const val = e.target.value
+                                        setQForm((f) => {
+                                          const nextOpts = [...f.options]
+                                          nextOpts[idx] = val
+                                          return { ...f, options: nextOpts }
+                                        })
+                                      }}
+                                      placeholder={lang === 'id' ? `Opsi ${letter}` : `Option ${letter}`}
+                                      className="flex-1 min-w-0 h-9 border border-[#C7C7CF] rounded-lg px-2.5 text-sm bg-white focus:outline-none focus:border-[#0D47A1]"
+                                    />
+                                    {qForm.options.length > 2 && (
+                                      <button
+                                        type="button"
+                                        title={lang === 'id' ? 'Hapus opsi' : 'Remove option'}
+                                        onClick={() => setQForm((f) => {
+                                          const nextOpts = f.options.filter((_, i) => i !== idx)
+                                          const remainingKeys = OPTION_LETTERS.slice(0, nextOpts.length)
+                                          const kept = (f.correct_letters ?? []).filter((l) => l !== letter && remainingKeys.includes(l))
+                                          return {
+                                            ...f,
+                                            options: nextOpts,
+                                            correct_letters: kept.length > 0 ? kept : ['A'],
+                                          }
+                                        })}
+                                        className="w-7 h-7 rounded-lg border border-[#E5E7EB] bg-white text-[#6B7280] hover:text-red-600 hover:border-red-200 text-xs font-bold cursor-pointer flex-none"
+                                      >
+                                        ✕
+                                      </button>
+                                    )}
+                                  </div>
+                                )
+                              })}
                             </div>
                             {qError && (
                               <p className="m-0 text-xs font-semibold text-red-600">{qError}</p>
@@ -1900,6 +2014,7 @@ export default function TutorClass() {
                           <div className="flex flex-col gap-2.5">
                             {questions.map((q, idx) => {
                               const isEssayQ = q.question_type === 'essay' || String(q.text || '').startsWith('[ESSAY] ')
+                              const isMultiQ = q.question_type === 'multiple_select'
                               const displayQ = String(q.text || '').replace(/^\[ESSAY\]\s*/, '')
                               const essayRef = q.essay_answer_key || (isEssayQ ? q.options?.[0]?.text : '')
                               return (
@@ -1907,9 +2022,13 @@ export default function TutorClass() {
                                 <div className="flex items-start justify-between gap-2">
                                   <div className="flex flex-wrap items-center gap-2">
                                     <span className={`font-mono text-[10px] font-bold px-2 py-0.5 rounded ${
-                                      isEssayQ ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'
+                                      isEssayQ
+                                        ? 'bg-[#CCFBF1] text-[#0F766E]'
+                                        : isMultiQ
+                                          ? 'bg-[#EDE9FE] text-[#6D28D9]'
+                                          : 'bg-[#DBEAFE] text-[#1D4ED8]'
                                     }`}>
-                                      {isEssayQ ? 'Essay' : 'Pilgan'}
+                                      {isEssayQ ? 'Essay' : isMultiQ ? (lang === 'id' ? 'Pilgan (>1)' : 'Multi') : 'Pilgan'}
                                     </span>
                                     <p className="m-0 text-sm font-bold text-[#111827]">{idx + 1}. {displayQ}</p>
                                   </div>
@@ -2310,7 +2429,10 @@ export default function TutorClass() {
                       {(gradeModal.all_questions ?? [])
                         .filter((q) => q.question_type !== 'essay')
                         .map((q) => {
-                          const answered = q.selected_option_id != null
+                          const selIds = Array.isArray(q.selected_option_ids)
+                            ? q.selected_option_ids.map(Number)
+                            : (q.selected_option_id != null ? [Number(q.selected_option_id)] : [])
+                          const answered = selIds.length > 0
                           const badgeCls = !answered
                             ? 'bg-[#F3F4F6] text-[#4B5563]'
                             : q.is_correct
@@ -2335,7 +2457,7 @@ export default function TutorClass() {
                               <p className="m-0 text-sm font-bold text-[#111827]">{q.text}</p>
                               <div className="flex flex-col gap-1.5">
                                 {(q.options ?? []).map((opt) => {
-                                  const isChosen = Number(opt.id) === Number(q.selected_option_id)
+                                  const isChosen = selIds.includes(Number(opt.id))
                                   const isKey = Boolean(opt.is_correct)
                                   let rowCls = 'bg-white border-[#E5E7EB] text-[#374151]'
                                   if (isChosen && isKey) rowCls = 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] font-semibold'

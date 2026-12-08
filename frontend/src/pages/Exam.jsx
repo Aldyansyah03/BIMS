@@ -270,6 +270,11 @@ export default function Exam() {
           <fieldset className="border-0 m-0 p-0 flex flex-col gap-3.5">
             <legend className="p-0 mb-5 text-[24px] leading-relaxed font-bold">
               {currentQuestion.text}
+              {currentQuestion.question_type === 'multiple_select' && (
+                <span className="mt-2 block text-[13px] font-bold text-[#6D28D9]">
+                  {lang === 'id' ? '✦ Pilih lebih dari satu jawaban (centang semua yang benar)' : '✦ Select all correct answers'}
+                </span>
+              )}
             </legend>
             {currentQuestion.question_type === 'essay' ? (
               <textarea
@@ -284,7 +289,10 @@ export default function Exam() {
               const key = typeof opt === 'string' ? KEYS[currentQuestion.options.indexOf(opt)] : opt.key
               const label = typeof opt === 'string' ? opt : opt.text
               const optId = typeof opt === 'object' ? opt.id : undefined
-              const sel = chosen === key
+              const isMulti = currentQuestion.question_type === 'multiple_select'
+              const sel = isMulti
+                ? (Array.isArray(chosen) && chosen.includes(key))
+                : chosen === key
               return (
                 <button
                   key={key}
@@ -293,14 +301,14 @@ export default function Exam() {
                   aria-pressed={sel}
                   className={`flex items-center gap-4 min-h-[60px] px-[18px] rounded-[14px] cursor-pointer font-['Plus_Jakarta_Sans',sans-serif] text-[18px] font-medium text-[#1F2937] transition text-left ${
                     sel
-                      ? 'border-2 border-[#0D47A1] bg-[#EEF4FF]'
+                      ? isMulti ? 'border-2 border-[#6D28D9] bg-[#F5F3FF]' : 'border-2 border-[#0D47A1] bg-[#EEF4FF]'
                       : 'border border-[#D6D6DC] bg-white hover:border-[#0D47A1]/40'
                   }`}
                 >
                   <span className={`flex-none w-9 h-9 rounded-[10px] flex items-center justify-center font-mono font-semibold text-[15px] ${
-                    sel ? 'bg-[#0D47A1] text-white' : 'bg-[#F7F7F8] text-[#1F2937]'
+                    sel ? (isMulti ? 'bg-[#6D28D9] text-white' : 'bg-[#0D47A1] text-white') : 'bg-[#F7F7F8] text-[#1F2937]'
                   }`}>
-                    {key}
+                    {isMulti && sel ? `✓ ${key}` : key}
                   </span>
                   <span className="flex-1">{label}</span>
                 </button>
@@ -359,7 +367,8 @@ export default function Exam() {
 
           <div className="grid grid-cols-5 gap-2">
             {questions.map((q, i) => {
-              const a = answers[q.id] != null
+              const rawAns = answers[q.id]
+              const a = Array.isArray(rawAns) ? rawAns.length > 0 : (rawAns != null && String(rawAns).trim() !== '')
               const f = !!flags[q.id]
               const c = i === curIndex
               let cls = 'h-11 rounded-[10px] font-mono font-semibold text-sm cursor-pointer transition '

@@ -84,11 +84,12 @@ export function useExam(examId) {
         // Exam.jsx mengharapkan options sebagai array { key, text }
         const normalizedQs = qs.map((q, idx) => {
           const isEssay = q.question_type === 'essay' || String(q.text || '').startsWith('[ESSAY] ')
+          const isMulti = q.question_type === 'multiple_select'
           return {
             id:            q.id,
             number:        idx + 1,
             text:          String(q.text || '').replace(/^\[ESSAY\]\s*/, ''),
-            question_type: isEssay ? 'essay' : 'multiple_choice',
+            question_type: isEssay ? 'essay' : isMulti ? 'multiple_select' : 'multiple_choice',
             options:       (q.options ?? []).map((opt) => ({
               key:  opt.letter ?? opt.key,
               text: opt.text,
@@ -97,14 +98,24 @@ export function useExam(examId) {
           }
         })
 
-        // Existing answers: { [question_id]: key } atau essay text
+        // Existing answers: { [question_id]: key | key[] | essay text }
         const savedAnswers = qData.saved_answers ?? {}
+        const savedMultiAnswers = qData.saved_multi_answers ?? {}
         const savedEssay = qData.saved_essay_answers ?? {}
         const existingAnswers = {}
         for (const [qId, optId] of Object.entries(savedAnswers)) {
-          const q = normalizedQs.find((q) => String(q.id) === String(qId))
+          const q = normalizedQs.find((item) => String(item.id) === String(qId))
           const opt = q?.options?.find((o) => String(o.id) === String(optId))
           if (opt) existingAnswers[qId] = opt.key
+        }
+        for (const [qId, optIds] of Object.entries(savedMultiAnswers)) {
+          const q = normalizedQs.find((item) => String(item.id) === String(qId))
+          if (q && Array.isArray(optIds)) {
+            const keys = optIds
+              .map((oid) => q.options?.find((o) => String(o.id) === String(oid))?.key)
+              .filter(Boolean)
+            if (keys.length > 0) existingAnswers[qId] = keys
+          }
         }
         for (const [qId, text] of Object.entries(savedEssay)) {
           if (text) existingAnswers[qId] = text
@@ -193,6 +204,11 @@ export function useExam(examId) {
           if (typeof key === 'string') {
             await saveEssayQuestion(eId, qId, key)
           }
+        } else if (qObj?.question_type === 'multiple_select' && Array.isArray(key)) {
+          const optIds = key
+            .map((k) => qObj?.options?.find((o) => o.key === k)?.id)
+            .filter((v) => v !== undefined)
+          await saveAnswers(eId, { question_id: Number(qId), option_ids: optIds })
         } else {
           const optId =
             qObj?.options?.find((o) => o.key === key)?.id ??
@@ -249,11 +265,33 @@ export function useExam(examId) {
    * @param {number} optionId - id opsi di database
    */
   const setAnswer = useCallback((questionId, key, optionId) => {
+    const qObj = questionsRef.current.find((item) => String(item.id) === String(questionId))
+    const eId = examIdRef.current
+
+    if (qObj?.question_type === 'multiple_select') {
+      const prevKeys = Array.isArray(answersRef.current[questionId]) ? answersRef.current[questionId] : []
+      const nextKeys = prevKeys.includes(key)
+        ? prevKeys.filter((k) => k !== key)
+        : [...prevKeys, key]
+
+      setAnswers((prev) => ({ ...prev, [questionId]: nextKeys }))
+      isDirtyRef.current = true
+      if (!eId) return
+
+      const nextOptIds = nextKeys
+        .map((k) => qObj?.options?.find((o) => o.key === k)?.id)
+        .filter((v) => v !== undefined)
+      setSaveStatus('saving')
+      saveAnswers(eId, { question_id: Number(questionId), option_ids: nextOptIds })
+        .then(() => { setSaveStatus('saved') })
+        .catch(() => { setSaveStatus('error') })
+      return
+    }
+
     setAnswers((prev) => ({ ...prev, [questionId]: key }))
     isDirtyRef.current = true
 
     // Langsung kirim ke backend (auto-save per jawaban)
-    const eId = examIdRef.current
     if (!eId) return
 
     if (optionId !== undefined) {
@@ -299,7 +337,9 @@ export function useExam(examId) {
     flags,
     curIndex,
     currentQuestion: questions[curIndex] ?? null,
-    answeredCount: Object.keys(answers).length,
+    answeredCount: Object.values(answers).filter((v) => (
+      Array.isArray(v) ? v.length > 0 : (v !== undefined && v !== null && String(v).trim() !== '')
+    )).length,
     secondsLeft,
     formattedTime,
     isWarning,

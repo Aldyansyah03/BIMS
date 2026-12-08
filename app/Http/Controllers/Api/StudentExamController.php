@@ -386,7 +386,7 @@ class StudentExamController extends Controller
             ->values();
 
         // Acak juga urutan opsi PG secara deterministik per attempt agar tidak mudah mencontek
-        $letters = ['A', 'B', 'C', 'D', 'E', 'F'];
+        $letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
         $questions->each(function ($q) use ($attempt, $letters) {
             if (($q->question_type ?? 'multiple_choice') !== 'essay' && !str_starts_with((string) $q->text, '[ESSAY] ')) {
                 $shuffled = $q->options->sortBy(fn ($o) => crc32($attempt->id . ':' . $q->id . ':' . $o->id))->values();
@@ -399,7 +399,11 @@ class StudentExamController extends Controller
 
         // Ambil jawaban yang sebelumnya sudah tersimpan (jika resume)
         $savedAnswers = StudentAnswer::where('attempt_id', $attempt->id)
+            ->whereNotNull('option_id')
             ->pluck('option_id', 'question_id');
+        $savedMultiAnswers = StudentAnswer::where('attempt_id', $attempt->id)
+            ->whereNotNull('selected_option_ids')
+            ->pluck('selected_option_ids', 'question_id');
         $savedEssayAnswers = StudentAnswer::where('attempt_id', $attempt->id)
             ->whereNotNull('essay_answer')
             ->pluck('essay_answer', 'question_id');
@@ -418,6 +422,7 @@ class StudentExamController extends Controller
                 'total_questions'     => $questions->count(),
                 'questions'           => $questions,
                 'saved_answers'       => $savedAnswers,
+                'saved_multi_answers' => $savedMultiAnswers,
                 'saved_essay_answers' => $savedEssayAnswers,
             ],
         ], 200);
@@ -431,6 +436,8 @@ class StudentExamController extends Controller
         $request->validate([
             'question_id'  => 'required|exists:questions,id',
             'option_id'    => 'nullable|exists:options,id',
+            'option_ids'   => 'nullable|array',
+            'option_ids.*' => 'integer|exists:options,id',
             'essay_answer' => 'nullable|string',
         ]);
 
@@ -468,15 +475,20 @@ class StudentExamController extends Controller
         }
 
         // Simpan / update jawaban
+        $optionIds = $request->has('option_ids')
+            ? array_values(array_unique(array_map('intval', $request->input('option_ids', []))))
+            : null;
+
         $answer = StudentAnswer::updateOrCreate(
             [
                 'attempt_id'  => $attempt->id,
                 'question_id' => $request->question_id,
             ],
             [
-                'option_id'    => $request->option_id,
-                'essay_answer' => $request->input('essay_answer'),
-                'answered_at'  => now(),
+                'option_id'           => $request->option_id,
+                'selected_option_ids' => $optionIds,
+                'essay_answer'        => $request->input('essay_answer'),
+                'answered_at'         => now(),
             ]
         );
 
@@ -541,6 +553,18 @@ class StudentExamController extends Controller
                 if (($question->question_type ?? 'multiple_choice') === 'essay' || str_starts_with((string) $question->text, '[ESSAY] ')) {
                     // Soal essay dikoreksi manual oleh tutor terlebih dahulu
                     if ($studentAnswer) {
+                        $studentAnswer->update(['is_correct' => false]);
+                    }
+                    continue;
+                }
+
+                if (($question->question_type ?? 'multiple_choice') === 'multiple_select') {
+                    $correctIds = $question->options->where('is_correct', true)->pluck('id')->map(fn ($v) => (int) $v)->sort()->values()->all();
+                    $chosenIds = collect($studentAnswer?->selected_option_ids ?? [])->map(fn ($v) => (int) $v)->unique()->sort()->values()->all();
+                    if ($studentAnswer && !empty($correctIds) && $chosenIds === $correctIds) {
+                        $correctAnswers++;
+                        $studentAnswer->update(['is_correct' => true]);
+                    } elseif ($studentAnswer) {
                         $studentAnswer->update(['is_correct' => false]);
                     }
                     continue;

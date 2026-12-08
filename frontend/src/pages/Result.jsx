@@ -321,7 +321,10 @@ export default function Result() {
               <div className="flex flex-col gap-3">
                 {result.review_questions.map((q) => {
                   const isEssay = q.question_type === 'essay'
-                  const answered = isEssay ? Boolean(q.student_answer?.trim()) : q.selected_option_id != null
+                  const selIds = Array.isArray(q.selected_option_ids)
+                    ? q.selected_option_ids.map(Number)
+                    : (q.selected_option_id != null ? [Number(q.selected_option_id)] : [])
+                  const answered = isEssay ? Boolean(q.student_answer?.trim()) : selIds.length > 0
                   const badgeCls = !answered
                     ? 'bg-[#F3F4F6] text-[#4B5563]'
                     : q.is_correct
@@ -356,7 +359,7 @@ export default function Result() {
                       ) : (
                         <div className="flex flex-col gap-1.5">
                           {(q.options ?? []).map((opt) => {
-                            const isChosen = Number(opt.id) === Number(q.selected_option_id)
+                            const isChosen = selIds.includes(Number(opt.id))
                             const isKey = Boolean(opt.is_correct)
                             let rowCls = 'bg-white border-[#E5E7EB] text-[#374151]'
                             if (isChosen && isKey) rowCls = 'bg-[#E6F4EA] border-[#1E6B3A] text-[#1E6B3A] font-semibold'
