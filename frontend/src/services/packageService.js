@@ -3,8 +3,18 @@ import api from './api'
 // GET /api/packages — publik (paket aktif)
 export const getPackages = () => api.get('/packages')
 
-// GET /api/admin/packages — Super Admin (semua paket aktif & nonaktif)
-export const getAdminPackages = () => api.get('/admin/packages')
+// GET /api/admin/packages — Super Admin (fallback ke /packages jika backend belum ter-update)
+export const getAdminPackages = async () => {
+  try {
+    return await api.get('/admin/packages')
+  } catch (err) {
+    const status = err?.response?.status
+    if (status === 404 || status === 405) {
+      return api.get('/packages')
+    }
+    throw err
+  }
+}
 
 // POST /api/admin/packages — Super Admin (buat paket baru)
 export const createPackage = (payload) => api.post('/admin/packages', payload)
