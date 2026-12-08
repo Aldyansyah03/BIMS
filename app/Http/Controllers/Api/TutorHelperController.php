@@ -61,18 +61,40 @@ class TutorHelperController extends Controller
                 $csList = $csList->where('tutor_id', $user->id);
             }
 
+            $csIds = $cls->classroomSubjects->pluck('id')->all();
+            $subjectStudentRows = !empty($csIds)
+                ? \Illuminate\Support\Facades\DB::table('classroom_subject_students')
+                    ->whereIn('classroom_subject_id', $csIds)
+                    ->get(['classroom_subject_id', 'user_id'])
+                : collect();
+
+            $memberStudentIds = $cls->students()->pluck('users.id');
+            $allClassStudentCount = $memberStudentIds
+                ->merge($subjectStudentRows->pluck('user_id'))
+                ->unique()
+                ->count();
+
+            $countByCs = $subjectStudentRows->groupBy('classroom_subject_id');
+
             return [
                 'id'             => $cls->id,
                 'name'           => $cls->name,
                 'academic_year'  => $cls->academic_year,
-                'student_count'  => $cls->students_count,
+                'student_count'  => $allClassStudentCount,
                 'schedule_label' => $scheduleLabel,
-                'subjects'       => $csList->values()->map(fn($cs) => [
-                    'cs_id'        => $cs->id,
-                    'subject_id'   => $cs->subject_id,
-                    'subject_name' => $cs->subject?->name ?? '—',
-                    'subject_code' => $cs->subject?->code,
-                ]),
+                'subjects'       => $csList->values()->map(function ($cs) use ($countByCs, $memberStudentIds) {
+                    $subUserIds = ($countByCs->get($cs->id) ?? collect())->pluck('user_id');
+                    $subCount = $subUserIds->isNotEmpty()
+                        ? $subUserIds->unique()->count()
+                        : $memberStudentIds->unique()->count();
+                    return [
+                        'cs_id'         => $cs->id,
+                        'subject_id'    => $cs->subject_id,
+                        'subject_name'  => $cs->subject?->name ?? '—',
+                        'subject_code'  => $cs->subject?->code,
+                        'student_count' => $subCount,
+                    ];
+                }),
             ];
         });
 

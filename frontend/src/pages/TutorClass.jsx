@@ -1062,15 +1062,29 @@ export default function TutorClass() {
     setExporting(true)
     setExportError('')
     try {
-      const res = await exportResults(selClassId, filterExamId || undefined)
-      const url = URL.createObjectURL(new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
+      const res = await exportResults(selClassId, filterExamId || undefined, selCsId || undefined)
+      const blob = res.data instanceof Blob
+        ? res.data
+        : new Blob([res.data], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' })
+      if (blob.type && blob.type.includes('json')) {
+        const text = await blob.text()
+        try {
+          const errJson = JSON.parse(text)
+          throw new Error(errJson.message || 'Gagal mengekspor file Excel.')
+        } catch (parseErr) {
+          throw new Error(parseErr.message || 'Gagal mengekspor file Excel.')
+        }
+      }
+      const url = URL.createObjectURL(blob)
       const a = document.createElement('a')
       a.href = url
       a.download = `rekap-nilai-kelas-${selClassId}.xlsx`
+      document.body.appendChild(a)
       a.click()
-      URL.revokeObjectURL(url)
+      a.remove()
+      setTimeout(() => URL.revokeObjectURL(url), 1500)
     } catch (err) {
-      setExportError(extractApiError(err, 'Gagal mengekspor data CSV.'))
+      setExportError(extractApiError(err, err?.message || 'Gagal mengekspor data Excel.'))
     } finally {
       setExporting(false)
     }
@@ -1133,7 +1147,7 @@ export default function TutorClass() {
                   {selSubject ? `${selSubject.subject_name} · ${selClass.name}` : (selClass.subject ? `${selClass.subject} · ${selClass.name}` : selClass.name)}
                 </h1>
                 <span className="text-[15px] text-[#4A4A55]">
-                  {selClass.student_count ?? 0} {lang === 'id' ? 'siswa' : 'students'}
+                  {selSubject?.student_count ?? selClass.student_count ?? 0} {lang === 'id' ? 'siswa' : 'students'}
                   {selClass.schedule_label ? ` · ${selClass.schedule_label}` : ''}
                 </span>
                 {Array.isArray(selClass.subjects) && selClass.subjects.length > 0 && (

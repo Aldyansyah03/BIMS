@@ -117,8 +117,11 @@ export const resetStudentResult = (resultId) =>
  * Export nilai kelas ke CSV.
  * GET /api/tutor/classes/:classId/results/export?exam_id=:examId
  */
-export const exportResults = (classId, examId) =>
+export const exportResults = (classId, examId, csId) =>
   api.get(`/tutor/classes/${classId}/results/export`, {
-    params: { exam_id: examId },
+    params: {
+      exam_id: examId,
+      ...(csId ? { cs_id: csId } : {}),
+    },
     responseType: 'blob',
   })
