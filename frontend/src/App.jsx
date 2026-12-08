@@ -16,6 +16,7 @@ import AdminDashboard from './pages/AdminDashboard'
 import AdminClasses from './pages/AdminClasses'
 import AdminUsers from './pages/AdminUsers'
 import AdminProfile from './pages/AdminProfile'
+import AdminSubscription from './pages/AdminSubscription'
 import TutorClass from './pages/TutorClass'
 import StudentHome from './pages/StudentHome'
 import StudentClasses from './pages/StudentClasses'
@@ -241,19 +242,21 @@ function AppRoutes() {
       <Route path="/super-admin/packages" element={<ProtectedRoute allowedRoles={['super_admin']}><Packages /></ProtectedRoute>} />
 
       {/* Admin Bimbel dengan Slug URL (Aktif: /:slug/admin/...) */}
-      <Route path="/:slug/admin/dashboard" element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminDashboard /></ProtectedRoute>} />
-      <Route path="/:slug/admin/classes"   element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminClasses /></ProtectedRoute>} />
-      <Route path="/:slug/admin/users"     element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminUsers /></ProtectedRoute>} />
-      <Route path="/:slug/admin/invoices"  element={<ProtectedRoute allowedRoles={['admin_bimbel']}><Invoices /></ProtectedRoute>} />
-      <Route path="/:slug/admin/profile"   element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminProfile /></ProtectedRoute>} />
+      <Route path="/:slug/admin/dashboard"    element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminDashboard /></ProtectedRoute>} />
+      <Route path="/:slug/admin/classes"      element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminClasses /></ProtectedRoute>} />
+      <Route path="/:slug/admin/users"        element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminUsers /></ProtectedRoute>} />
+      <Route path="/:slug/admin/invoices"     element={<ProtectedRoute allowedRoles={['admin_bimbel']}><Invoices /></ProtectedRoute>} />
+      <Route path="/:slug/admin/subscription" element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminSubscription /></ProtectedRoute>} />
+      <Route path="/:slug/admin/profile"      element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminProfile /></ProtectedRoute>} />
 
       {/* Admin Bimbel redirect dari /admin/... ke /:slug/admin/... */}
-      <Route path="/admin/dashboard" element={<AdminSlugRedirect path="dashboard" />} />
-      <Route path="/admin/classes"   element={<AdminSlugRedirect path="classes" />} />
-      <Route path="/admin/users"     element={<AdminSlugRedirect path="users" />} />
-      <Route path="/admin/invoices"  element={<AdminSlugRedirect path="invoices" />} />
-      <Route path="/admin/profile"   element={<AdminSlugRedirect path="profile" />} />
-      <Route path="/admin"           element={<AdminSlugRedirect path="dashboard" />} />
+      <Route path="/admin/dashboard"    element={<AdminSlugRedirect path="dashboard" />} />
+      <Route path="/admin/classes"      element={<AdminSlugRedirect path="classes" />} />
+      <Route path="/admin/users"        element={<AdminSlugRedirect path="users" />} />
+      <Route path="/admin/invoices"     element={<AdminSlugRedirect path="invoices" />} />
+      <Route path="/admin/subscription" element={<AdminSlugRedirect path="subscription" />} />
+      <Route path="/admin/profile"      element={<AdminSlugRedirect path="profile" />} />
+      <Route path="/admin"              element={<AdminSlugRedirect path="dashboard" />} />
 
       {/* Tutor */}
       <Route path="/tutor" element={<ProtectedRoute allowedRoles={['tutor']}><TutorClass /></ProtectedRoute>} />

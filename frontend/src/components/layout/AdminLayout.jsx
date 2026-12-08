@@ -20,8 +20,8 @@ const NAV_GROUPS = {
     {
       label: 'Finance',
       items: [
-        { label: 'Invoices',          path: 'invoices',  icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-        { label: 'Subscription',      path: 'dashboard', hash: '#subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
+        { label: 'Invoices',     path: 'invoices',     icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+        { label: 'Subscription', path: 'subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
       ],
     },
     {
@@ -47,8 +47,8 @@ const NAV_GROUPS = {
     {
       label: 'Keuangan',
       items: [
-        { label: 'Tagihan',          path: 'invoices',  icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
-        { label: 'Langganan',        path: 'dashboard', hash: '#subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
+        { label: 'Tagihan',   path: 'invoices',     icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5' },
+        { label: 'Langganan', path: 'subscription', icon: 'M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20' },
       ],
     },
     {
@@ -152,15 +152,11 @@ export default function AdminLayout({ children, lang, setLang }) {
         <nav aria-label={lang === 'id' ? 'Menu Admin Mobile' : 'Admin Mobile Menu'} className="md:hidden mt-2 bg-white border border-[#E6E6EA] rounded-xl p-1.5 flex items-center gap-1 overflow-x-auto">
           {navGroups.flatMap((group) => group.items).map((item) => {
             const targetPath = `${baseAdmin}/${item.path}`
-            const targetHref = `${targetPath}${item.hash || ''}`
-            const pathMatches = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
-            const active = item.hash
-              ? pathMatches && location.hash === item.hash
-              : pathMatches && location.hash !== '#subscription'
+            const active = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
             return (
               <Link
                 key={item.label}
-                to={targetHref}
+                to={targetPath}
                 className={`flex items-center gap-1.5 h-9 px-3 rounded-lg no-underline text-[13px] whitespace-nowrap transition-all ${
                   active
                     ? 'bg-[#EEF4FF] text-[#0D47A1] font-bold'
@@ -195,15 +191,11 @@ export default function AdminLayout({ children, lang, setLang }) {
               )}
               {group.items.map((item) => {
                 const targetPath = `${baseAdmin}/${item.path}`
-                const targetHref = `${targetPath}${item.hash || ''}`
-                const pathMatches = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
-                const active = item.hash
-                  ? pathMatches && location.hash === item.hash
-                  : pathMatches && location.hash !== '#subscription'
+                const active = location.pathname === targetPath || location.pathname.endsWith('/admin/' + item.path)
                 return (
                   <Link
                     key={item.label}
-                    to={targetHref}
+                    to={targetPath}
                     className={`flex items-center gap-2.5 min-h-[40px] px-3 rounded-[10px] no-underline text-[14px] transition-all ${active
                       ? 'bg-[#EEF4FF] text-[#0D47A1] font-bold'
                       : 'text-[#4A4A55] font-medium hover:bg-[#F3F6FA] hover:text-[#1F2937]'
@@ -219,22 +211,21 @@ export default function AdminLayout({ children, lang, setLang }) {
             </div>
           ))}
 
-          {/* Bottom: plan info */}
+          {/* Bottom: workspace indicator */}
           <div className="mt-auto pt-3 border-t border-[#F2F2F5]">
-            <Link
-              to={`${baseAdmin}/invoices`}
-              className="flex items-center gap-2.5 px-3 py-2.5 rounded-[10px] no-underline hover:bg-[#F3F6FA] transition-all group"
-            >
-              <span className="w-7 h-7 rounded-lg bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center flex-none">
+            <div className="flex items-center gap-2.5 px-3 py-2 rounded-[10px]">
+              <span className="w-7 h-7 rounded-lg bg-[#E6F4EA] text-[#1E6B3A] flex items-center justify-center flex-none">
                 <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
                 </svg>
               </span>
               <div className="flex flex-col min-w-0">
                 <span className="text-[12px] font-bold text-[#1F2937] truncate">{bimbelName}</span>
-                <span className="text-[11px] text-[#5F6368]">{lang === 'id' ? 'Lihat tagihan' : 'View invoices'}</span>
+                <span className="text-[11px] text-[#1E6B3A] font-semibold">
+                  ● {lang === 'id' ? 'Ruang kerja aktif' : 'Active workspace'}
+                </span>
               </div>
-            </Link>
+            </div>
           </div>
         </nav>
 

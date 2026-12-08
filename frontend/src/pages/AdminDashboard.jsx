@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { Link, useLocation, useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import AdminLayout from '../components/layout/AdminLayout'
 import { getDashboard, createSession, getAdminClasses, getAdminTutors, getAdminSubjects, exportPerformance } from '../services/adminService'
 import { useAuth } from '../hooks/useAuth'
@@ -98,7 +98,6 @@ export default function AdminDashboard() {
   const t = TEXT[lang]
   const { user, setUser } = useAuth()
   const { slug: routeSlug } = useParams()
-  const location = useLocation()
   const baseAdmin = getAdminBasePath(user, routeSlug)
   const bimbelName = user?.tenant?.name || user?.tenant_name || 'Bimbel'
 
@@ -220,22 +219,11 @@ export default function AdminDashboard() {
     }
   }
 
-  useEffect(() => {
-    if (location.hash === '#subscription') {
-      document.getElementById('subscription')?.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    }
-  }, [location.hash, loading])
-
   // ── Derived data ─────────────────────────────────────────────────────────────
-  const plan = dash?.plan ?? {}
   const kpis = dash?.kpis ?? {}
   const weekDays = dash?.week?.days ?? []
   const perf = dash?.performance ?? []
   const weekRange = dash?.week?.range_label ?? ''
-
-  const usersUsed = plan.users_used ?? 0
-  const usersLimit = plan.users_limit ?? 1
-  const usersPercent = Math.min(100, Math.round((usersUsed / usersLimit) * 100))
 
   const kpiCards = [
     { key: 'students', icon: 'students', value: kpis.students ?? '—' },
@@ -282,42 +270,12 @@ export default function AdminDashboard() {
     <AdminLayout lang={lang} setLang={setLang}>
       <div className="p-4 sm:p-6 flex flex-col gap-6">
 
-        {/* ── Page header + plan banner ─────────────────────────────────── */}
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
-            <span className="text-sm text-[#5F6368]">
-              {bimbelName} · {lang === 'id' ? 'Selamat datang kembali' : 'Welcome back'}
-            </span>
-          </div>
-
-          {/* Plan pill */}
-          <div
-            id="subscription"
-            className={`flex flex-wrap items-center gap-3 bg-white border rounded-2xl px-4 py-2.5 shadow-[0_2px_8px_rgba(13,71,161,0.05)] transition ${location.hash === '#subscription'
-              ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/20'
-              : 'border-[#E6E6EA]'
-              }`}
-          >
-            <div className="flex flex-col gap-0.5">
-              <span className="text-[12px] font-bold text-[#1F2937]">
-                {plan.name ?? '—'} · {t.planMonthly}
-              </span>
-              <span className="text-[11px] text-[#5F6368]">
-                {t.planActive} {plan.active_until ?? '—'}
-              </span>
-            </div>
-            <div className="flex flex-col gap-1 min-w-[120px]">
-              <div
-                role="img"
-                aria-label={`${usersUsed} ${t.usersOf} ${usersLimit} ${t.usersLabel}`}
-                className="h-1.5 bg-[#DBEAFE] rounded-full overflow-hidden"
-              >
-                <div className="h-full bg-[#0D47A1] rounded-full transition-all" style={{ width: `${usersPercent}%` }} />
-              </div>
-              <span className="font-mono text-[11px] text-[#5F6368]">{usersUsed} / {usersLimit} {t.usersLabel}</span>
-            </div>
-          </div>
+        {/* ── Page header ───────────────────────────────────────────────── */}
+        <div className="flex flex-col gap-1">
+          <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
+          <span className="text-sm text-[#5F6368]">
+            {bimbelName} · {lang === 'id' ? 'Selamat datang kembali' : 'Welcome back'}
+          </span>
         </div>
 
         {/* ── KPI cards — landing feature card style, clickable ──────────── */}
@@ -534,55 +492,9 @@ export default function AdminDashboard() {
           </section>
         </div>
 
-        {/* ── Quick links ───────────────────────────────────────────────────── */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-3">
-          {[
-            {
-              href: `${baseAdmin}/users`,
-              icon: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M13 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0z M19 8v6 M22 11h-6',
-              label: lang === 'id' ? 'Tambah siswa / tutor' : 'Add student / tutor',
-              sub: lang === 'id' ? 'Buat akun pengguna baru' : 'Create new user accounts',
-              color: 'text-[#0D47A1] bg-[#EEF4FF]',
-            },
-            {
-              href: `${baseAdmin}/classes`,
-              icon: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8',
-              label: lang === 'id' ? 'Kelola kelas' : 'Manage classes',
-              sub: lang === 'id' ? 'Atur tutor & siswa per kelas' : 'Assign tutors & students',
-              color: 'text-[#1E6B3A] bg-[#E6F4EA]',
-            },
-            {
-              href: `${baseAdmin}/invoices`,
-              icon: 'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z M14 2v6h6 M8 13h8 M8 17h5',
-              label: lang === 'id' ? 'Lihat tagihan' : 'View invoices',
-              sub: lang === 'id' ? 'Bayar invoice langganan' : 'Pay subscription invoices',
-              color: 'text-[#6B4A00] bg-[#FCEFC9]',
-            },
-          ].map((item) => (
-            <Link
-              key={item.href}
-              to={item.href}
-              className="flex items-center gap-4 bg-white border border-[#E6E6EA] rounded-[18px] p-5 no-underline text-[#1F2937] hover:shadow-[0_8px_24px_rgba(13,71,161,0.08)] hover:border-[#BFDBFE] transition-all group"
-            >
-              <span className={`w-11 h-11 rounded-[12px] flex items-center justify-center flex-none ${item.color}`}>
-                <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
-                  <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-              </span>
-              <div className="flex flex-col gap-0.5 min-w-0">
-                <span className="font-bold text-[14px] text-[#1F2937]">{item.label}</span>
-                <span className="text-[12px] text-[#5F6368]">{item.sub}</span>
-              </div>
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#C7C7CF] group-hover:text-[#0D47A1] transition-all ml-auto">
-                <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </Link>
-          ))}
-        </div>
-
         {/* ── Performance table ─────────────────────────────────────────────── */}
         <section aria-labelledby="perf-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-          <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECF0]">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECF0]">
             <h2 id="perf-h" className="m-0 text-[19px] font-extrabold flex-1">{t.perfTitle}</h2>
             <button
               type="button"

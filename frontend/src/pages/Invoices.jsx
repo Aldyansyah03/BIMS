@@ -153,11 +153,11 @@ export default function Invoices() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-6">
+      <div className="p-4 sm:p-6 flex flex-col gap-6">
 
         {/* Header */}
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">
+          <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">
             {t.title}
           </h1>
           <span className="text-sm text-[#5F6368]">
@@ -196,7 +196,7 @@ export default function Invoices() {
 
         {/* Invoice table */}
         <section aria-labelledby="inv-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-          <div className="px-6 py-5 border-b border-[#ECECF0] flex items-center justify-between gap-3">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#ECECF0] flex flex-wrap items-center justify-between gap-3">
             <h2 id="inv-h" className="m-0 text-[19px] font-extrabold">{t.listTitle}</h2>
             {stats.unpaid > 0 && (
               <span className="text-[13px] font-semibold text-[#8A1C12] bg-[#FDE7E5] px-3 py-1.5 rounded-full">

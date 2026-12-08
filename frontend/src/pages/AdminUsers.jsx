@@ -249,12 +249,12 @@ export default function AdminUsers() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-6">
+      <div className="p-4 sm:p-6 flex flex-col gap-6">
 
         {/* ── Page header ───────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
+            <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
             <span className="text-sm text-[#5F6368]">{t.subtitle}</span>
           </div>
           <button
