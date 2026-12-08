@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { extractApiError } from '../utils/i18n'
+import { openProtectedMaterial } from '../utils/openMaterial'
 import StudentLayout from '../components/layout/StudentLayout'
 import TutorLayout from '../components/layout/TutorLayout'
 import {
@@ -63,6 +64,7 @@ const TEXT = {
     endBtn: 'End Session',
     deleteBtn: 'Delete',
     recBtn: 'Save Recording',
+    watchRec: 'Watch Recording',
     recSaved: 'Recording saved to weekly materials',
     recModalTitle: 'Save Recording to Weekly Materials',
     recUrlLabel: 'Zoom / Drive / YouTube Recording Link',
@@ -128,6 +130,7 @@ const TEXT = {
     endBtn: 'Akhiri Sesi',
     deleteBtn: 'Hapus',
     recBtn: 'Simpan Rekaman',
+    watchRec: 'Tonton Rekaman',
     recSaved: 'Rekaman tersimpan ke materi mingguan',
     recModalTitle: 'Simpan Rekaman ke Materi Mingguan',
     recUrlLabel: 'Tautan Rekaman (Zoom Cloud / Drive / YouTube)',
@@ -465,6 +468,22 @@ export default function LiveClassroom() {
     setRecError('')
   }
 
+  const handleOpenRecording = async (session) => {
+    setErrMsg('')
+    const recPath = session?.recording_path || ''
+    if (recPath && /^https?:\/\//i.test(recPath)) {
+      window.open(recPath, '_blank', 'noopener,noreferrer')
+      return
+    }
+    if (session?.material_id) {
+      try {
+        await openProtectedMaterial({ id: session.material_id, type: 'video' })
+      } catch (err) {
+        setErrMsg(err?.message || 'Gagal membuka rekaman.')
+      }
+    }
+  }
+
   const handleSaveRecording = async (e) => {
     e.preventDefault()
     if (!recSession) return
@@ -495,10 +514,21 @@ export default function LiveClassroom() {
 
   const inputCls = 'h-11 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-sm text-[#1F2937] focus:outline-none focus:border-[#0D47A1] transition w-full'
 
-  const liveSessions = sessions.filter((s) => !isFutureSchedule(s, nowMs))
+  const timeAsc = (a, b) => {
+    const aHasSched = Boolean(a.scheduled_at)
+    const bHasSched = Boolean(b.scheduled_at)
+    if (aHasSched !== bHasSched) return aHasSched ? -1 : 1
+    const ta = new Date(a.scheduled_at || a.started_at || 0).getTime()
+    const tb = new Date(b.scheduled_at || b.started_at || 0).getTime()
+    return ta - tb
+  }
+
   const scheduledSessions = sessions
     .filter((s) => isFutureSchedule(s, nowMs))
-    .sort((a, b) => new Date(a.scheduled_at).getTime() - new Date(b.scheduled_at).getTime())
+    .sort(timeAsc)
+  const liveSessions = sessions
+    .filter((s) => !isFutureSchedule(s, nowMs))
+    .sort(timeAsc)
 
   const renderSessionCard = (s, isScheduled) => {
     const isSelected = routeId && String(s.id) === String(routeId)
@@ -866,6 +896,16 @@ export default function LiveClassroom() {
           </section>
         )}
 
+        {/* Scheduled Zoom Sessions (berdasarkan jadwal terdekat duluan) */}
+        {!loading && scheduledSessions.length > 0 && (
+          <section className="flex flex-col gap-3">
+            <h2 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{t.scheduledTitle}</h2>
+            <div className="grid grid-cols-1 gap-4">
+              {scheduledSessions.map((s) => renderSessionCard(s, true))}
+            </div>
+          </section>
+        )}
+
         {/* Live Zoom Sessions */}
         <section className="flex flex-col gap-3">
           <h2 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{t.activeTitle}</h2>
@@ -886,51 +926,70 @@ export default function LiveClassroom() {
           )}
         </section>
 
-        {/* Scheduled Zoom Sessions */}
-        {!loading && scheduledSessions.length > 0 && (
-          <section className="flex flex-col gap-3">
-            <h2 className="m-0 text-[18px] font-extrabold text-[#1F2937]">{t.scheduledTitle}</h2>
-            <div className="grid grid-cols-1 gap-4">
-              {scheduledSessions.map((s) => renderSessionCard(s, true))}
-            </div>
-          </section>
-        )}
-
         {/* Ended / History Zoom Sessions */}
         {endedSessions.length > 0 && (
           <section className="flex flex-col gap-3">
             <h2 className="m-0 text-[16px] font-extrabold text-[#1F2937]">{t.endedTitle}</h2>
             <div className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-              {endedSessions.map((s) => (
-                <div
-                  key={s.id}
-                  className="px-5 py-4 border-b border-[#F2F2F5] last:border-0 flex flex-wrap items-center justify-between gap-3"
-                >
-                  <div className="flex flex-col gap-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F2F5] text-[#4A4A55]">
-                        {t.endedBadge}
+              {endedSessions.map((s) => {
+                const hasRecording = Boolean(s.recording_path || s.material_id)
+                const isExternalUrl = Boolean(s.recording_path && /^https?:\/\//i.test(s.recording_path))
+                return (
+                  <div
+                    key={s.id}
+                    className="px-5 py-4 border-b border-[#F2F2F5] last:border-0 flex flex-wrap items-center justify-between gap-3"
+                  >
+                    <div className="flex flex-col gap-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#F2F2F5] text-[#4A4A55]">
+                          {t.endedBadge}
+                        </span>
+                        {(s.classroom_name || s.subject_name) && (
+                          <span className="text-xs font-semibold text-[#5F6368]">
+                            {[s.classroom_name, s.subject_name].filter(Boolean).join(' · ')}
+                          </span>
+                        )}
+                        {s.week_number && (
+                          <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-[#EEF4FF] text-[#0D47A1]">
+                            {t.weekPrefix} {s.week_number}
+                          </span>
+                        )}
+                        {s.material_id && (
+                          <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E6F4EA] text-[#1E6B3A]">
+                            {t.recSaved}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-bold text-sm text-[#1F2937]">{s.title}</span>
+                      <span className="text-xs text-[#5F6368]">
+                        {t.tutorLabel}: {s.tutor_name} · {formatDateTime(s.scheduled_at || s.ended_at || s.started_at, lang)}
                       </span>
-                      {(s.classroom_name || s.subject_name) && (
-                        <span className="text-xs font-semibold text-[#5F6368]">
-                          {[s.classroom_name, s.subject_name].filter(Boolean).join(' · ')}
-                        </span>
-                      )}
-                      {s.material_id && (
-                        <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-[#E6F4EA] text-[#1E6B3A]">
-                          {t.recSaved}
-                        </span>
+                      {isExternalUrl && (
+                        <a
+                          href={s.recording_path}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-xs font-mono text-[#0D47A1] hover:underline truncate max-w-[460px]"
+                        >
+                          {s.recording_path}
+                        </a>
                       )}
                     </div>
-                    <span className="font-bold text-sm text-[#1F2937]">{s.title}</span>
-                    <span className="text-xs text-[#5F6368]">
-                      {t.tutorLabel}: {s.tutor_name} · {formatDateTime(s.ended_at || s.started_at, lang)}
-                    </span>
-                  </div>
 
-                  {isTutorOrAdmin && (
-                    <div className="flex items-center gap-2 flex-none">
-                      {!s.material_id && (
+                    <div className="flex flex-wrap items-center gap-2 flex-none">
+                      {hasRecording && (
+                        <button
+                          type="button"
+                          onClick={() => handleOpenRecording(s)}
+                          className="h-9 px-3.5 rounded-lg border-0 bg-[#0D47A1] text-white font-bold text-xs cursor-pointer hover:bg-[#0a3880] inline-flex items-center gap-1.5"
+                        >
+                          <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true">
+                            <polygon points="5 3 19 12 5 21 5 3" fill="currentColor" />
+                          </svg>
+                          {t.watchRec}
+                        </button>
+                      )}
+                      {isTutorOrAdmin && !s.material_id && (
                         <button
                           type="button"
                           onClick={() => openRecModal(s)}
@@ -939,17 +998,19 @@ export default function LiveClassroom() {
                           {t.recBtn}
                         </button>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteSession(s)}
-                        className="h-9 px-3 rounded-lg border border-[#E6E6EA] bg-white text-[#8A1C12] font-semibold text-xs cursor-pointer hover:bg-[#FDE7E5]"
-                      >
-                        {t.deleteBtn}
-                      </button>
+                      {isTutorOrAdmin && (
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSession(s)}
+                          className="h-9 px-3 rounded-lg border border-[#E6E6EA] bg-white text-[#8A1C12] font-semibold text-xs cursor-pointer hover:bg-[#FDE7E5]"
+                        >
+                          {t.deleteBtn}
+                        </button>
+                      )}
                     </div>
-                  )}
-                </div>
-              ))}
+                  </div>
+                )
+              })}
             </div>
           </section>
         )}

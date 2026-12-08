@@ -7,6 +7,8 @@ use App\Models\Material;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
 
 class LiveClassController extends Controller
@@ -193,8 +195,9 @@ class LiveClassController extends Controller
             ->where('ls.status', 'active')
             ->whereNotNull('ls.zoom_link')
             ->select($baseSelect)
-            ->orderByDesc('ls.scheduled_at')
-            ->orderByDesc('ls.started_at');
+            ->orderByRaw('CASE WHEN ls.scheduled_at IS NULL THEN 1 ELSE 0 END ASC')
+            ->orderBy('ls.scheduled_at')
+            ->orderBy('ls.started_at');
         $this->applyStudentEnrollmentFilter($activeQuery, $user);
 
         $endedQuery = DB::table('live_sessions as ls')
@@ -651,8 +654,39 @@ class LiveClassController extends Controller
 
         if ($request->hasFile('video')) {
             $file = $request->file('video');
-            $storedPath = $file->store("recordings/{$user->tenant_id}", 'public');
             $fileSizeKb = (int) ceil(($file->getSize() ?: 0) / 1024);
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'mp4');
+            $mimeType = $file->getMimeType() ?: 'video/mp4';
+
+            $supabaseUrl = env('SUPABASE_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co');
+            $supabaseKey = env('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM');
+            $bucket = env('AWS_BUCKET', 'materials');
+
+            if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
+                try {
+                    $filename = "recordings/{$user->tenant_id}/" . Str::uuid() . '.' . $ext;
+                    $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
+
+                    $response = Http::withHeaders([
+                        'apikey'        => $supabaseKey,
+                        'Authorization' => 'Bearer ' . $supabaseKey,
+                        'Content-Type'  => $mimeType,
+                    ])->withBody(file_get_contents($file->getRealPath()), $mimeType)
+                      ->post($endpoint);
+
+                    if ($response->successful()) {
+                        $storedPath = rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/{$filename}";
+                    } else {
+                        Log::warning('Supabase Storage Recording upload gagal: ' . $response->body());
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning('Supabase Storage Recording upload exception: ' . $e->getMessage());
+                }
+            }
+
+            if (!$storedPath) {
+                $storedPath = $file->store("recordings/{$user->tenant_id}", 'public');
+            }
         } else {
             $videoUrl = trim((string) $request->input('recording_url'));
         }
