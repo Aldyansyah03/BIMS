@@ -269,11 +269,67 @@ class LiveClassController extends Controller
             }
         }
 
+        $usedWeeks = [];
+        if (in_array($user->role, ['tutor', 'admin_bimbel', 'super_admin'])) {
+            $usedRows = DB::table('live_sessions')
+                ->where('tenant_id', $user->tenant_id)
+                ->whereNotNull('zoom_link')
+                ->whereNotNull('week_number')
+                ->select(['classroom_id', 'classroom_subject_id', 'week_number'])
+                ->get();
+
+            foreach ($usedRows as $ur) {
+                $key = $ur->classroom_subject_id
+                    ? "cs:{$ur->classroom_subject_id}"
+                    : ($ur->classroom_id ? "c:{$ur->classroom_id}" : null);
+                if ($key) {
+                    $usedWeeks[$key] ??= [];
+                    $wk = (int) $ur->week_number;
+                    if (!in_array($wk, $usedWeeks[$key], true)) {
+                        $usedWeeks[$key][] = $wk;
+                    }
+                }
+            }
+            foreach ($usedWeeks as $k => $list) {
+                sort($list);
+                $usedWeeks[$k] = $list;
+            }
+        }
+
         return response()->json([
             'sessions'       => $sessions,
             'ended_sessions' => $endedSessions,
             'classes'        => $classes,
+            'used_weeks'     => $usedWeeks,
         ]);
+    }
+
+    private function findConflictingWeekSession(
+        int $tenantId,
+        ?int $classroomId,
+        ?int $csId,
+        ?int $weekNumber,
+        ?int $excludeId = null
+    ) {
+        if (!$weekNumber) {
+            return null;
+        }
+        $q = DB::table('live_sessions')
+            ->where('tenant_id', $tenantId)
+            ->whereNotNull('zoom_link')
+            ->where('week_number', $weekNumber);
+
+        if ($csId) {
+            $q->where('classroom_subject_id', $csId);
+        } elseif ($classroomId) {
+            $q->whereNull('classroom_subject_id')->where('classroom_id', $classroomId);
+        }
+
+        if ($excludeId) {
+            $q->where('id', '!=', $excludeId);
+        }
+
+        return $q->first();
     }
 
     public function store(Request $request)
@@ -330,6 +386,13 @@ class LiveClassController extends Controller
             if (!$cls) {
                 return response()->json(['message' => 'Kelas tidak ditemukan.'], 404);
             }
+        }
+
+        $weekNumber = isset($data['week_number']) ? (int) $data['week_number'] : null;
+        if ($conflict = $this->findConflictingWeekSession($user->tenant_id, $classroomId ? (int) $classroomId : null, $csId ? (int) $csId : null, $weekNumber)) {
+            return response()->json([
+                'message' => "Minggu ke-{$weekNumber} untuk kelas/mata pelajaran ini sudah dipakai pada sesi \"{$conflict->title}\". Pilih minggu berikutnya.",
+            ], 422);
         }
 
         $meetingId = trim((string) ($data['zoom_meeting_id'] ?? ''));
@@ -416,6 +479,20 @@ class LiveClassController extends Controller
         }
         if (isset($updates['zoom_link']) && empty($updates['zoom_meeting_id'])) {
             $updates['zoom_meeting_id'] = $this->extractZoomMeetingId($updates['zoom_link']);
+        }
+
+        if (array_key_exists('week_number', $updates) && $updates['week_number'] !== null) {
+            if ($conflict = $this->findConflictingWeekSession(
+                $user->tenant_id,
+                $row->classroom_id ? (int) $row->classroom_id : null,
+                $row->classroom_subject_id ? (int) $row->classroom_subject_id : null,
+                (int) $updates['week_number'],
+                $id
+            )) {
+                return response()->json([
+                    'message' => "Minggu ke-{$updates['week_number']} untuk kelas/mata pelajaran ini sudah dipakai pada sesi \"{$conflict->title}\".",
+                ], 422);
+            }
         }
 
         DB::table('live_sessions')->where('id', $id)->update($updates);

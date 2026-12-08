@@ -29,6 +29,7 @@ const TEXT = {
     weekLabel: 'Week # (for materials)',
     noWeek: 'Not specified',
     weekPrefix: 'Week',
+    weekUsedSuffix: '(Already used)',
     zoomLink: 'Zoom Meeting Link *',
     zoomLinkPh: 'https://us05web.zoom.us/j/1234567890?pwd=...',
     meetingId: 'Meeting ID (optional)',
@@ -93,6 +94,7 @@ const TEXT = {
     weekLabel: 'Minggu ke- (untuk materi)',
     noWeek: 'Tidak ditentukan',
     weekPrefix: 'Minggu ke-',
+    weekUsedSuffix: '(Sudah ada)',
     zoomLink: 'Link Meeting Zoom *',
     zoomLinkPh: 'https://us05web.zoom.us/j/1234567890?pwd=...',
     meetingId: 'Meeting ID (opsional)',
@@ -224,6 +226,7 @@ export default function LiveClassroom() {
   const [sessions, setSessions] = useState([])
   const [endedSessions, setEndedSessions] = useState([])
   const [classes, setClasses] = useState([])
+  const [usedWeeksMap, setUsedWeeksMap] = useState({})
   const [loading, setLoading] = useState(true)
   const [nowMs, setNowMs] = useState(() => Date.now())
 
@@ -244,6 +247,30 @@ export default function LiveClassroom() {
   const makeTargetKey = (cls) =>
     cls.classroom_subject_id ? `cs:${cls.classroom_subject_id}` : `c:${cls.classroom_id}`
 
+  const computeUsedWeeksSet = useCallback((targetKey, usedMap, activeList, endedList, excludeId = null) => {
+    const set = new Set()
+    if (!targetKey) return set
+    if (!excludeId && Array.isArray(usedMap?.[targetKey])) {
+      usedMap[targetKey].forEach((wk) => set.add(Number(wk)))
+    } else {
+      ;[...(activeList || []), ...(endedList || [])].forEach((s) => {
+        if (excludeId && Number(s.id) === Number(excludeId)) return
+        const sKey = s.classroom_subject_id ? `cs:${s.classroom_subject_id}` : (s.classroom_id ? `c:${s.classroom_id}` : '')
+        if (sKey === targetKey && s.week_number) {
+          set.add(Number(s.week_number))
+        }
+      })
+    }
+    return set
+  }, [])
+
+  const pickNextFreeWeek = useCallback((usedSet) => {
+    for (let wk = 1; wk <= 16; wk++) {
+      if (!usedSet.has(wk)) return String(wk)
+    }
+    return ''
+  }, [])
+
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
@@ -251,19 +278,24 @@ export default function LiveClassroom() {
       const list = res.data?.sessions ?? []
       const ended = res.data?.ended_sessions ?? []
       const clsList = res.data?.classes ?? []
+      const usedMap = res.data?.used_weeks ?? {}
       setSessions(list)
       setEndedSessions(ended)
       setClasses(clsList)
+      setUsedWeeksMap(usedMap)
       setForm((prev) => {
-        if (prev.targetKey || clsList.length === 0) return prev
-        return { ...prev, targetKey: makeTargetKey(clsList[0]) }
+        const nextKey = prev.targetKey || (clsList.length > 0 ? makeTargetKey(clsList[0]) : '')
+        const usedSet = computeUsedWeeksSet(nextKey, usedMap, list, ended, null)
+        const currentWk = prev.week_number ? Number(prev.week_number) : null
+        const nextWk = (!currentWk || usedSet.has(currentWk)) ? pickNextFreeWeek(usedSet) : prev.week_number
+        return { ...prev, targetKey: nextKey, week_number: nextWk }
       })
     } catch (err) {
       setErrMsg(extractApiError(err, 'Gagal memuat kelas Zoom.'))
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [computeUsedWeeksSet, pickNextFreeWeek])
 
   useEffect(() => {
     loadData()
@@ -310,9 +342,12 @@ export default function LiveClassroom() {
 
   const resetForm = () => {
     setEditingId(null)
+    const defaultKey = classes.length > 0 ? makeTargetKey(classes[0]) : ''
+    const usedSet = computeUsedWeeksSet(defaultKey, usedWeeksMap, sessions, endedSessions, null)
     setForm({
       ...EMPTY_FORM,
-      targetKey: classes.length > 0 ? makeTargetKey(classes[0]) : '',
+      targetKey: defaultKey,
+      week_number: pickNextFreeWeek(usedSet),
     })
   }
 
@@ -717,7 +752,11 @@ export default function LiveClassroom() {
                   <label className="text-[13px] font-bold text-[#1F2937]">{t.targetClass}</label>
                   <select
                     value={form.targetKey}
-                    onChange={(e) => setForm((f) => ({ ...f, targetKey: e.target.value }))}
+                    onChange={(e) => {
+                      const nextKey = e.target.value
+                      const usedSet = computeUsedWeeksSet(nextKey, usedWeeksMap, sessions, endedSessions, null)
+                      setForm((f) => ({ ...f, targetKey: nextKey, week_number: pickNextFreeWeek(usedSet) }))
+                    }}
                     disabled={!!editingId || classes.length === 0}
                     className={`${inputCls} disabled:bg-[#F3F6FA] disabled:text-[#5F6368]`}
                   >
@@ -744,9 +783,15 @@ export default function LiveClassroom() {
                     className={inputCls}
                   >
                     <option value="">{t.noWeek}</option>
-                    {Array.from({ length: 16 }, (_, i) => i + 1).map((wk) => (
-                      <option key={wk} value={wk}>{t.weekPrefix} {wk}</option>
-                    ))}
+                    {Array.from({ length: 16 }, (_, i) => i + 1).map((wk) => {
+                      const usedSet = computeUsedWeeksSet(form.targetKey, usedWeeksMap, sessions, endedSessions, editingId)
+                      const isUsed = usedSet.has(wk)
+                      return (
+                        <option key={wk} value={wk} disabled={isUsed}>
+                          {t.weekPrefix} {wk}{isUsed ? ` ${t.weekUsedSuffix}` : ''}
+                        </option>
+                      )
+                    })}
                   </select>
                 </div>
               </div>
