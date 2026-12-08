@@ -5,15 +5,16 @@ import { useLang } from '../hooks/useLang'
 import { translateNotif } from '../utils/i18n'
 
 // ── Shared style constants ────────────────────────────────────────────────────
-const BTN_LANG_ON = 'h-8 min-w-[40px] px-3 rounded-full bg-[#0D47A1] text-white text-sm font-bold border-0 cursor-pointer'
-const BTN_LANG_OFF = 'h-8 min-w-[40px] px-3 rounded-full bg-transparent text-[#1F2937] text-sm font-bold border-0 cursor-pointer'
+const BTN_LANG_ON = 'h-7 sm:h-8 min-w-[34px] sm:min-w-[40px] px-2.5 sm:px-3 rounded-full bg-[#0D47A1] text-white text-xs sm:text-sm font-bold border-0 cursor-pointer'
+const BTN_LANG_OFF = 'h-7 sm:h-8 min-w-[34px] sm:min-w-[40px] px-2.5 sm:px-3 rounded-full bg-transparent text-[#1F2937] text-xs sm:text-sm font-bold border-0 cursor-pointer'
 
 // ── ResultHeader component (declared outside Result to avoid re-creation) ─────
 function ResultHeader({ lang, onLangChange }) {
   const homeLabel = lang === 'id' ? 'Kembali ke beranda' : 'Back to home'
+  const shortHomeLabel = lang === 'id' ? 'Beranda' : 'Home'
   return (
     <header className="bg-white border-b border-[#E6E6EA] sticky top-0 z-40">
-      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center gap-3">
+      <div className="max-w-[1100px] mx-auto px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center gap-2 sm:gap-3">
         <Link to="/" className="flex items-center no-underline flex-none">
           <img src="/logo.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain" />
         </Link>
@@ -24,12 +25,13 @@ function ResultHeader({ lang, onLangChange }) {
         </div>
         <Link
           to="/student"
-          className="inline-flex items-center gap-1.5 sm:gap-2 h-9 sm:h-11 px-3 sm:px-4 rounded-xl border border-[#1F2937] text-[#1F2937] no-underline font-bold text-xs sm:text-sm hover:bg-[#F3F6FA] transition"
+          className="inline-flex items-center gap-1.5 sm:gap-2 h-9 sm:h-11 px-3 sm:px-4 rounded-xl border border-[#1F2937] text-[#1F2937] no-underline font-bold text-xs sm:text-sm hover:bg-[#F3F6FA] transition whitespace-nowrap"
         >
-          <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+          <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none sm:w-[18px] sm:h-[18px]">
             <path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
           </svg>
-          {homeLabel}
+          <span className="sm:hidden">{shortHomeLabel}</span>
+          <span className="hidden sm:inline">{homeLabel}</span>
         </Link>
       </div>
     </header>
@@ -170,74 +172,74 @@ export default function Result() {
   const scoreDisplay = isGraded && score != null ? Math.round(score) : null
 
   const stats = [
-    { n: correct, label: t.sCorrect, style: 'flex flex-col gap-0.5 p-3.5 rounded-xl bg-[#E6F4EA] text-[#14532D]' },
-    { n: wrong, label: t.sWrong, style: 'flex flex-col gap-0.5 p-3.5 rounded-xl bg-[#FDE7E5] text-[#8A1C12]' },
-    { n: blank, label: t.sBlank, style: 'flex flex-col gap-0.5 p-3.5 rounded-xl bg-[#F2F2F5] text-[#4A4A55]' },
+    { n: correct, label: t.sCorrect, style: 'flex flex-col gap-0.5 p-2.5 sm:p-3.5 rounded-xl bg-[#E6F4EA] text-[#14532D] text-left min-w-0' },
+    { n: wrong, label: t.sWrong, style: 'flex flex-col gap-0.5 p-2.5 sm:p-3.5 rounded-xl bg-[#FDE7E5] text-[#8A1C12] text-left min-w-0' },
+    { n: blank, label: t.sBlank, style: 'flex flex-col gap-0.5 p-2.5 sm:p-3.5 rounded-xl bg-[#F2F2F5] text-[#4A4A55] text-left min-w-0' },
   ]
 
   return (
     <div className="min-h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937]">
       <ResultHeader lang={lang} onLangChange={setLang} />
 
-      <main className="max-w-[1100px] mx-auto px-4 sm:px-6 py-6 sm:py-8 pb-14 flex flex-col gap-6">
+      <main className="max-w-[1100px] mx-auto px-4 sm:px-6 py-5 sm:py-8 pb-14 flex flex-col gap-5 sm:gap-6">
         {/* Score card */}
         <section
           aria-labelledby="res-h"
-          className="bg-white border border-[#E6E6EA] rounded-[22px] p-5 sm:p-8 flex flex-col md:flex-row gap-6 md:gap-8 items-center"
+          className="bg-white border border-[#E6E6EA] rounded-[22px] p-4 sm:p-6 md:p-8 flex flex-col sm:flex-row gap-5 sm:gap-6 md:gap-8 items-center"
         >
           {isGraded ? (
             <div
               role="img"
               aria-label={lang === 'id' ? `Skor ${scoreDisplay} dari 100` : `Score ${scoreDisplay} out of 100`}
-              className="flex-none w-[200px] h-[200px] rounded-full flex items-center justify-center"
+              className="flex-none w-[152px] h-[152px] sm:w-[176px] sm:h-[176px] md:w-[200px] md:h-[200px] rounded-full flex items-center justify-center"
               style={{
                 background: `conic-gradient(#0D47A1 0 ${scoreDisplay}%, #DBEAFE ${scoreDisplay}% 100%)`,
               }}
             >
-              <div className="w-40 h-40 rounded-full bg-white flex flex-col items-center justify-center">
-                <span className="font-mono text-[60px] font-semibold leading-none">{scoreDisplay}</span>
-                <span className="text-sm text-[#5F6368]">/ 100</span>
+              <div className="w-[120px] h-[120px] sm:w-[140px] sm:h-[140px] md:w-40 md:h-40 rounded-full bg-white flex flex-col items-center justify-center">
+                <span className="font-mono text-[44px] sm:text-[52px] md:text-[60px] font-semibold leading-none">{scoreDisplay}</span>
+                <span className="text-xs sm:text-sm text-[#5F6368]">/ 100</span>
               </div>
             </div>
           ) : (
-            <div className="flex-none w-[200px] h-[200px] rounded-full bg-[#FEF3C7] border-4 border-[#F59E0B]/30 flex flex-col items-center justify-center text-center p-4">
-              <span className="text-3xl mb-1">⏳</span>
-              <span className="text-sm font-extrabold text-[#92400E]">
+            <div className="flex-none w-[152px] h-[152px] sm:w-[176px] sm:h-[176px] md:w-[200px] md:h-[200px] rounded-full bg-[#FEF3C7] border-4 border-[#F59E0B]/30 flex flex-col items-center justify-center text-center p-4">
+              <span className="text-2xl sm:text-3xl mb-1">⏳</span>
+              <span className="text-xs sm:text-sm font-extrabold text-[#92400E]">
                 {lang === 'id' ? 'Menunggu Koreksi' : 'Pending Grading'}
               </span>
             </div>
           )}
 
-          <div className="w-full md:flex-1 min-w-0 flex flex-col gap-3">
-            <span className={`self-start text-[13px] font-bold px-2.5 py-1.5 rounded-full ${
+          <div className="w-full sm:flex-1 min-w-0 flex flex-col gap-2.5 sm:gap-3 items-center sm:items-start text-center sm:text-left">
+            <span className={`self-center sm:self-start text-[12px] sm:text-[13px] font-bold px-2.5 py-1.5 rounded-full ${
               isGraded ? 'bg-[#E6F4EA] text-[#1E6B3A]' : 'bg-[#FEF3C7] text-[#92400E]'
             }`}>
               {isGraded
                 ? t.finalized
                 : (lang === 'id' ? 'Sudah dikumpulkan · menunggu koreksi essay oleh tutor' : 'Submitted · pending tutor essay grading')}
             </span>
-            <h1 id="res-h" className="m-0 text-[24px] sm:text-[32px] font-extrabold tracking-[-0.02em]">
+            <h1 id="res-h" className="m-0 text-[24px] sm:text-[28px] md:text-[32px] font-extrabold tracking-[-0.02em] break-words w-full">
               {exam_title ?? subject ?? '—'}
             </h1>
-            <span className="text-[15px] text-[#4A4A55]">
+            <span className="text-[13px] sm:text-[15px] text-[#4A4A55]">
               {t.submitted} {formatSubmittedAt(submitted_at, lang)} · {minutesUsed} {t.minUsed} {minutesTotal}
             </span>
             {isGraded ? (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-2">
+                <div className="w-full grid grid-cols-3 gap-2 sm:gap-3 mt-1 sm:mt-2">
                   {stats.map((s) => (
                     <div key={s.label} className={s.style}>
-                      <span className="font-mono text-[28px] font-semibold">{s.n}</span>
-                      <span className="text-[13px] font-semibold">{s.label}</span>
+                      <span className="font-mono text-[22px] sm:text-[28px] font-semibold leading-tight">{s.n}</span>
+                      <span className="text-[11px] sm:text-[13px] font-semibold truncate">{s.label}</span>
                     </div>
                   ))}
                 </div>
-                <span className="font-mono text-[13px] text-[#5F6368]">
+                <span className="font-mono text-[12px] sm:text-[13px] text-[#5F6368] break-words">
                   {t.scoreFormula(correct, total, scoreDisplay)}
                 </span>
               </>
             ) : (
-              <div className="mt-2 p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-sm text-[#92400E] font-semibold">
+              <div className="w-full mt-2 p-4 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] text-sm text-[#92400E] font-semibold text-left">
                 {lang === 'id'
                   ? 'Ujian/Quiz ini memiliki soal essay yang perlu diperiksa oleh tutor. Nilai akhir akan otomatis tampil setelah tutor selesai mengoreksi.'
                   : 'This exam/quiz includes essay questions that require tutor grading. Your final score will appear once graded.'}
@@ -367,10 +369,10 @@ export default function Result() {
                             else if (isKey) rowCls = 'bg-[#F0FDF4] border-[#86EFAC] text-[#166534]'
 
                             return (
-                              <div key={opt.id} className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${rowCls}`}>
-                                <div className="flex items-center gap-2">
-                                  <span className="font-mono font-bold">{opt.letter}.</span>
-                                  <span>{opt.text}</span>
+                              <div key={opt.id} className={`flex flex-wrap sm:flex-nowrap items-start sm:items-center justify-between gap-2 px-3 py-2 rounded-lg border text-xs ${rowCls}`}>
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="font-mono font-bold flex-none">{opt.letter}.</span>
+                                  <span className="min-w-0 break-words">{opt.text}</span>
                                 </div>
                                 <span className="text-[11px] font-bold flex-none">
                                   {isChosen && isKey ? (lang === 'id' ? 'Jawaban Kamu ✓' : 'Your Answer ✓')
