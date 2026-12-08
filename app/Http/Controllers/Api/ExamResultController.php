@@ -58,7 +58,8 @@ class ExamResultController extends Controller
 
         foreach ($questions as $index => $q) {
             $ans = $answers->get($q->id);
-            if (!$ans || (empty($ans->option_id) && empty(trim((string) $ans->essay_answer)))) {
+            $hasMulti = !empty($ans?->selected_option_ids);
+            if (!$ans || (empty($ans->option_id) && !$hasMulti && empty(trim((string) $ans->essay_answer)))) {
                 $status = 'blank';
                 $blank++;
             } elseif ($ans->is_correct) {
@@ -89,14 +90,19 @@ class ExamResultController extends Controller
                     ];
                 } else {
                     $opts = $q->options->sortBy('letter')->values();
+                    $qType = ($q->question_type ?? 'multiple_choice') === 'multiple_select' ? 'multiple_select' : 'multiple_choice';
+                    $selIds = $qType === 'multiple_select'
+                        ? array_values(array_map('intval', $ans?->selected_option_ids ?? []))
+                        : ($ans?->option_id ? [(int) $ans->option_id] : []);
                     $reviewQuestions[] = [
-                        'number'             => $index + 1,
-                        'question_id'        => $q->id,
-                        'question_type'      => 'multiple_choice',
-                        'text'               => $cleanText,
-                        'selected_option_id' => $ans?->option_id,
-                        'is_correct'         => $ans?->option_id ? (bool) ($ans?->is_correct ?? false) : null,
-                        'options'            => $opts->map(fn ($o) => [
+                        'number'              => $index + 1,
+                        'question_id'         => $q->id,
+                        'question_type'       => $qType,
+                        'text'                => $cleanText,
+                        'selected_option_id'  => $ans?->option_id,
+                        'selected_option_ids' => $selIds,
+                        'is_correct'          => !empty($selIds) ? (bool) ($ans?->is_correct ?? false) : null,
+                        'options'             => $opts->map(fn ($o) => [
                             'id'         => $o->id,
                             'letter'     => $o->letter,
                             'text'       => $o->text,
@@ -344,16 +350,21 @@ class ExamResultController extends Controller
                     $mcqCorrect++;
                 }
                 $opts = $q->options->sortBy('letter')->values();
-                $selectedOpt = $ans?->option_id ? $opts->firstWhere('id', $ans->option_id) : null;
+                $qType = ($q->question_type ?? 'multiple_choice') === 'multiple_select' ? 'multiple_select' : 'multiple_choice';
+                $selIds = $qType === 'multiple_select'
+                    ? array_values(array_map('intval', $ans?->selected_option_ids ?? []))
+                    : ($ans?->option_id ? [(int) $ans->option_id] : []);
+                $selectedLetters = $opts->filter(fn ($o) => in_array((int) $o->id, $selIds, true))->pluck('letter')->implode(', ');
                 $allQuestions[] = [
-                    'number'             => $num++,
-                    'question_id'        => $q->id,
-                    'question_type'      => 'multiple_choice',
-                    'text'               => $cleanText,
-                    'selected_option_id' => $ans?->option_id,
-                    'selected_letter'    => $selectedOpt?->letter,
-                    'is_correct'         => $ans?->option_id ? (bool) ($ans?->is_correct ?? false) : null,
-                    'options'            => $opts->map(fn ($o) => [
+                    'number'              => $num++,
+                    'question_id'         => $q->id,
+                    'question_type'       => $qType,
+                    'text'                => $cleanText,
+                    'selected_option_id'  => $ans?->option_id,
+                    'selected_option_ids' => $selIds,
+                    'selected_letter'     => $selectedLetters ?: null,
+                    'is_correct'          => !empty($selIds) ? (bool) ($ans?->is_correct ?? false) : null,
+                    'options'             => $opts->map(fn ($o) => [
                         'id'         => $o->id,
                         'letter'     => $o->letter,
                         'text'       => $o->text,
@@ -573,15 +584,18 @@ class ExamResultController extends Controller
                         }
                     } else {
                         $opts = $q->options->keyBy('id');
-                        $chosen = $ans?->option_id ? $opts->get($ans->option_id) : null;
-                        if (!$chosen) {
+                        $selIds = ($q->question_type ?? 'multiple_choice') === 'multiple_select'
+                            ? array_map('intval', $ans?->selected_option_ids ?? [])
+                            : ($ans?->option_id ? [(int) $ans->option_id] : []);
+                        $chosenLetters = collect($selIds)->map(fn ($oid) => $opts->get($oid)?->letter)->filter()->implode(', ');
+                        if ($chosenLetters === '') {
                             $row[] = 'Kosong (Salah)';
                             $salah++;
                         } elseif ($ans->is_correct) {
-                            $row[] = "{$chosen->letter} (Benar)";
+                            $row[] = "{$chosenLetters} (Benar)";
                             $benar++;
                         } else {
-                            $row[] = "{$chosen->letter} (Salah)";
+                            $row[] = "{$chosenLetters} (Salah)";
                             $salah++;
                         }
                     }

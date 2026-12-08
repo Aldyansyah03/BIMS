@@ -257,17 +257,36 @@ class ExamController extends Controller
 
         $request->validate([
             'text'              => 'required|string',
-            'question_type'     => 'nullable|in:multiple_choice,essay',
+            'question_type'     => 'nullable|in:multiple_choice,multiple_select,essay',
             'essay_answer_key'  => 'nullable|string',
-            'options'           => 'required_unless:question_type,essay|array|min:2|max:5',
-            'options.*.letter'  => 'required_unless:question_type,essay|string|in:A,B,C,D,E',
+            'options'           => 'required_unless:question_type,essay|array|min:2|max:8',
+            'options.*.letter'  => 'required_unless:question_type,essay|string|in:A,B,C,D,E,F,G,H',
             'options.*.text'    => 'required_unless:question_type,essay|string',
-            'correct_letter'    => 'required_unless:question_type,essay|nullable|string|in:A,B,C,D,E',
+            'correct_letter'    => 'nullable|string|in:A,B,C,D,E,F,G,H',
+            'correct_letters'   => 'nullable|array|min:1',
+            'correct_letters.*' => 'string|in:A,B,C,D,E,F,G,H',
         ]);
 
         $qType = $request->input('question_type', 'multiple_choice');
+        $correctLetters = [];
+        if ($qType !== 'essay') {
+            if (is_array($request->correct_letters) && count($request->correct_letters) > 0) {
+                $correctLetters = array_values(array_unique(array_map('strtoupper', $request->correct_letters)));
+            } elseif ($request->filled('correct_letter')) {
+                $correctLetters = [strtoupper($request->correct_letter)];
+            }
+            if (empty($correctLetters)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Pilih minimal 1 kunci jawaban yang benar.',
+                ], 422);
+            }
+            if ($qType === 'multiple_choice' && count($correctLetters) > 1) {
+                $qType = 'multiple_select';
+            }
+        }
 
-        return DB::transaction(function () use ($exam, $request, $qType) {
+        return DB::transaction(function () use ($exam, $request, $qType, $correctLetters) {
             $question = Question::create([
                 'exam_id'          => $exam->id,
                 'text'             => $request->text,
@@ -277,11 +296,12 @@ class ExamController extends Controller
 
             if ($qType !== 'essay' && is_array($request->options)) {
                 foreach ($request->options as $opt) {
+                    $letter = strtoupper($opt['letter']);
                     Option::create([
                         'question_id' => $question->id,
-                        'letter'      => strtoupper($opt['letter']),
+                        'letter'      => $letter,
                         'text'        => $opt['text'],
-                        'is_correct'  => strtoupper($opt['letter']) === strtoupper($request->correct_letter),
+                        'is_correct'  => in_array($letter, $correctLetters, true),
                     ]);
                 }
             }
@@ -432,9 +452,12 @@ class ExamController extends Controller
         $created = DB::transaction(function () use ($exam, $parsed) {
             $items = [];
             foreach ($parsed as $qData) {
+                $correctList = $qData['correct_letters'] ?? [$qData['correct_letter'] ?? 'A'];
+                $qType = count($correctList) > 1 ? 'multiple_select' : 'multiple_choice';
                 $question = Question::create([
-                    'exam_id' => $exam->id,
-                    'text'    => $qData['text'],
+                    'exam_id'       => $exam->id,
+                    'text'          => $qData['text'],
+                    'question_type' => $qType,
                 ]);
 
                 foreach ($qData['options'] as $opt) {
@@ -442,7 +465,7 @@ class ExamController extends Controller
                         'question_id' => $question->id,
                         'letter'      => $opt['letter'],
                         'text'        => $opt['text'],
-                        'is_correct'  => $opt['letter'] === $qData['correct_letter'],
+                        'is_correct'  => in_array($opt['letter'], $correctList, true),
                     ]);
                 }
                 $items[] = $question->load('options');
@@ -595,7 +618,7 @@ class ExamController extends Controller
     private function parseSpreadsheetQuestions(array $rows): array
     {
         $questions = [];
-        $letters = ['A', 'B', 'C', 'D', 'E'];
+        $letters = ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'];
 
         foreach ($rows as $rowIdx => $row) {
             $row = array_values($row);
@@ -621,22 +644,22 @@ class ExamController extends Controller
                 continue;
             }
 
-            // Cek kolom jawaban di akhir baris (huruf A-E tunggal)
+            // Cek kolom jawaban di akhir baris (huruf A-H tunggal atau dipisah koma, mis. "A, C")
             $lastIdx = count($row) - 1;
             while ($lastIdx > $offset && trim((string) $row[$lastIdx]) === '') {
                 $lastIdx--;
             }
 
-            $correctLetter = 'A';
+            $correctLetters = ['A'];
             $optEndIdx = $lastIdx;
             $lastVal = strtoupper(trim((string) ($row[$lastIdx] ?? '')));
-            if (in_array($lastVal, $letters, true) && ($lastIdx - $offset) >= 3) {
-                $correctLetter = $lastVal;
+            if ($lastVal !== '' && preg_match('/^[A-H](?:\s*,\s*[A-H])*$/', $lastVal) && ($lastIdx - $offset) >= 3) {
+                $correctLetters = array_values(array_unique(array_map('trim', explode(',', $lastVal))));
                 $optEndIdx = $lastIdx - 1;
             }
 
             $options = [];
-            for ($i = $offset + 1, $lIdx = 0; $i <= $optEndIdx && $lIdx < 5; $i++, $lIdx++) {
+            for ($i = $offset + 1, $lIdx = 0; $i <= $optEndIdx && $lIdx < 8; $i++, $lIdx++) {
                 $optText = trim((string) ($row[$i] ?? ''));
                 if ($optText !== '') {
                     $options[] = [
@@ -649,14 +672,17 @@ class ExamController extends Controller
             if (count($options) < 2) {
                 continue;
             }
-            if (!collect($options)->contains('letter', $correctLetter)) {
-                $correctLetter = $options[0]['letter'];
+            $validLetters = collect($options)->pluck('letter')->all();
+            $correctLetters = array_values(array_intersect($correctLetters, $validLetters));
+            if (empty($correctLetters)) {
+                $correctLetters = [$options[0]['letter']];
             }
 
             $questions[] = [
-                'text'           => $qText,
-                'options'        => $options,
-                'correct_letter' => $correctLetter,
+                'text'            => $qText,
+                'options'         => $options,
+                'correct_letter'  => $correctLetters[0],
+                'correct_letters' => $correctLetters,
             ];
         }
 
@@ -670,9 +696,13 @@ class ExamController extends Controller
 
         $flush = function () use (&$current, &$questions) {
             if ($current && $current['text'] !== '' && count($current['options']) >= 2) {
-                if (!$current['correct_letter'] || !collect($current['options'])->contains('letter', $current['correct_letter'])) {
-                    $current['correct_letter'] = $current['options'][0]['letter'];
+                $validLetters = collect($current['options'])->pluck('letter')->all();
+                $cl = array_values(array_unique(array_intersect($current['correct_letters'] ?? [], $validLetters)));
+                if (empty($cl)) {
+                    $cl = [$current['options'][0]['letter']];
                 }
+                $current['correct_letters'] = $cl;
+                $current['correct_letter'] = $cl[0];
                 $questions[] = $current;
             }
             $current = null;
@@ -684,16 +714,21 @@ class ExamController extends Controller
                 continue;
             }
 
-            // Cek baris kunci jawaban: "Jawaban: B", "Kunci: B", "Answer: B"
-            if (preg_match('/^(?:jawaban|kunci(?:\s+jawaban)?|answer)\s*[:=]\s*([A-Ea-e])\b/i', $line, $m)) {
+            // Cek baris kunci jawaban: "Jawaban: B" atau "Jawaban: A, C"
+            if (preg_match('/^(?:jawaban|kunci(?:\s+jawaban)?|answer)\s*[:=]\s*([A-Ha-h](?:\s*,\s*[A-Ha-h])*)\b/i', $line, $m)) {
                 if ($current) {
-                    $current['correct_letter'] = strtoupper($m[1]);
+                    $parsedLetters = array_values(array_unique(array_map(
+                        fn ($x) => strtoupper(trim($x)),
+                        explode(',', $m[1])
+                    )));
+                    $current['correct_letters'] = $parsedLetters;
+                    $current['correct_letter'] = $parsedLetters[0];
                 }
                 continue;
             }
 
-            // Cek baris opsi: "A. teks", "A) teks", "*A. teks", "A. teks *"
-            if (preg_match('/^(\*)?\s*([A-Ea-e])\s*[\.\)]\s*(.+)$/', $line, $m)) {
+            // Cek baris opsi A-H: "A. teks", "A) teks", "*A. teks", "A. teks *"
+            if (preg_match('/^(\*)?\s*([A-Ha-h])\s*[\.\)]\s*(.+)$/', $line, $m)) {
                 if (!$current) {
                     continue;
                 }
@@ -709,7 +744,8 @@ class ExamController extends Controller
                     'text'   => $optText,
                 ];
                 if ($isStarred) {
-                    $current['correct_letter'] = $letter;
+                    $current['correct_letters'][] = $letter;
+                    $current['correct_letter'] = $current['correct_letters'][0];
                 }
                 continue;
             }
@@ -723,9 +759,10 @@ class ExamController extends Controller
             $qText = $isNumbered ? $nm[1] : $line;
             if (!$current) {
                 $current = [
-                    'text'           => trim((string) $qText),
-                    'options'        => [],
-                    'correct_letter' => null,
+                    'text'            => trim((string) $qText),
+                    'options'         => [],
+                    'correct_letter'  => null,
+                    'correct_letters' => [],
                 ];
             } else {
                 $current['text'] .= ' ' . trim((string) $qText);

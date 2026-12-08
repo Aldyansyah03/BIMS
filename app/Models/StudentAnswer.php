@@ -15,6 +15,7 @@ class StudentAnswer extends Model
         'attempt_id',
         'question_id',
         'option_id',
+        'selected_option_ids',
         'essay_answer',
         'is_correct',
         'answered_at',
@@ -23,8 +24,9 @@ class StudentAnswer extends Model
     protected function casts(): array
     {
         return [
-            'is_correct'  => 'boolean',
-            'answered_at' => 'datetime',
+            'selected_option_ids' => 'array',
+            'is_correct'          => 'boolean',
+            'answered_at'         => 'datetime',
         ];
     }
 
