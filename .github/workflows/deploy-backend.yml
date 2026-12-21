@@ -15,7 +15,7 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Deploy backend/ directly to ~/bims-backend via SSH
+      - name: Deploy backend/ directly to ~/backend via SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
@@ -28,11 +28,11 @@ jobs:
 
           tar -czf - -C backend . | ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" -o StrictHostKeyChecking=no "${SSH_USERNAME}@${SSH_HOST}" '
             set -e
-            mkdir -p ~/bims-backend
-            rm -rf ~/bims-backend/app ~/bims-backend/routes ~/bims-backend/config ~/bims-backend/resources
-            tar -xzf - -C ~/bims-backend
+            mkdir -p ~/backend
+            rm -rf ~/backend/app ~/backend/routes ~/backend/config ~/backend/resources
+            tar -xzf - -C ~/backend
 
-            cd ~/bims-backend
+            cd ~/backend
             if [ -f ./composer.phar ]; then
               COMPOSER_BIN="php ./composer.phar"
             elif [ -f ~/composer.phar ]; then
