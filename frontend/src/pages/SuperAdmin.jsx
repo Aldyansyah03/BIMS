@@ -4,7 +4,7 @@ import SuperAdminLayout from '../components/layout/SuperAdminLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import {
-  getOverview, getPendingRegistrations, approveRegistration, rejectRegistration,
+  getOverview,
   getTenants, recordPayment, renewTenant, deactivateTenant,
 } from '../services/superAdminService'
 
@@ -119,40 +119,6 @@ export default function SuperAdmin() {
   }, [])
 
   const kpis      = overview?.kpis ?? []
-
-  // ── Pending registrations ────────────────────────────────────────────────────
-  const [pending, setPending]     = useState([])
-  const [pendingLoading, setPendingLoading] = useState(true)
-
-  const loadPending = useCallback(() => {
-    setPendingLoading(true)
-    getPendingRegistrations()
-      .then((r) => setPending(r.data.data ?? r.data ?? []))
-      .catch(() => setPending([]))
-      .finally(() => setPendingLoading(false))
-  }, [])
-
-  useEffect(() => { loadPending() }, [loadPending])
-
-  const decide = async (id, action) => {
-    setActionErr('')
-    setNotice('')
-    try {
-      if (action === 'approve') {
-        await approveRegistration(id)
-        setNotice('Pendaftaran bimbel berhasil disetujui.')
-      } else {
-        await rejectRegistration(id)
-        setNotice('Pendaftaran bimbel ditolak.')
-      }
-      refreshAll()
-      loadPending()
-    } catch (err) {
-      setActionErr(extractApiError(err, 'Gagal memperbarui status pendaftaran.'))
-    }
-  }
-
-  const pendingWithStatus = pending
 
   // ── Tenants ──────────────────────────────────────────────────────────────────
   const [tenants, setTenants]         = useState([])
@@ -284,68 +250,6 @@ export default function SuperAdmin() {
           ))}
         </div>
       )}
-
-      {/* ── Pending registrations ─────────────────────────────────────── */}
-      <section id="registrations" aria-labelledby="pending-h" className="scroll-mt-6 bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden mb-6">
-        <div className="px-6 py-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECECF0]">
-          <h2 id="pending-h" className="m-0 text-[19px] font-extrabold">{t.pendingTitle}</h2>
-          <span className="text-[13px] text-[#5F6368]">{t.pendingHint}</span>
-        </div>
-
-        {pendingLoading ? (
-          <div className="px-6"><Spinner label={t.loading} /></div>
-        ) : pendingWithStatus.length === 0 ? (
-          <p className="px-6 py-5 text-[14px] text-[#5F6368] m-0">{t.noPending}</p>
-        ) : (
-          pendingWithStatus.map((p) => {
-            const status = p.status ?? 'pending'
-            return (
-              <div key={p.id} className="flex flex-wrap items-center gap-3 gap-x-6 px-6 py-4 border-b border-[#F2F2F5] last:border-0">
-                <div className="flex-[2_1_200px] flex flex-col gap-0.5">
-                  <span className="font-bold text-base">{p.tenant_name ?? p.name}</span>
-                  <span className="text-[13px] text-[#5F6368]">
-                    {[p.city, p.owner_name ?? p.owner].filter(Boolean).join(' · ')}
-                  </span>
-                </div>
-                <span className="flex-1 text-sm">{p.plan_name ?? p.plan}</span>
-                <span className="flex-1 font-mono text-[13px] text-[#5F6368]">
-                  {p.registered_at ? fmtDate(p.registered_at, lang) : p.date ?? ''}
-                </span>
-                <span className={`flex-none text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
-                  status === 'pending'  ? BADGE.pending :
-                  status === 'active'   ? BADGE.good    : BADGE.bad
-                }`}>
-                  {status === 'pending' ? t.sPending : status === 'active' ? t.sActive : t.sRejected}
-                </span>
-                {status === 'pending' && (
-                  <div className="flex gap-2 flex-none">
-                    <button
-                      type="button"
-                      onClick={() => decide(p.id, 'reject')}
-                      className="h-11 px-4 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#F3F6FA] transition"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                        <path d="M18 6 6 18 M6 6l12 12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      {t.reject}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => decide(p.id, 'approve')}
-                      className="h-11 px-4 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-sm cursor-pointer flex items-center gap-1.5 hover:bg-[#0a3880] transition"
-                    >
-                      <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                        <path d="M20 6 9 17l-5-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                      </svg>
-                      {t.approve}
-                    </button>
-                  </div>
-                )}
-              </div>
-            )
-          })
-        )}
-      </section>
 
       <div className="flex flex-wrap gap-5">
         {/* ── Tenants table ─────────────────────────────────────────────── */}
