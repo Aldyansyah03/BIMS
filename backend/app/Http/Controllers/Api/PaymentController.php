@@ -420,6 +420,20 @@ class PaymentController extends Controller
 
         $user = $request->user();
         $package = SubscriptionPackage::findOrFail($request->package_id);
+
+        if ($user->tenant_id) {
+            $usersCount = User::where('tenant_id', $user->tenant_id)
+                ->whereIn('role', ['tutor', 'siswa'])
+                ->count();
+
+            if ($usersCount > (int) $package->max_users) {
+                return response()->json([
+                    'success' => false,
+                    'message' => "Tidak dapat beralih ke paket {$package->name} karena jumlah tutor & siswa saat ini ({$usersCount}) melebihi batas paket ({$package->max_users} pengguna).",
+                ], 422);
+            }
+        }
+
         $expiryMinutes = 1440;
 
         // Reuse invoice perpanjangan unpaid yang masih aktif jika harga sama

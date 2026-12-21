@@ -57,13 +57,18 @@ const TEXT = {
     quotaHint: 'Admin bimbel accounts are not counted toward your user quota.',
     unpaidAlert: (n) => `You have ${n} unpaid invoice(s). Finish payment from the Invoices page so you do not create duplicate bills.`,
     goInvoices: 'Open Invoices',
-    plansTitle: 'Renew or Upgrade Plan',
-    plansSub: 'Choose a package below to extend your active period or increase your user limit.',
+    plansTitle: 'Renew, Upgrade, or Downgrade Plan',
+    plansSub: 'Choose a package below to renew your active period or switch your user capacity.',
     currentTag: 'Current Plan',
     days: (n) => `${n} days`,
     maxUsers: (n) => `Up to ${n} users`,
     renewBtn: 'Renew Plan',
-    upgradeBtn: 'Select & Pay Plan',
+    upgradeBtn: 'Upgrade Plan',
+    downgradeBtn: 'Downgrade Plan',
+    selectBtn: 'Select & Pay Plan',
+    quotaExceededBtn: 'User Quota Exceeded',
+    quotaExceededNote: (used, limit) => `Current users (${used}) exceed this plan's limit (${limit}). Deactivate excess users first to downgrade.`,
+    downgradeNote: 'New plan period starts immediately upon payment.',
     processing: 'Processing…',
     emptyPlans: 'No subscription packages are currently available.',
     paySuccess: 'Subscription renewed successfully! Your active period has been updated.',
@@ -88,13 +93,18 @@ const TEXT = {
     quotaHint: 'Akun admin bimbel tidak memotong kuota pengguna paket.',
     unpaidAlert: (n) => `Anda memiliki ${n} tagihan yang belum dibayar. Selesaikan pembayaran di menu Tagihan agar tidak membuat invoice ganda.`,
     goInvoices: 'Buka Tagihan',
-    plansTitle: 'Perpanjang atau Upgrade Paket',
-    plansSub: 'Pilih paket di bawah ini untuk memperpanjang masa aktif atau menambah kapasitas pengguna.',
+    plansTitle: 'Perpanjang, Upgrade, atau Downgrade Paket',
+    plansSub: 'Pilih paket di bawah ini untuk memperpanjang masa aktif atau menyesuaikan kapasitas pengguna.',
     currentTag: 'Paket Saat Ini',
     days: (n) => `${n} hari`,
     maxUsers: (n) => `Maks. ${n} pengguna`,
     renewBtn: 'Perpanjang Paket',
-    upgradeBtn: 'Pilih & Bayar Paket',
+    upgradeBtn: 'Upgrade Paket',
+    downgradeBtn: 'Downgrade Paket',
+    selectBtn: 'Pilih & Bayar Paket',
+    quotaExceededBtn: 'Kuota Melebihi Batas',
+    quotaExceededNote: (used, limit) => `Jumlah tutor & siswa saat ini (${used}) melebihi batas paket ini (${limit}). Kurangi pengguna terlebih dahulu untuk downgrade.`,
+    downgradeNote: 'Masa aktif paket baru berlaku sejak pembayaran dikonfirmasi.',
     processing: 'Memproses…',
     emptyPlans: 'Belum ada paket langganan yang tersedia saat ini.',
     paySuccess: 'Pembayaran berhasil! Masa aktif langganan Anda sudah diperbarui.',
@@ -233,6 +243,8 @@ export default function AdminSubscription() {
 
   const latestSub = user?.tenant?.latest_subscription || user?.subscriptions?.[0]
   const currentPkgId = latestSub?.package_id || latestSub?.package?.id
+  const currentPkg = packages.find((p) => (currentPkgId ? Number(p.id) === Number(currentPkgId) : p.name === plan?.name))
+  const currentPrice = currentPkg ? Number(currentPkg.price) : null
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
@@ -366,7 +378,19 @@ export default function AdminSubscription() {
                     const isCurrent = currentPkgId
                       ? Number(pkg.id) === Number(currentPkgId)
                       : pkg.name === plan?.name
+                    const exceedsQuota = !isCurrent && usersUsed > Number(pkg.max_users || 0)
+                    const isDowngrade = !isCurrent && (
+                      Number(pkg.max_users) < Number(usersLimit) ||
+                      (currentPrice !== null && Number(pkg.price) < currentPrice)
+                    )
                     const isBusy = payingPkgId === pkg.id
+
+                    let btnLabel = t.selectBtn
+                    if (isBusy) btnLabel = t.processing
+                    else if (isCurrent) btnLabel = t.renewBtn
+                    else if (exceedsQuota) btnLabel = t.quotaExceededBtn
+                    else if (isDowngrade) btnLabel = t.downgradeBtn
+                    else if (currentPkg) btnLabel = t.upgradeBtn
 
                     return (
                       <div
@@ -405,17 +429,31 @@ export default function AdminSubscription() {
                           </p>
                         )}
 
+                        {exceedsQuota ? (
+                          <p className="m-0 text-[11px] leading-snug font-semibold text-[#B42318] bg-[#FDE7E5] rounded-lg px-3 py-2">
+                            {t.quotaExceededNote(usersUsed, pkg.max_users)}
+                          </p>
+                        ) : isDowngrade && daysLeft > 0 ? (
+                          <p className="m-0 text-[11px] leading-snug text-[#5F6368]">
+                            {t.downgradeNote}
+                          </p>
+                        ) : null}
+
                         <button
                           type="button"
-                          disabled={Boolean(payingPkgId)}
+                          disabled={Boolean(payingPkgId) || exceedsQuota}
                           onClick={() => handleCheckout(pkg)}
                           className={`mt-auto h-11 rounded-xl font-bold text-sm cursor-pointer transition border-0 disabled:opacity-60 disabled:cursor-not-allowed ${
                             isCurrent
                               ? 'bg-[#EEF4FF] text-[#0D47A1] hover:bg-[#DBEAFE]'
-                              : 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
+                              : exceedsQuota
+                                ? 'bg-[#E5E7EB] text-[#6B7280]'
+                                : isDowngrade
+                                  ? 'bg-white text-[#1F2937] border border-[#C7C7CF] hover:border-[#0D47A1] hover:text-[#0D47A1]'
+                                  : 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
                           }`}
                         >
-                          {isBusy ? t.processing : (isCurrent ? t.renewBtn : t.upgradeBtn)}
+                          {btnLabel}
                         </button>
                       </div>
                     )
