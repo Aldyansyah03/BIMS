@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Material;
+use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
@@ -662,9 +663,11 @@ class LiveClassController extends Controller
             $supabaseKey = env('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM');
             $bucket = env('AWS_BUCKET', 'materials');
 
-            if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
+            $folder = Tenant::uploadFolder($user->tenant_id, 'recordings');
+
+            if (config('filesystems.default') === 's3' && !app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
                 try {
-                    $filename = "recordings/{$user->tenant_id}/" . Str::uuid() . '.' . $ext;
+                    $filename = "{$folder}/" . Str::uuid() . '.' . $ext;
                     $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
 
                     $response = Http::withHeaders([
@@ -685,7 +688,7 @@ class LiveClassController extends Controller
             }
 
             if (!$storedPath) {
-                $storedPath = $file->store("recordings/{$user->tenant_id}", 'public');
+                $storedPath = $file->store($folder, 'public');
             }
         } else {
             $videoUrl = trim((string) $request->input('recording_url'));
