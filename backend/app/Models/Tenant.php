@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Str;
 
 class Tenant extends Model
 {
@@ -77,5 +78,22 @@ class Tenant extends Model
             : (env('APP_URL') ?: 'https://api.bims.biz.id');
 
         return rtrim($backendUrl, '/') . '/storage/' . $cleanPath;
+    }
+
+    /**
+     * Menghasilkan path folder penyimpanan rapi per nama bimbel & kategori:
+     * contoh: tenants/gama-1/logos, tenants/gama-1/materials, tenants/gama-1/recordings
+     */
+    public static function uploadFolder($tenantOrId = null, string $category = 'files', ?string $fallbackName = null): string
+    {
+        $tenant = $tenantOrId instanceof self
+            ? $tenantOrId
+            : ($tenantOrId ? self::find($tenantOrId) : null);
+
+        $rawName = $tenant?->slug ?: $tenant?->name ?: $fallbackName ?: 'umum';
+        $slug = Str::slug($rawName) ?: 'bimbel';
+        $folder = $tenant?->id ? "{$slug}-{$tenant->id}" : $slug;
+
+        return 'tenants/' . $folder . '/' . trim($category, '/');
     }
 }

@@ -667,7 +667,7 @@ class AuthController extends Controller
 
             $logoUrl = null;
             if ($request->hasFile('logo')) {
-                $logoUrl = $this->storeLogoFile($request->file('logo'));
+                $logoUrl = $this->storeLogoFile($request->file('logo'), $user->tenant_id, $slug);
             } elseif ($request->filled('logo')) {
                 $logoUrl = $request->logo;
             }
@@ -787,7 +787,7 @@ class AuthController extends Controller
                 if ($request->filled('phone')) $tenantPayload['phone'] = $request->phone;
 
                 if ($request->hasFile('logo')) {
-                    $tenantPayload['logo'] = $this->storeLogoFile($request->file('logo'));
+                    $tenantPayload['logo'] = $this->storeLogoFile($request->file('logo'), $tenant);
                 } elseif ($request->filled('logo')) {
                     $tenantPayload['logo'] = $request->logo;
                 }
@@ -808,51 +808,54 @@ class AuthController extends Controller
     }
 
     /**
-     * Simpan file logo ke storage (Supabase Storage bucket 'materials' via REST API, S3, atau public disk)
+     * Simpan file logo ke storage per folder bimbel (tenants/{slug}-{id}/logos)
      */
-    protected function storeLogoFile($file): string
+    protected function storeLogoFile($file, $tenantOrId = null, ?string $fallbackName = null): string
     {
-        // 1. Coba upload langsung ke Supabase Storage via REST API (bucket 'materials', folder 'logos')
-        $supabaseUrl = env('SUPABASE_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co');
-        $supabaseKey = env('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM');
-        $bucket = env('AWS_BUCKET', 'materials');
+        $folder = Tenant::uploadFolder($tenantOrId, 'logos', $fallbackName);
 
-        if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
-            try {
-                $ext = $file->getClientOriginalExtension() ?: 'png';
-                $filename = 'logos/' . Str::uuid() . '.' . $ext;
-                $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
-                $mimeType = $file->getMimeType() ?: 'image/png';
+        // Hanya gunakan Supabase/S3 jika FILESYSTEM_DISK=s3 dikonfigurasi
+        if (config('filesystems.default') === 's3') {
+            $supabaseUrl = env('SUPABASE_URL');
+            $supabaseKey = env('SUPABASE_ANON_KEY');
+            $bucket = env('AWS_BUCKET', 'materials');
 
-                $response = Http::withHeaders([
-                    'apikey'        => $supabaseKey,
-                    'Authorization' => 'Bearer ' . $supabaseKey,
-                    'Content-Type'  => $mimeType,
-                ])->withBody(file_get_contents($file->getRealPath()), $mimeType)
-                  ->post($endpoint);
+            if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
+                try {
+                    $ext = $file->getClientOriginalExtension() ?: 'png';
+                    $filename = "{$folder}/" . Str::uuid() . '.' . $ext;
+                    $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
+                    $mimeType = $file->getMimeType() ?: 'image/png';
 
-                if ($response->successful()) {
-                    return rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/{$filename}";
+                    $response = Http::withHeaders([
+                        'apikey'        => $supabaseKey,
+                        'Authorization' => 'Bearer ' . $supabaseKey,
+                        'Content-Type'  => $mimeType,
+                    ])->withBody(file_get_contents($file->getRealPath()), $mimeType)
+                      ->post($endpoint);
+
+                    if ($response->successful()) {
+                        return rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/{$filename}";
+                    }
+
+                    Log::warning('Supabase Storage REST upload gagal: ' . $response->body());
+                } catch (\Throwable $e) {
+                    Log::warning('Supabase Storage exception: ' . $e->getMessage());
                 }
+            }
 
-                Log::warning('Supabase Storage REST upload gagal: ' . $response->body());
-            } catch (\Throwable $e) {
-                Log::warning('Supabase Storage exception: ' . $e->getMessage());
+            if (!empty(config('filesystems.disks.s3.key'))) {
+                try {
+                    $path = $file->store($folder, 's3');
+                    return Storage::disk('s3')->url($path);
+                } catch (\Throwable $e) {
+                    Log::warning('Supabase S3 upload logo gagal, fallback ke public disk: ' . $e->getMessage());
+                }
             }
         }
 
-        // 2. Coba upload ke Supabase bucket S3 jika S3 dikonfigurasi dan memiliki Key
-        if (config('filesystems.default') === 's3' && !empty(config('filesystems.disks.s3.key'))) {
-            try {
-                $path = $file->store('logos', 's3');
-                return Storage::disk('s3')->url($path);
-            } catch (\Throwable $e) {
-                Log::warning('Supabase S3 upload logo gagal, fallback ke public disk: ' . $e->getMessage());
-            }
-        }
-
-        // 3. Fallback: simpan di public disk lokal
-        $path = $file->store('logos', 'public');
+        // Simpan di public disk lokal Dewaweb: storage/app/public/tenants/{nama-bimbel}-{id}/logos/
+        $path = $file->store($folder, 'public');
         return '/storage/' . $path;
     }
 

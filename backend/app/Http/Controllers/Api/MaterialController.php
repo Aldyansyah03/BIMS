@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\ActivityLog;
 use App\Models\Classroom;
 use App\Models\Material;
+use App\Models\Tenant;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -150,37 +151,41 @@ class MaterialController extends Controller
             $isVideoFile = in_array($ext, ['mp4', 'webm', 'mov', 'avi', 'mkv']) || str_starts_with($mimeType, 'video/');
             $type = $isVideoFile ? 'video' : 'pdf';
 
-            // 1. Upload langsung ke Supabase Storage via REST API (bucket 'materials') jika bukan di environment testing
-            $supabaseUrl = env('SUPABASE_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co');
-            $supabaseKey = env('SUPABASE_ANON_KEY', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlzeGt6YnJzd3hxZGxzd211cHp0Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTI4OTA2MzUsImV4cCI6MjEwODQ2NjYzNX0.QezwvGIg3iqhJzwAmz_0PceU2nKYibuUflN_bE1vDOM');
-            $bucket = env('AWS_BUCKET', 'materials');
+            $folder = Tenant::uploadFolder($classroom->tenant_id, 'materials');
 
-            if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
-                try {
-                    $filename = 'materials/' . Str::uuid() . '.' . $ext;
-                    $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
+            // 1. Hanya gunakan Supabase/S3 jika FILESYSTEM_DISK=s3 dikonfigurasi
+            if (config('filesystems.default') === 's3') {
+                $supabaseUrl = env('SUPABASE_URL');
+                $supabaseKey = env('SUPABASE_ANON_KEY');
+                $bucket = env('AWS_BUCKET', 'materials');
 
-                    $response = Http::withHeaders([
-                        'apikey'        => $supabaseKey,
-                        'Authorization' => 'Bearer ' . $supabaseKey,
-                        'Content-Type'  => $mimeType,
-                    ])->withBody(file_get_contents($file->getRealPath()), $mimeType)
-                      ->post($endpoint);
+                if (!app()->environment('testing') && !empty($supabaseUrl) && !empty($supabaseKey)) {
+                    try {
+                        $filename = "{$folder}/" . Str::uuid() . '.' . $ext;
+                        $endpoint = rtrim($supabaseUrl, '/') . "/storage/v1/object/{$bucket}/{$filename}";
 
-                    if ($response->successful()) {
-                        $filePath = rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/{$filename}";
-                    } else {
-                        Log::warning('Supabase Storage Material upload gagal: ' . $response->body());
+                        $response = Http::withHeaders([
+                            'apikey'        => $supabaseKey,
+                            'Authorization' => 'Bearer ' . $supabaseKey,
+                            'Content-Type'  => $mimeType,
+                        ])->withBody(file_get_contents($file->getRealPath()), $mimeType)
+                          ->post($endpoint);
+
+                        if ($response->successful()) {
+                            $filePath = rtrim($supabaseUrl, '/') . "/storage/v1/object/public/{$bucket}/{$filename}";
+                        } else {
+                            Log::warning('Supabase Storage Material upload gagal: ' . $response->body());
+                        }
+                    } catch (\Throwable $e) {
+                        Log::warning('Supabase Storage Material upload exception: ' . $e->getMessage());
                     }
-                } catch (\Throwable $e) {
-                    Log::warning('Supabase Storage Material upload exception: ' . $e->getMessage());
                 }
             }
 
-            // 2. Fallback ke disk S3 atau local public disk
+            // 2. Fallback / penyimpanan lokal Dewaweb (tenants/{nama-bimbel}-{id}/materials)
             if (!$filePath) {
                 $disk = config('filesystems.default') === 's3' && !empty(config('filesystems.disks.s3.key')) ? 's3' : 'public';
-                $filePath = $file->store('materials', $disk);
+                $filePath = $file->store($folder, $disk);
             }
         }
 
