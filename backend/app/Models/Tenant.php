@@ -60,17 +60,21 @@ class Tenant extends Model
             return $value;
         }
 
-        $supabaseBucketUrl = env('AWS_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co/storage/v1/object/public/materials');
         $cleanPath = ltrim(preg_replace('/^\/?storage\//', '', $value), '/');
 
-        // Jika diawali dengan logos/ atau materials/, arahkan langsung ke Supabase Storage publik
-        if (str_starts_with($cleanPath, 'logos/') || str_starts_with($cleanPath, 'materials/')) {
+        // Jika disk default S3/Supabase aktif, arahkan logos/ & materials/ ke bucket publik Supabase
+        if (
+            config('filesystems.default') === 's3' &&
+            (str_starts_with($cleanPath, 'logos/') || str_starts_with($cleanPath, 'materials/'))
+        ) {
+            $supabaseBucketUrl = config('filesystems.disks.s3.url')
+                ?: env('AWS_URL', 'https://isxkzbrswxqdlswmupzt.supabase.co/storage/v1/object/public/materials');
             return rtrim($supabaseBucketUrl, '/') . '/' . $cleanPath;
         }
 
         $backendUrl = config('app.url') && config('app.url') !== 'http://localhost'
             ? config('app.url')
-            : (env('APP_URL') ?: 'https://bims-bice.vercel.app');
+            : (env('APP_URL') ?: 'https://api.bims.biz.id');
 
         return rtrim($backendUrl, '/') . '/storage/' . $cleanPath;
     }

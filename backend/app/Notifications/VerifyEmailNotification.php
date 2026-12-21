@@ -28,7 +28,7 @@ class VerifyEmailNotification extends Notification
             return rtrim($customUrl, '/');
         }
 
-        $envUrl = env('FRONTEND_URL');
+        $envUrl = config('app.frontend_url') ?: env('FRONTEND_URL');
         if (!empty($envUrl) && $envUrl !== 'http://localhost:5173') {
             return rtrim($envUrl, '/');
         }
@@ -45,7 +45,7 @@ class VerifyEmailNotification extends Notification
         }
 
         if (app()->environment('production') || env('VERCEL') || !empty($_SERVER['VERCEL'])) {
-            return 'https://bims-lms.vercel.app';
+            return 'https://bims.biz.id';
         }
 
         return !empty($envUrl) ? rtrim($envUrl, '/') : 'http://localhost:5173';
