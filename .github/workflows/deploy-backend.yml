@@ -21,14 +21,17 @@ jobs:
             set -e
             cd ~/bims-backend
 
+            git config core.fileMode false
             git pull origin BackEnd
 
-            if command -v composer >/dev/null 2>&1; then
+            if [ -f ./composer.phar ]; then
+              COMPOSER_BIN="php ./composer.phar"
+            elif [ -f ~/composer.phar ]; then
+              COMPOSER_BIN="php ~/composer.phar"
+            elif command -v composer >/dev/null 2>&1; then
               COMPOSER_BIN="composer"
             elif [ -x /opt/cpanel/composer/bin/composer ]; then
               COMPOSER_BIN="/opt/cpanel/composer/bin/composer"
-            elif [ -f ~/composer.phar ]; then
-              COMPOSER_BIN="php ~/composer.phar"
             else
               echo "Composer tidak ditemukan di PATH server."
               exit 1
