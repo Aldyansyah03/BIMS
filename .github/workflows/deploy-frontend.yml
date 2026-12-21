@@ -30,7 +30,7 @@ jobs:
           npm ci
           npm run build
 
-      - name: Deploy dist to ~/public_html via rsync
+      - name: Deploy dist to ~/public_html via SSH
         env:
           SSH_HOST: ${{ secrets.SSH_HOST }}
           SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
@@ -40,9 +40,9 @@ jobs:
           mkdir -p ~/.ssh
           printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
           chmod 600 ~/.ssh/deploy_key
-          rsync -avz --delete \
-            --exclude='.well-known/' \
-            --exclude='cgi-bin/' \
-            -e "ssh -i ~/.ssh/deploy_key -p ${SSH_PORT} -o StrictHostKeyChecking=no" \
-            frontend/dist/ "${SSH_USERNAME}@${SSH_HOST}:~/public_html/"
+          tar -czf - -C frontend/dist . | ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" -o StrictHostKeyChecking=no "${SSH_USERNAME}@${SSH_HOST}" '
+            mkdir -p ~/public_html
+            rm -rf ~/public_html/assets
+            tar -xzf - -C ~/public_html
+          '
           rm -f ~/.ssh/deploy_key
