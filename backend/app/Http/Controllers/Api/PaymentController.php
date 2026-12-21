@@ -432,6 +432,32 @@ class PaymentController extends Controller
                     'message' => "Tidak dapat beralih ke paket {$package->name} karena jumlah tutor & siswa saat ini ({$usersCount}) melebihi batas paket ({$package->max_users} pengguna).",
                 ], 422);
             }
+
+            $activeSub = Subscription::with('package')
+                ->where('tenant_id', $user->tenant_id)
+                ->where('status', 'aktif')
+                ->latest('id')
+                ->first();
+
+            if ($activeSub && $activeSub->package && $activeSub->end_date) {
+                $endAt = \Carbon\Carbon::parse($activeSub->end_date)->endOfDay();
+                $daysLeft = $endAt->isFuture()
+                    ? (int) ceil(now()->diffInSeconds($endAt, false) / 86400)
+                    : 0;
+
+                $currentPkg = $activeSub->package;
+                $isUpgrade = (int) $package->id !== (int) $currentPkg->id && (
+                    (int) $package->max_users > (int) $currentPkg->max_users ||
+                    (float) $package->price > (float) $currentPkg->price
+                );
+
+                if ($daysLeft > 25 && !$isUpgrade) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Perpanjangan atau downgrade paket hanya dapat dilakukan saat sisa masa aktif maksimal 25 hari (sisa saat ini: {$daysLeft} hari). Saat ini Anda hanya dapat melakukan upgrade paket.",
+                    ], 422);
+                }
+            }
         }
 
         $expiryMinutes = 1440;
@@ -939,6 +965,13 @@ class PaymentController extends Controller
             ], 422);
         }
 
+        if ($invoice->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invoice ini sudah dibatalkan.',
+            ], 422);
+        }
+
         if (!empty($invoice->snap_token) && !str_starts_with((string) $invoice->snap_token, 'mock_snap_')) {
             return response()->json([
                 'success' => true,
@@ -991,6 +1024,42 @@ class PaymentController extends Controller
                 'message' => 'Gagal membuat token pembayaran Midtrans: ' . $e->getMessage(),
             ], 500);
         }
+    }
+
+    // 4. Admin Bimbel: Batalkan invoice yang belum dibayar
+    public function cancelInvoice(Request $request, $id)
+    {
+        $user = $request->user();
+        $invoice = Invoice::where('id', $id)
+            ->where(function ($q) use ($user) {
+                if ($user->tenant_id) {
+                    $q->where('tenant_id', $user->tenant_id);
+                }
+                $q->orWhere('user_id', $user->id);
+            })
+            ->firstOrFail();
+
+        if ($invoice->status === 'paid') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invoice yang sudah lunas tidak dapat dibatalkan.',
+            ], 422);
+        }
+
+        if ($invoice->status === 'cancelled') {
+            return response()->json([
+                'success' => false,
+                'message' => 'Invoice ini sudah dibatalkan.',
+            ], 422);
+        }
+
+        $invoice->update(['status' => 'cancelled']);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Invoice berhasil dibatalkan.',
+            'data'    => $invoice->fresh(['subscription.package', 'tenant']),
+        ]);
     }
 
     // 2. Super Admin: Melihat seluruh tagihan dari semua bimbel

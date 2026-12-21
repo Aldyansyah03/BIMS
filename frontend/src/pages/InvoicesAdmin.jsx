@@ -26,6 +26,7 @@ const TEXT = {
     totalInv: 'Total Invoices',
     paid: 'Paid',
     unpaid: 'Unpaid',
+    cancelled: 'Cancelled',
     totalRev: 'Total Revenue',
     listTitle: 'Invoice List',
     all: 'All',
@@ -47,6 +48,7 @@ const TEXT = {
     totalInv: 'Total Invoice',
     paid: 'Lunas',
     unpaid: 'Belum Bayar',
+    cancelled: 'Dibatalkan',
     totalRev: 'Total Pemasukan',
     listTitle: 'Daftar Invoice',
     all: 'Semua',
@@ -196,9 +198,15 @@ export default function InvoicesAdmin() {
                         <span className={`text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
                           inv.status === 'paid'
                             ? 'bg-[#E6F4EA] text-[#1E6B3A]'
-                            : 'bg-[#FDE7E5] text-[#8A1C12]'
+                            : inv.status === 'cancelled'
+                              ? 'bg-[#F3F4F6] text-[#4B5563]'
+                              : 'bg-[#FDE7E5] text-[#8A1C12]'
                         }`}>
-                          {inv.status === 'paid' ? t.paid : t.unpaid}
+                          {inv.status === 'paid'
+                            ? t.paid
+                            : inv.status === 'cancelled'
+                              ? t.cancelled
+                              : t.unpaid}
                         </span>
                       </td>
                       <td className="px-6 py-3 text-right">

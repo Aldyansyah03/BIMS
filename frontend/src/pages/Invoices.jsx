@@ -3,7 +3,7 @@ import AdminLayout from '../components/layout/AdminLayout'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
-import { getMyInvoices } from '../services/invoiceService'
+import { getMyInvoices, cancelInvoice } from '../services/invoiceService'
 import api from '../services/api'
 import InvoicePrintModal from '../components/InvoicePrintModal'
 
@@ -29,6 +29,7 @@ const TEXT = {
     totalInv: 'Total Invoices',
     paid: 'Paid',
     unpaid: 'Unpaid',
+    cancelled: 'Cancelled',
     totalAmt: 'Total Amount',
     listTitle: 'Invoice List',
     unpaidBadge: 'unpaid',
@@ -44,6 +45,13 @@ const TEXT = {
     colAction: 'Action',
     processing: 'Processing...',
     payBtn: 'Pay',
+    cancelBtn: 'Cancel',
+    cancelling: 'Cancelling...',
+    cancelConfirmTitle: 'Cancel Invoice?',
+    cancelConfirmBody: (invNo, pkg) => `Are you sure you want to cancel invoice ${invNo} (${pkg})? Cancelled invoices cannot be paid.`,
+    cancelConfirmNo: 'Keep Invoice',
+    cancelConfirmYes: 'Yes, Cancel Invoice',
+    cancelSuccess: 'Invoice has been cancelled.',
     printBtn: 'Print',
   },
   id: {
@@ -52,6 +60,7 @@ const TEXT = {
     totalInv: 'Total Invoice',
     paid: 'Lunas',
     unpaid: 'Belum Bayar',
+    cancelled: 'Dibatalkan',
     totalAmt: 'Total Tagihan',
     listTitle: 'Daftar Invoice',
     unpaidBadge: 'belum dibayar',
@@ -67,6 +76,13 @@ const TEXT = {
     colAction: 'Aksi',
     processing: 'Memproses...',
     payBtn: 'Bayar',
+    cancelBtn: 'Batalkan',
+    cancelling: 'Membatalkan...',
+    cancelConfirmTitle: 'Batalkan Invoice?',
+    cancelConfirmBody: (invNo, pkg) => `Yakin ingin membatalkan invoice ${invNo} (${pkg})? Invoice yang sudah dibatalkan tidak dapat dibayar lagi.`,
+    cancelConfirmNo: 'Kembali',
+    cancelConfirmYes: 'Ya, Batalkan',
+    cancelSuccess: 'Invoice berhasil dibatalkan.',
     printBtn: 'Cetak',
   },
 }
@@ -83,6 +99,8 @@ export default function Invoices() {
   const [payNotice, setPayNotice] = useState('')
   const [payError, setPayError] = useState('')
   const [payingId, setPayingId] = useState(null)
+  const [cancellingId, setCancellingId] = useState(null)
+  const [confirmCancelInv, setConfirmCancelInv] = useState(null)
   const [printingInv, setPrintingInv] = useState(null)
 
   const loadInvoices = () => {
@@ -148,11 +166,30 @@ export default function Invoices() {
     }
   }
 
+  const handleCancelInvoice = async (inv) => {
+    setCancellingId(inv.id)
+    setPayError('')
+    setPayNotice('')
+    try {
+      await cancelInvoice(inv.id)
+      setConfirmCancelInv(null)
+      setPayNotice(t.cancelSuccess)
+      loadInvoices()
+    } catch (err) {
+      setPayError(extractApiError(err, 'Gagal membatalkan invoice.'))
+      setConfirmCancelInv(null)
+    } finally {
+      setCancellingId(null)
+    }
+  }
+
   const stats = {
     total: invoices.length,
     paid: invoices.filter((i) => i.status === 'paid').length,
     unpaid: invoices.filter((i) => i.status === 'unpaid').length,
-    totalAmount: invoices.reduce((sum, i) => sum + Number(i.amount), 0),
+    totalAmount: invoices
+      .filter((i) => i.status !== 'cancelled')
+      .reduce((sum, i) => sum + Number(i.amount), 0),
   }
 
   return (
@@ -266,34 +303,50 @@ export default function Invoices() {
                           <span className={`text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
                             inv.status === 'paid'
                               ? 'bg-[#E6F4EA] text-[#1E6B3A]'
-                              : 'bg-[#FDE7E5] text-[#8A1C12]'
+                              : inv.status === 'cancelled'
+                                ? 'bg-[#F3F4F6] text-[#4B5563]'
+                                : 'bg-[#FDE7E5] text-[#8A1C12]'
                           }`}>
-                            {inv.status === 'paid' ? t.paid : t.unpaid}
+                            {inv.status === 'paid'
+                              ? t.paid
+                              : inv.status === 'cancelled'
+                                ? t.cancelled
+                                : t.unpaid}
                           </span>
                         </td>
                         <td className="px-6 py-3 text-right">
                           <div className="inline-flex items-center justify-end gap-2">
                             {isUnpaid && (
-                              <button
-                                type="button"
-                                onClick={() => handlePay(inv)}
-                                disabled={isPaying}
-                                className="h-9 px-3.5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-[13px] cursor-pointer hover:bg-[#0a3880] transition disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
-                              >
-                                {isPaying ? (
-                                  <>
-                                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin flex-none" />
-                                    {t.processing}
-                                  </>
-                                ) : (
-                                  <>
-                                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                                      <path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                    </svg>
-                                    {t.payBtn}
-                                  </>
-                                )}
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handlePay(inv)}
+                                  disabled={isPaying || cancellingId === inv.id}
+                                  className="h-9 px-3.5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-[13px] cursor-pointer hover:bg-[#0a3880] transition disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                                >
+                                  {isPaying ? (
+                                    <>
+                                      <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin flex-none" />
+                                      {t.processing}
+                                    </>
+                                  ) : (
+                                    <>
+                                      <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                                        <path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                      </svg>
+                                      {t.payBtn}
+                                    </>
+                                  )}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmCancelInv(inv)}
+                                  disabled={isPaying || cancellingId === inv.id}
+                                  className="h-9 px-3.5 rounded-[10px] border border-[#FECACA] bg-[#FEF2F2] text-[#B42318] font-bold text-[13px] cursor-pointer hover:bg-[#FEE2E2] transition disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                                >
+                                  {cancellingId === inv.id ? t.cancelling : t.cancelBtn}
+                                </button>
+                              </>
                             )}
                             <button
                               type="button"
@@ -317,6 +370,49 @@ export default function Invoices() {
         </section>
 
       </div>
+
+      {confirmCancelInv && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="cancel-inv-title"
+          onClick={() => !cancellingId && setConfirmCancelInv(null)}
+        >
+          <div
+            className="bg-white border border-[#E6E6EA] rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="cancel-inv-title" className="m-0 text-lg font-extrabold text-[#1F2937]">
+              {t.cancelConfirmTitle}
+            </h3>
+            <p className="m-0 text-sm leading-relaxed text-[#4B5563]">
+              {t.cancelConfirmBody(
+                confirmCancelInv.invoice_number,
+                confirmCancelInv.subscription?.package?.name || '—',
+              )}
+            </p>
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => setConfirmCancelInv(null)}
+                className="h-10 px-4 rounded-xl border border-[#CBD5E1] bg-white text-[#374151] text-xs sm:text-sm font-bold cursor-pointer hover:bg-[#F3F4F6] transition"
+              >
+                {t.cancelConfirmNo}
+              </button>
+              <button
+                type="button"
+                disabled={Boolean(cancellingId)}
+                onClick={() => handleCancelInvoice(confirmCancelInv)}
+                className="h-10 px-4 rounded-xl border-0 bg-[#B42318] text-white text-xs sm:text-sm font-bold cursor-pointer hover:bg-[#912018] transition disabled:opacity-60"
+              >
+                {cancellingId ? t.cancelling : t.cancelConfirmYes}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <InvoicePrintModal
         invoice={printingInv}

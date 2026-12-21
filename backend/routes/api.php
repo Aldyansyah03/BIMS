@@ -48,6 +48,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/checkout/check', [PaymentController::class, 'checkCheckoutStatus']);
     Route::get('/my-invoices', [PaymentController::class, 'myInvoices']);      // Untuk Admin Bimbel
     Route::post('/invoices/{id}/pay', [PaymentController::class, 'payInvoice']);
+    Route::post('/invoices/{id}/cancel', [PaymentController::class, 'cancelInvoice']);
     Route::get('/admin/invoices', [PaymentController::class, 'allInvoices']);   // Untuk Super Admin
     
     // Khusus Super Admin (Paket & Approval Bimbel)

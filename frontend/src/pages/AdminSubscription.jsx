@@ -69,15 +69,20 @@ const TEXT = {
     quotaExceededBtn: 'User Quota Exceeded',
     quotaExceededNote: (used, limit) => `Current users (${used}) exceed this plan's limit (${limit}). Deactivate excess users first to downgrade.`,
     downgradeNote: 'New plan period starts immediately upon payment.',
+    daysLimitNote: (d) => `Renewal or downgrade is only available when ≤ 25 days remain (${d} days left). Only upgrades are allowed right now.`,
     confirmRenewTitle: 'Confirm Plan Renewal',
     confirmUpgradeTitle: 'Confirm Plan Upgrade',
     confirmDowngradeTitle: 'Confirm Plan Downgrade',
     confirmCurrentLbl: 'Current plan',
     confirmTargetLbl: 'Selected plan',
-    confirmDowngradeBody: (cur, next, limit, daysLeft) =>
-      `You are switching from ${cur} to ${next} (up to ${limit} users).${daysLeft > 0 ? ` Your remaining ${daysLeft} day(s) from the previous plan will be replaced once payment succeeds.` : ''}`,
-    confirmDefaultBody: (next, price, days) =>
-      `Proceed to Midtrans checkout for ${next} (${price} / ${days} days)?`,
+    confirmCurrentTimeLbl: 'Current active period',
+    confirmNewTimeLbl: 'New active period',
+    confirmTimeValue: (daysLeft, until) => `${daysLeft} day(s) remaining (until ${until})`,
+    confirmNewTimeValue: (days, estEnd) => `${days} days from payment confirmation (est. until ${estEnd})`,
+    confirmDowngradeBody: (cur, next, limit, daysLeft, until) =>
+      `You are switching from ${cur} to ${next} (up to ${limit} users).${daysLeft > 0 ? ` Your remaining ${daysLeft} day(s) (until ${until}) from the previous plan will be replaced once payment succeeds.` : ''}`,
+    confirmDefaultBody: (next, price, days, estEnd) =>
+      `Proceed to Midtrans checkout for ${next} (${price} / ${days} days, active until est. ${estEnd} from payment confirmation)?`,
     confirmCancel: 'Cancel',
     confirmProceed: 'Yes, Continue to Payment',
     processing: 'Processing…',
@@ -116,15 +121,20 @@ const TEXT = {
     quotaExceededBtn: 'Kuota Melebihi Batas',
     quotaExceededNote: (used, limit) => `Jumlah tutor & siswa saat ini (${used}) melebihi batas paket ini (${limit}). Kurangi pengguna terlebih dahulu untuk downgrade.`,
     downgradeNote: 'Masa aktif paket baru berlaku sejak pembayaran dikonfirmasi.',
+    daysLimitNote: (d) => `Perpanjangan atau downgrade hanya tersedia jika sisa masa aktif ≤ 25 hari (sisa saat ini: ${d} hari). Saat ini hanya upgrade yang diperbolehkan.`,
     confirmRenewTitle: 'Konfirmasi Perpanjangan Paket',
     confirmUpgradeTitle: 'Konfirmasi Upgrade Paket',
     confirmDowngradeTitle: 'Konfirmasi Downgrade Paket',
     confirmCurrentLbl: 'Paket saat ini',
     confirmTargetLbl: 'Paket dipilih',
-    confirmDowngradeBody: (cur, next, limit, daysLeft) =>
-      `Anda akan beralih dari ${cur} ke ${next} (maks. ${limit} pengguna).${daysLeft > 0 ? ` Sisa ${daysLeft} hari dari paket sebelumnya akan tergantikan setelah pembayaran berhasil.` : ''}`,
-    confirmDefaultBody: (next, price, days) =>
-      `Lanjutkan ke pembayaran Midtrans untuk ${next} (${price} / ${days} hari)?`,
+    confirmCurrentTimeLbl: 'Masa aktif saat ini',
+    confirmNewTimeLbl: 'Masa aktif baru',
+    confirmTimeValue: (daysLeft, until) => `Sisa ${daysLeft} hari (berakhir ${until})`,
+    confirmNewTimeValue: (days, estEnd) => `${days} hari sejak pembayaran dikonfirmasi (perkiraan s.d. ${estEnd})`,
+    confirmDowngradeBody: (cur, next, limit, daysLeft, until) =>
+      `Anda akan beralih dari ${cur} ke ${next} (maks. ${limit} pengguna).${daysLeft > 0 ? ` Sisa ${daysLeft} hari (berakhir ${until}) dari paket sebelumnya akan tergantikan setelah pembayaran berhasil.` : ''}`,
+    confirmDefaultBody: (next, price, days, estEnd) =>
+      `Lanjutkan ke pembayaran Midtrans untuk ${next} (${price} / ${days} hari, aktif hingga perkiraan ${estEnd} sejak pembayaran dikonfirmasi)?`,
     confirmCancel: 'Batal',
     confirmProceed: 'Ya, Lanjutkan Pembayaran',
     processing: 'Memproses…',
@@ -406,6 +416,11 @@ export default function AdminSubscription() {
                       Number(pkg.max_users) < Number(usersLimit) ||
                       (currentPrice !== null && Number(pkg.price) < currentPrice)
                     )
+                    const isUpgrade = !isCurrent && !isDowngrade && Boolean(currentPkg) && (
+                      Number(pkg.max_users) > Number(usersLimit) ||
+                      (currentPrice !== null && Number(pkg.price) > currentPrice)
+                    )
+                    const lockedByDaysLimit = daysLeft !== null && daysLeft > 25 && !isUpgrade && Boolean(currentPkg)
                     const isBusy = payingPkgId === pkg.id
 
                     let btnLabel = t.selectBtn
@@ -456,6 +471,10 @@ export default function AdminSubscription() {
                           <p className="m-0 text-[11px] leading-snug font-semibold text-[#B42318] bg-[#FDE7E5] rounded-lg px-3 py-2">
                             {t.quotaExceededNote(usersUsed, pkg.max_users)}
                           </p>
+                        ) : lockedByDaysLimit ? (
+                          <p className="m-0 text-[11px] leading-snug font-semibold text-[#92400E] bg-[#FEF3C7] rounded-lg px-3 py-2">
+                            {t.daysLimitNote(daysLeft)}
+                          </p>
                         ) : isDowngrade && daysLeft > 0 ? (
                           <p className="m-0 text-[11px] leading-snug text-[#5F6368]">
                             {t.downgradeNote}
@@ -464,15 +483,15 @@ export default function AdminSubscription() {
 
                         <button
                           type="button"
-                          disabled={Boolean(payingPkgId) || exceedsQuota}
+                          disabled={Boolean(payingPkgId) || exceedsQuota || lockedByDaysLimit}
                           onClick={() => setConfirmPkg({ pkg, isCurrent, isDowngrade })}
                           className={`mt-auto h-11 rounded-xl font-bold text-sm cursor-pointer transition border-0 disabled:opacity-60 disabled:cursor-not-allowed ${
                             isCurrent
                               ? 'bg-[#EEF4FF] text-[#0D47A1] hover:bg-[#DBEAFE]'
-                              : exceedsQuota
+                              : exceedsQuota || lockedByDaysLimit
                                 ? 'bg-[#E5E7EB] text-[#6B7280]'
                                 : isDowngrade
-                                  ? 'bg-white text-[#1F2937] border border-[#C7C7CF] hover:border-[#0D47A1] hover:text-[#0D47A1]'
+                                  ? 'bg-[#D97706] text-white hover:bg-[#B45309]'
                                   : 'bg-[#0D47A1] text-white hover:bg-[#0a3880]'
                           }`}
                         >
@@ -514,9 +533,29 @@ export default function AdminSubscription() {
                 <span className="font-bold text-[#1F2937] text-right">{plan?.name ?? '—'}</span>
               </div>
               <div className="flex justify-between gap-3">
+                <span className="text-[#6B7280] font-semibold">{t.confirmCurrentTimeLbl}</span>
+                <span className="font-semibold text-[#374151] text-right">
+                  {daysLeft !== null
+                    ? t.confirmTimeValue(daysLeft, formatDate(plan?.active_until, lang))
+                    : formatDate(plan?.active_until, lang)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
                 <span className="text-[#6B7280] font-semibold">{t.confirmTargetLbl}</span>
                 <span className="font-extrabold text-[#0D47A1] text-right">
                   {confirmPkg.pkg.name} · {formatPrice(confirmPkg.pkg.price)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#6B7280] font-semibold">{t.confirmNewTimeLbl}</span>
+                <span className="font-semibold text-[#1E6B3A] text-right">
+                  {t.confirmNewTimeValue(
+                    confirmPkg.pkg.duration_days,
+                    formatDate(
+                      new Date(Date.now() + Number(confirmPkg.pkg.duration_days || 30) * 86400000).toISOString(),
+                      lang,
+                    ),
+                  )}
                 </span>
               </div>
             </div>
@@ -534,11 +573,16 @@ export default function AdminSubscription() {
                     confirmPkg.pkg.name,
                     confirmPkg.pkg.max_users,
                     daysLeft ?? 0,
+                    formatDate(plan?.active_until, lang),
                   )
                 : t.confirmDefaultBody(
                     confirmPkg.pkg.name,
                     formatPrice(confirmPkg.pkg.price),
                     confirmPkg.pkg.duration_days,
+                    formatDate(
+                      new Date(Date.now() + Number(confirmPkg.pkg.duration_days || 30) * 86400000).toISOString(),
+                      lang,
+                    ),
                   )}
             </p>
 
