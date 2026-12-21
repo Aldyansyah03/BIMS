@@ -69,6 +69,17 @@ const TEXT = {
     quotaExceededBtn: 'User Quota Exceeded',
     quotaExceededNote: (used, limit) => `Current users (${used}) exceed this plan's limit (${limit}). Deactivate excess users first to downgrade.`,
     downgradeNote: 'New plan period starts immediately upon payment.',
+    confirmRenewTitle: 'Confirm Plan Renewal',
+    confirmUpgradeTitle: 'Confirm Plan Upgrade',
+    confirmDowngradeTitle: 'Confirm Plan Downgrade',
+    confirmCurrentLbl: 'Current plan',
+    confirmTargetLbl: 'Selected plan',
+    confirmDowngradeBody: (cur, next, limit, daysLeft) =>
+      `You are switching from ${cur} to ${next} (up to ${limit} users).${daysLeft > 0 ? ` Your remaining ${daysLeft} day(s) from the previous plan will be replaced once payment succeeds.` : ''}`,
+    confirmDefaultBody: (next, price, days) =>
+      `Proceed to Midtrans checkout for ${next} (${price} / ${days} days)?`,
+    confirmCancel: 'Cancel',
+    confirmProceed: 'Yes, Continue to Payment',
     processing: 'Processing…',
     emptyPlans: 'No subscription packages are currently available.',
     paySuccess: 'Subscription renewed successfully! Your active period has been updated.',
@@ -105,6 +116,17 @@ const TEXT = {
     quotaExceededBtn: 'Kuota Melebihi Batas',
     quotaExceededNote: (used, limit) => `Jumlah tutor & siswa saat ini (${used}) melebihi batas paket ini (${limit}). Kurangi pengguna terlebih dahulu untuk downgrade.`,
     downgradeNote: 'Masa aktif paket baru berlaku sejak pembayaran dikonfirmasi.',
+    confirmRenewTitle: 'Konfirmasi Perpanjangan Paket',
+    confirmUpgradeTitle: 'Konfirmasi Upgrade Paket',
+    confirmDowngradeTitle: 'Konfirmasi Downgrade Paket',
+    confirmCurrentLbl: 'Paket saat ini',
+    confirmTargetLbl: 'Paket dipilih',
+    confirmDowngradeBody: (cur, next, limit, daysLeft) =>
+      `Anda akan beralih dari ${cur} ke ${next} (maks. ${limit} pengguna).${daysLeft > 0 ? ` Sisa ${daysLeft} hari dari paket sebelumnya akan tergantikan setelah pembayaran berhasil.` : ''}`,
+    confirmDefaultBody: (next, price, days) =>
+      `Lanjutkan ke pembayaran Midtrans untuk ${next} (${price} / ${days} hari)?`,
+    confirmCancel: 'Batal',
+    confirmProceed: 'Ya, Lanjutkan Pembayaran',
     processing: 'Memproses…',
     emptyPlans: 'Belum ada paket langganan yang tersedia saat ini.',
     paySuccess: 'Pembayaran berhasil! Masa aktif langganan Anda sudah diperbarui.',
@@ -128,6 +150,7 @@ export default function AdminSubscription() {
   const [error, setError] = useState('')
 
   const [payingPkgId, setPayingPkgId] = useState(null)
+  const [confirmPkg, setConfirmPkg] = useState(null)
   const [notice, setNotice] = useState('')
   const [payError, setPayError] = useState('')
 
@@ -442,7 +465,7 @@ export default function AdminSubscription() {
                         <button
                           type="button"
                           disabled={Boolean(payingPkgId) || exceedsQuota}
-                          onClick={() => handleCheckout(pkg)}
+                          onClick={() => setConfirmPkg({ pkg, isCurrent, isDowngrade })}
                           className={`mt-auto h-11 rounded-xl font-bold text-sm cursor-pointer transition border-0 disabled:opacity-60 disabled:cursor-not-allowed ${
                             isCurrent
                               ? 'bg-[#EEF4FF] text-[#0D47A1] hover:bg-[#DBEAFE]'
@@ -464,6 +487,84 @@ export default function AdminSubscription() {
           </>
         )}
       </div>
+
+      {confirmPkg && (
+        <div
+          className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pkg-confirm-title"
+          onClick={() => setConfirmPkg(null)}
+        >
+          <div
+            className="bg-white border border-[#E6E6EA] rounded-2xl shadow-2xl max-w-md w-full p-5 sm:p-6 flex flex-col gap-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h3 id="pkg-confirm-title" className="m-0 text-lg font-extrabold text-[#1F2937]">
+              {confirmPkg.isCurrent
+                ? t.confirmRenewTitle
+                : confirmPkg.isDowngrade
+                  ? t.confirmDowngradeTitle
+                  : t.confirmUpgradeTitle}
+            </h3>
+
+            <div className="bg-[#F8FAFC] border border-[#E5E7EB] rounded-xl p-3.5 flex flex-col gap-2 text-xs">
+              <div className="flex justify-between gap-3">
+                <span className="text-[#6B7280] font-semibold">{t.confirmCurrentLbl}</span>
+                <span className="font-bold text-[#1F2937] text-right">{plan?.name ?? '—'}</span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span className="text-[#6B7280] font-semibold">{t.confirmTargetLbl}</span>
+                <span className="font-extrabold text-[#0D47A1] text-right">
+                  {confirmPkg.pkg.name} · {formatPrice(confirmPkg.pkg.price)}
+                </span>
+              </div>
+            </div>
+
+            <p
+              className={`m-0 text-xs leading-relaxed rounded-xl p-3 font-medium ${
+                confirmPkg.isDowngrade
+                  ? 'bg-[#FEF3C7] border border-[#FDE68A] text-[#92400E]'
+                  : 'bg-[#EEF4FF] border border-[#DBEAFE] text-[#1E3A8A]'
+              }`}
+            >
+              {confirmPkg.isDowngrade
+                ? t.confirmDowngradeBody(
+                    plan?.name ?? '—',
+                    confirmPkg.pkg.name,
+                    confirmPkg.pkg.max_users,
+                    daysLeft ?? 0,
+                  )
+                : t.confirmDefaultBody(
+                    confirmPkg.pkg.name,
+                    formatPrice(confirmPkg.pkg.price),
+                    confirmPkg.pkg.duration_days,
+                  )}
+            </p>
+
+            <div className="flex flex-wrap justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setConfirmPkg(null)}
+                className="h-10 px-4 rounded-xl border border-[#CBD5E1] bg-white text-[#374151] text-xs sm:text-sm font-bold cursor-pointer hover:bg-[#F3F4F6] transition"
+              >
+                {t.confirmCancel}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = confirmPkg.pkg
+                  setConfirmPkg(null)
+                  handleCheckout(chosen)
+                }}
+                className="h-10 px-4 rounded-xl border-0 bg-[#0D47A1] text-white text-xs sm:text-sm font-bold cursor-pointer hover:bg-[#0a3880] transition"
+              >
+                {t.confirmProceed}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </AdminLayout>
   )
 }
