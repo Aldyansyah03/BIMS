@@ -12,37 +12,29 @@ jobs:
   deploy:
     runs-on: ubuntu-latest
     steps:
-      - name: Deploy Laravel Backend via SSH
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USERNAME }}
-          key: ${{ secrets.SSH_KEY }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          port: ${{ secrets.SSH_PORT || '22' }}
-          script: |
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy backend/ directly to ~/bims-backend via SSH
+        env:
+          SSH_HOST: ${{ secrets.SSH_HOST }}
+          SSH_USERNAME: ${{ secrets.SSH_USERNAME }}
+          SSH_PORT: ${{ secrets.SSH_PORT || '22' }}
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+
+          tar -czf - -C backend . | ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" -o StrictHostKeyChecking=no "${SSH_USERNAME}@${SSH_HOST}" '
             set -e
-            if [ -d ~/bims-main ]; then
-              REPO_DIR=~/bims-main
-            elif [ -d ~/bims ]; then
-              REPO_DIR=~/bims
-            elif [ -d ~/bims-backend ]; then
-              REPO_DIR=~/bims-backend
-            else
-              echo "Folder repo (~/bims-main / ~/bims / ~/bims-backend) tidak ditemukan."
-              exit 1
-            fi
+            mkdir -p ~/bims-backend
+            rm -rf ~/bims-backend/app ~/bims-backend/routes ~/bims-backend/config ~/bims-backend/resources
+            tar -xzf - -C ~/bims-backend
 
-            cd "$REPO_DIR"
-            git config core.fileMode false
-            git pull origin main
-
-            cd "$REPO_DIR/backend"
-
+            cd ~/bims-backend
             if [ -f ./composer.phar ]; then
               COMPOSER_BIN="php ./composer.phar"
-            elif [ -f ../composer.phar ]; then
-              COMPOSER_BIN="php ../composer.phar"
             elif [ -f ~/composer.phar ]; then
               COMPOSER_BIN="php ~/composer.phar"
             elif command -v composer >/dev/null 2>&1; then
@@ -59,3 +51,6 @@ jobs:
             php artisan optimize:clear
             php artisan config:cache
             php artisan view:cache
+          '
+
+          rm -f ~/.ssh/deploy_key
