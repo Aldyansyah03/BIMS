@@ -801,13 +801,11 @@ class AuthController extends Controller
                 if ($request->filled('phone')) $tenantPayload['phone'] = $request->phone;
 
                 if ($request->hasFile('logo')) {
-                    $tenantPayload['logo'] = $this->storeLogoFile($request->file('logo'), $tenant);
-                } elseif ($request->boolean('remove_logo')) {
                     $oldLogo = $tenant->getRawOriginal('logo');
-                    if ($oldLogo && str_starts_with($oldLogo, '/storage/')) {
-                        $relPath = ltrim(substr($oldLogo, strlen('/storage/')), '/');
-                        Storage::disk('public')->delete($relPath);
-                    }
+                    $tenantPayload['logo'] = $this->storeLogoFile($request->file('logo'), $tenant);
+                    $this->deleteLocalLogo($oldLogo);
+                } elseif ($request->boolean('remove_logo')) {
+                    $this->deleteLocalLogo($tenant->getRawOriginal('logo'));
                     $tenantPayload['logo'] = null;
                 } elseif ($request->filled('logo')) {
                     $tenantPayload['logo'] = $request->logo;
@@ -826,6 +824,29 @@ class AuthController extends Controller
                 'data'    => $user->fresh(['tenant'])
             ]);
         });
+    }
+
+    /**
+     * Hapus file logo lama dari penyimpanan lokal hosting Dewaweb (public disk)
+     */
+    protected function deleteLocalLogo(?string $rawLogo): void
+    {
+        if (!$rawLogo) {
+            return;
+        }
+
+        $pathOnly = parse_url($rawLogo, PHP_URL_PATH) ?: $rawLogo;
+        if (str_starts_with($pathOnly, '/storage/')) {
+            $relPath = ltrim(substr($pathOnly, strlen('/storage/')), '/');
+        } elseif (!str_starts_with($rawLogo, 'http://') && !str_starts_with($rawLogo, 'https://')) {
+            $relPath = ltrim($rawLogo, '/');
+        } else {
+            return;
+        }
+
+        if ($relPath !== '' && Storage::disk('public')->exists($relPath)) {
+            Storage::disk('public')->delete($relPath);
+        }
     }
 
     /**
