@@ -82,7 +82,8 @@ class AuthController extends Controller
             $user->tenant->setRelation('latest_subscription', $latestSub);
         }
 
-        // 4. Generate Sanctum Token
+        // 4. Batasi 1 sesi aktif per akun (cabut token lama dari browser/perangkat lain)
+        $user->tokens()->delete();
         $token = $user->createToken('auth-token')->plainTextToken;
 
         // Catat Audit Trail (MR-7)
@@ -490,7 +491,8 @@ class AuthController extends Controller
             $this->cacheStore()->forget("pending_reg_token_{$token}");
             $this->cacheStore()->forget("pending_reg_email_{$email}");
 
-            // Buat sanctum token agar sesi pengguna langsung aktif ke langkah pembayaran
+            // Cabut sesi lama lalu buat sanctum token agar hanya 1 browser/tab yang aktif
+            $user->tokens()->delete();
             $authToken = $user->createToken('auth-token')->plainTextToken;
 
             // Catat audit trail pendaftaran resmi terverifikasi
@@ -591,8 +593,20 @@ class AuthController extends Controller
         $email = strtolower(trim($request->email));
         $user = User::where('email', $email)->first();
 
-        // Jika user sudah masuk database dan email sudah terverifikasi
+        // Jika user masih dalam onboarding dan email sudah terverifikasi
         if ($user && $user->email_verified_at) {
+            if ($user->onboarding_completed) {
+                return response()->json([
+                    'success'  => true,
+                    'verified' => true,
+                    'message'  => 'Email Anda sudah terverifikasi. Silakan masuk melalui halaman login.',
+                    'data'     => [
+                        'next_step' => 'login',
+                    ]
+                ], 200);
+            }
+
+            $user->tokens()->delete();
             $token = $user->createToken('auth-token')->plainTextToken;
             return response()->json([
                 'success'  => true,
