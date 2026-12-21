@@ -3,7 +3,7 @@ import { clearSession, getToken, getUser, setStoredUser } from '../utils/authSto
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
-  (import.meta.env.DEV ? 'http://127.0.0.1:8000/api' : 'https://bims-bice.vercel.app/api')
+  (import.meta.env.DEV ? 'http://127.0.0.1:8000/api' : 'https://api.bims.biz.id/api')
 
 const api = axios.create({
   baseURL: API_BASE,
