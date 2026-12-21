@@ -210,16 +210,20 @@ export default function InvoicesAdmin() {
                         </span>
                       </td>
                       <td className="px-6 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setPrintingInv(inv)}
-                          className="h-9 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:border-[#0D47A1] hover:text-[#0D47A1] hover:bg-[#EEF4FF]/40 transition inline-flex items-center gap-1.5"
-                        >
-                          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                            <path d="M6 9V2h12v7 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v8H6z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                          </svg>
-                          {t.printBtn}
-                        </button>
+                        {inv.status !== 'cancelled' ? (
+                          <button
+                            type="button"
+                            onClick={() => setPrintingInv(inv)}
+                            className="h-9 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:border-[#0D47A1] hover:text-[#0D47A1] hover:bg-[#EEF4FF]/40 transition inline-flex items-center gap-1.5"
+                          >
+                            <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                              <path d="M6 9V2h12v7 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v8H6z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                            </svg>
+                            {t.printBtn}
+                          </button>
+                        ) : (
+                          <span className="text-xs text-[#9CA3AF]">—</span>
+                        )}
                       </td>
                     </tr>
                   ))}
