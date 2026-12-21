@@ -22,12 +22,22 @@ jobs:
           port: ${{ secrets.SSH_PORT || '22' }}
           script: |
             set -e
-            cd ~/bims-backend
+            if [ -d ~/bims-main ]; then
+              REPO_DIR=~/bims-main
+            elif [ -d ~/bims ]; then
+              REPO_DIR=~/bims
+            elif [ -d ~/bims-backend ]; then
+              REPO_DIR=~/bims-backend
+            else
+              echo "Folder repo (~/bims-main / ~/bims / ~/bims-backend) tidak ditemukan."
+              exit 1
+            fi
 
+            cd "$REPO_DIR"
             git config core.fileMode false
             git pull origin main
 
-            cd ~/bims-backend/backend
+            cd "$REPO_DIR/backend"
 
             if [ -f ./composer.phar ]; then
               COMPOSER_BIN="php ./composer.phar"
