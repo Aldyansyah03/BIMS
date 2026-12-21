@@ -1,5 +1,5 @@
 import { createContext, useState, useEffect } from 'react'
-import api from '../services/api'
+import api, { getImageUrl } from '../services/api'
 import {
   SESSION_BROADCAST_KEY,
   clearSession as clearStoredSession,
@@ -22,6 +22,33 @@ export function AuthProvider({ children }) {
   const clearSession = () => {
     clearStoredSession()
   }
+
+  // Sesuaikan judul & favicon tab browser dengan nama & logo bimbel yang login
+  useEffect(() => {
+    if (typeof document === 'undefined') return
+    const bimbelName = user?.tenant?.name || user?.tenant_name || ''
+    const rawLogo = user?.tenant?.logo || user?.tenant?.logo_url || ''
+    const iconHref = (user && user.role !== 'super_admin' && rawLogo)
+      ? (getImageUrl(rawLogo) || '/logo_bims_ikon.png')
+      : '/logo_bims_ikon.png'
+
+    if (user?.role === 'super_admin') {
+      document.title = 'Super Admin — BIMS'
+    } else if (bimbelName) {
+      document.title = `${bimbelName} — BIMS`
+    } else {
+      document.title = 'BIMS — Bimbel Management System'
+    }
+
+    let link = document.querySelector("link[rel~='icon']")
+    if (!link) {
+      link = document.createElement('link')
+      link.rel = 'icon'
+      document.head.appendChild(link)
+    }
+    link.removeAttribute('type')
+    link.href = iconHref
+  }, [user])
 
   // Validasi token saat app pertama dibuka
   useEffect(() => {
