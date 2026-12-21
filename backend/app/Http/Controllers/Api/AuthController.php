@@ -802,6 +802,13 @@ class AuthController extends Controller
 
                 if ($request->hasFile('logo')) {
                     $tenantPayload['logo'] = $this->storeLogoFile($request->file('logo'), $tenant);
+                } elseif ($request->boolean('remove_logo')) {
+                    $oldLogo = $tenant->getRawOriginal('logo');
+                    if ($oldLogo && str_starts_with($oldLogo, '/storage/')) {
+                        $relPath = ltrim(substr($oldLogo, strlen('/storage/')), '/');
+                        Storage::disk('public')->delete($relPath);
+                    }
+                    $tenantPayload['logo'] = null;
                 } elseif ($request->filled('logo')) {
                     $tenantPayload['logo'] = $request->logo;
                 }

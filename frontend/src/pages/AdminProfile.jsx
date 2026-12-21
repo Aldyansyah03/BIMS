@@ -124,6 +124,7 @@ export default function AdminProfile() {
 
   const [logoFile, setLogoFile] = useState(null)
   const [logoPreview, setLogoPreview] = useState(getImageUrl(user?.tenant?.logo || user?.tenant?.logo_url) || null)
+  const [removeLogo, setRemoveLogo] = useState(false)
 
   const [saving, setSaving] = useState(false)
   const [successMsg, setSuccessMsg] = useState('')
@@ -143,6 +144,8 @@ export default function AdminProfile() {
       }))
       if (user.tenant?.logo || user.tenant?.logo_url) {
         setLogoPreview(getImageUrl(user.tenant.logo || user.tenant.logo_url))
+      } else {
+        setLogoPreview(null)
       }
     }
   }, [user])
@@ -164,6 +167,7 @@ export default function AdminProfile() {
         return
       }
       setLogoFile(file)
+      setRemoveLogo(false)
       const reader = new FileReader()
       reader.onload = (ev) => {
         setLogoPreview(ev.target.result)
@@ -211,6 +215,8 @@ export default function AdminProfile() {
       }
       if (logoFile) {
         formData.append('logo', logoFile)
+      } else if (removeLogo) {
+        formData.append('remove_logo', '1')
       }
 
       const res = await api.post('/profile', formData, {
@@ -227,6 +233,8 @@ export default function AdminProfile() {
           await refreshUser()
         }
         setForm((f) => ({ ...f, password: '', password_confirmation: '' }))
+        setLogoFile(null)
+        setRemoveLogo(false)
       } else {
         setErrorMsg(res.data?.message || 'Gagal menyimpan perubahan.')
       }
@@ -337,6 +345,7 @@ export default function AdminProfile() {
                         onClick={() => {
                           setLogoFile(null)
                           setLogoPreview(null)
+                          setRemoveLogo(true)
                           if (logoInputRef.current) logoInputRef.current.value = ''
                         }}
                         className="px-2.5 py-1.5 text-xs text-[#DC2626] hover:bg-[#FEE2E2] rounded-lg transition border-0 bg-transparent cursor-pointer font-semibold"
