@@ -42,7 +42,7 @@ jobs:
           chmod 600 ~/.ssh/deploy_key
           tar -czf - -C frontend/dist . | ssh -i ~/.ssh/deploy_key -p "${SSH_PORT}" -o StrictHostKeyChecking=no "${SSH_USERNAME}@${SSH_HOST}" '
             mkdir -p ~/public_html
+            rm -rf ~/public_html/assets
             tar -xzf - -C ~/public_html
-            find ~/public_html/assets -type f -mtime +1 -delete 2>/dev/null || true
           '
           rm -f ~/.ssh/deploy_key
