@@ -69,11 +69,12 @@ export default function Login() {
   const [errorCode,   setErrorCode]   = useState(null)
   const [loading,     setLoading]     = useState(false)
 
-  // Pesan saat diteruskan ke sini karena tab lain login (single-session enforcement)
-  const newSessionMsg = new URLSearchParams(location.search).get('reason') === 'new_session'
+  // Pesan saat diteruskan ke sini karena sesi berakhir / dilanjutkan di tab atau browser lain
+  const reason = new URLSearchParams(location.search).get('reason')
+  const sessionNotice = (reason === 'new_session' || reason === 'session_ended')
     ? (lang === 'id'
-        ? 'Anda keluar karena ada sesi baru yang masuk dari tab atau perangkat lain.'
-        : 'You were signed out because a new session was opened in another tab or device.')
+        ? 'Sesi Anda telah berakhir atau dilanjutkan di browser/tab lain. Silakan masuk kembali.'
+        : 'Your session has ended or continued in another browser/tab. Please log in again.')
     : ''
 
   const handleSubmit = async (e) => {
@@ -208,12 +209,24 @@ export default function Login() {
               </div>
 
               {/* Success */}
-              {(successMsg || newSessionMsg) && (
+              {successMsg && (
                 <div role="status" className="px-4 py-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold flex items-start gap-2">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none mt-0.5">
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
-                  <span>{translateNotif(successMsg || newSessionMsg, lang)}</span>
+                  <span>{translateNotif(successMsg, lang)}</span>
+                </div>
+              )}
+
+              {/* Session ended / kicked notice */}
+              {sessionNotice && !error && (
+                <div role="alert" className="px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-sm font-semibold flex items-start gap-2">
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none mt-0.5">
+                    <circle cx="12" cy="12" r="10" />
+                    <line x1="12" y1="8" x2="12" y2="12" />
+                    <line x1="12" y1="16" x2="12.01" y2="16" />
+                  </svg>
+                  <span>{sessionNotice}</span>
                 </div>
               )}
 

@@ -110,7 +110,7 @@ export function AuthProvider({ children }) {
     const activityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
     activityEvents.forEach((ev) => window.addEventListener(ev, touchActivity, { passive: true }))
 
-    const interval = setInterval(() => checkIdleOrSession(true), 20_000)
+    const interval = setInterval(() => checkIdleOrSession(true), 10_000)
     window.addEventListener('focus', handleFocus)
     document.addEventListener('visibilitychange', handleVisibility)
 

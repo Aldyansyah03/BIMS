@@ -30,6 +30,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
+      const hadToken = Boolean(getToken())
       clearSession()
       if (
         typeof window !== 'undefined' &&
@@ -39,7 +40,7 @@ api.interceptors.response.use(
         !window.location.pathname.startsWith('/reset-password') &&
         !window.location.pathname.startsWith('/verify-email')
       ) {
-        window.location.href = '/login'
+        window.location.href = hadToken ? '/login?reason=session_ended' : '/login'
       }
     }
     if (
