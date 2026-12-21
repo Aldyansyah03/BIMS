@@ -16,15 +16,20 @@ import AdminDashboard from './pages/AdminDashboard'
 import AdminClasses from './pages/AdminClasses'
 import AdminUsers from './pages/AdminUsers'
 import AdminProfile from './pages/AdminProfile'
+import AdminSubscription from './pages/AdminSubscription'
 import TutorClass from './pages/TutorClass'
 import StudentHome from './pages/StudentHome'
 import StudentClasses from './pages/StudentClasses'
+import StudentCourseDetail from './pages/StudentCourseDetail'
 import StudentExams from './pages/StudentExams'
+import StudentExamDetail from './pages/StudentExamDetail'
 import StudentScores from './pages/StudentScores'
 import StudentProfile from './pages/StudentProfile'
+import LiveClassroom from './pages/LiveClassroom'
 import Exam from './pages/Exam'
 import Result from './pages/Result'
 import SuperAdmin from './pages/SuperAdmin'
+import SuperAdminHealth from './pages/SuperAdminHealth'
 import WorkspaceStatus from './pages/WorkspaceStatus'
 import Invoices from './pages/Invoices'
 import InvoicesAdmin from './pages/InvoicesAdmin'
@@ -78,6 +83,27 @@ function Forbidden() {
   )
 }
 
+// ── Helper: cek apakah workspace pengguna dibatasi (pending / expired / rejected) ──
+function isWorkspaceRestricted(user) {
+  if (!user || user.role === 'super_admin') return false
+  const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
+  const subStatus = (user.tenant?.latest_subscription?.status || '').toLowerCase()
+  const endDate = user.tenant?.latest_subscription?.end_date
+  const isEndDatePast = endDate ? new Date(endDate).setHours(23, 59, 59, 999) < Date.now() : false
+
+  const isPending = status === 'menunggu' || status === 'pending'
+  const isExpired =
+    status === 'nonaktif' ||
+    status === 'expired' ||
+    status === 'kedaluwarsa' ||
+    subStatus === 'kedaluwarsa' ||
+    subStatus === 'expired' ||
+    isEndDatePast
+  const isRejected = status === 'ditolak' || status === 'rejected'
+
+  return isPending || isExpired || isRejected
+}
+
 // ── GuestRoute: redirect ke dashboard/onboarding kalau sudah login ────────────
 function GuestRoute({ children }) {
   const { user, loading } = useAuth()
@@ -90,8 +116,7 @@ function GuestRoute({ children }) {
       if (user.onboarding_step === 'complete_profile') return <Navigate to="/complete-profile" replace />
     }
 
-    const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-    if (user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')) {
+    if (isWorkspaceRestricted(user)) {
       return <Navigate to="/workspace-status" replace />
     }
     if (user.role === 'admin_bimbel') {
@@ -119,15 +144,15 @@ function ProtectedRoute({ children, allowedRoles, allowPending = false }) {
     if (user.onboarding_step === 'complete_profile') return <Navigate to="/complete-profile" replace />
   }
 
-  // Validasi status ruang kerja
+  // Validasi status ruang kerja (pending / kedaluwarsa / ditolak) — TC-08
   const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-  const isPending = user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')
+  const restricted = isWorkspaceRestricted(user)
 
-  if (isPending && !allowPending) {
+  if (restricted && !allowPending) {
     return <Navigate to="/workspace-status" replace />
   }
 
-  if (!isPending && allowPending && (status === 'aktif' || status === 'active')) {
+  if (!restricted && allowPending && (status === 'aktif' || status === 'active')) {
     const slug = user.tenant?.slug || (user.tenant?.name ? user.tenant.name.toLowerCase().replace(/\s+/g, '-') : '')
     const dest = user.role === 'admin_bimbel' ? (slug ? `/${slug}/admin/dashboard` : '/admin/dashboard') : (ROLE_HOME[user.role] ?? '/')
     return <Navigate to={dest} replace />
@@ -211,32 +236,41 @@ function AppRoutes() {
       <Route path="/complete-profile" element={<OnboardingRoute requiredStep="complete_profile"><CompleteProfile /></OnboardingRoute>} />
 
       {/* Super Admin */}
-      <Route path="/super-admin"          element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdmin /></ProtectedRoute>} />
+      <Route path="/super-admin"                element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdmin /></ProtectedRoute>} />
+      <Route path="/super-admin/service-health" element={<ProtectedRoute allowedRoles={['super_admin']}><SuperAdminHealth /></ProtectedRoute>} />
       <Route path="/super-admin/invoices" element={<ProtectedRoute allowedRoles={['super_admin']}><InvoicesAdmin /></ProtectedRoute>} />
       <Route path="/super-admin/packages" element={<ProtectedRoute allowedRoles={['super_admin']}><Packages /></ProtectedRoute>} />
 
       {/* Admin Bimbel dengan Slug URL (Aktif: /:slug/admin/...) */}
-      <Route path="/:slug/admin/dashboard" element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminDashboard /></ProtectedRoute>} />
-      <Route path="/:slug/admin/classes"   element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminClasses /></ProtectedRoute>} />
-      <Route path="/:slug/admin/users"     element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminUsers /></ProtectedRoute>} />
-      <Route path="/:slug/admin/invoices"  element={<ProtectedRoute allowedRoles={['admin_bimbel']}><Invoices /></ProtectedRoute>} />
-      <Route path="/:slug/admin/profile"   element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminProfile /></ProtectedRoute>} />
+      <Route path="/:slug/admin/dashboard"    element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminDashboard /></ProtectedRoute>} />
+      <Route path="/:slug/admin/classes"      element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminClasses /></ProtectedRoute>} />
+      <Route path="/:slug/admin/users"        element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminUsers /></ProtectedRoute>} />
+      <Route path="/:slug/admin/invoices"     element={<ProtectedRoute allowedRoles={['admin_bimbel']}><Invoices /></ProtectedRoute>} />
+      <Route path="/:slug/admin/subscription" element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminSubscription /></ProtectedRoute>} />
+      <Route path="/:slug/admin/profile"      element={<ProtectedRoute allowedRoles={['admin_bimbel']}><AdminProfile /></ProtectedRoute>} />
 
       {/* Admin Bimbel redirect dari /admin/... ke /:slug/admin/... */}
-      <Route path="/admin/dashboard" element={<AdminSlugRedirect path="dashboard" />} />
-      <Route path="/admin/classes"   element={<AdminSlugRedirect path="classes" />} />
-      <Route path="/admin/users"     element={<AdminSlugRedirect path="users" />} />
-      <Route path="/admin/invoices"  element={<AdminSlugRedirect path="invoices" />} />
-      <Route path="/admin/profile"   element={<AdminSlugRedirect path="profile" />} />
-      <Route path="/admin"           element={<AdminSlugRedirect path="dashboard" />} />
+      <Route path="/admin/dashboard"    element={<AdminSlugRedirect path="dashboard" />} />
+      <Route path="/admin/classes"      element={<AdminSlugRedirect path="classes" />} />
+      <Route path="/admin/users"        element={<AdminSlugRedirect path="users" />} />
+      <Route path="/admin/invoices"     element={<AdminSlugRedirect path="invoices" />} />
+      <Route path="/admin/subscription" element={<AdminSlugRedirect path="subscription" />} />
+      <Route path="/admin/profile"      element={<AdminSlugRedirect path="profile" />} />
+      <Route path="/admin"              element={<AdminSlugRedirect path="dashboard" />} />
 
       {/* Tutor */}
       <Route path="/tutor" element={<ProtectedRoute allowedRoles={['tutor']}><TutorClass /></ProtectedRoute>} />
+      <Route path="/tutor/live" element={<ProtectedRoute allowedRoles={['tutor']}><LiveClassroom /></ProtectedRoute>} />
+      <Route path="/tutor/live/:id" element={<ProtectedRoute allowedRoles={['tutor']}><LiveClassroom /></ProtectedRoute>} />
 
       {/* Student */}
       <Route path="/student"         element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentHome /></ProtectedRoute>} />
-      <Route path="/student/classes" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
-      <Route path="/student/exams"   element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
+      <Route path="/student/classes"     element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentClasses /></ProtectedRoute>} />
+      <Route path="/student/live"        element={<ProtectedRoute allowedRoles={['student', 'siswa']}><LiveClassroom /></ProtectedRoute>} />
+      <Route path="/student/live/:id"    element={<ProtectedRoute allowedRoles={['student', 'siswa']}><LiveClassroom /></ProtectedRoute>} />
+      <Route path="/student/course"      element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentCourseDetail /></ProtectedRoute>} />
+      <Route path="/student/exams"       element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExams /></ProtectedRoute>} />
+      <Route path="/student/exam-detail" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentExamDetail /></ProtectedRoute>} />
       <Route path="/student/scores"  element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentScores /></ProtectedRoute>} />
       <Route path="/student/profile" element={<ProtectedRoute allowedRoles={['student', 'siswa']}><StudentProfile /></ProtectedRoute>} />
       <Route path="/student/exam"    element={<ProtectedRoute allowedRoles={['student', 'siswa']}><Exam /></ProtectedRoute>} />

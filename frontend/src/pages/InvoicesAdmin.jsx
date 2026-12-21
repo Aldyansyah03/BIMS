@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react'
 import SuperAdminLayout from '../components/layout/SuperAdminLayout'
 import { useLang } from '../hooks/useLang'
 import { getAllInvoices } from '../services/invoiceService'
+import InvoicePrintModal from '../components/InvoicePrintModal'
 
 const formatDate = (dateStr, lang) => {
   if (!dateStr) return '—'
@@ -37,6 +38,8 @@ const TEXT = {
     colDue: 'Due Date',
     colPaidAt: 'Paid On',
     colStatus: 'Status',
+    colAction: 'Action',
+    printBtn: 'Print',
   },
   id: {
     title: 'Semua Invoice',
@@ -56,6 +59,8 @@ const TEXT = {
     colDue: 'Jatuh Tempo',
     colPaidAt: 'Dibayar',
     colStatus: 'Status',
+    colAction: 'Aksi',
+    printBtn: 'Cetak',
   },
 }
 
@@ -65,6 +70,7 @@ export default function InvoicesAdmin() {
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
   const [filter, setFilter] = useState('all')
+  const [printingInv, setPrintingInv] = useState(null)
 
   useEffect(() => {
     getAllInvoices()
@@ -161,7 +167,8 @@ export default function InvoicesAdmin() {
                     <th className="px-3 py-3 font-bold">{t.colAmount}</th>
                     <th className="px-3 py-3 font-bold">{t.colDue}</th>
                     <th className="px-3 py-3 font-bold">{t.colPaidAt}</th>
-                    <th className="px-6 py-3 font-bold">{t.colStatus}</th>
+                    <th className="px-3 py-3 font-bold">{t.colStatus}</th>
+                    <th className="px-6 py-3 font-bold text-right">{t.colAction}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -185,7 +192,7 @@ export default function InvoicesAdmin() {
                       <td className="px-3 py-4 text-[#5F6368]">
                         {formatDate(inv.paid_at, lang)}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3 py-4">
                         <span className={`text-[12px] font-bold px-2.5 py-1.5 rounded-full ${
                           inv.status === 'paid'
                             ? 'bg-[#E6F4EA] text-[#1E6B3A]'
@@ -193,6 +200,18 @@ export default function InvoicesAdmin() {
                         }`}>
                           {inv.status === 'paid' ? t.paid : t.unpaid}
                         </span>
+                      </td>
+                      <td className="px-6 py-3 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setPrintingInv(inv)}
+                          className="h-9 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:border-[#0D47A1] hover:text-[#0D47A1] hover:bg-[#EEF4FF]/40 transition inline-flex items-center gap-1.5"
+                        >
+                          <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                            <path d="M6 9V2h12v7 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v8H6z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                          </svg>
+                          {t.printBtn}
+                        </button>
                       </td>
                     </tr>
                   ))}
@@ -203,6 +222,13 @@ export default function InvoicesAdmin() {
         </section>
 
       </div>
+
+      <InvoicePrintModal
+        invoice={printingInv}
+        user={null}
+        lang={lang}
+        onClose={() => setPrintingInv(null)}
+      />
     </SuperAdminLayout>
   )
 }

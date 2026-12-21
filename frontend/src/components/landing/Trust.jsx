@@ -1,11 +1,11 @@
 export default function Trust({ t }) {
   return (
-    <section aria-labelledby="trust-h" className="max-w-[1200px] mx-auto px-6 py-[72px] flex flex-wrap gap-10">
-      <h2 id="trust-h" className="m-0 text-[30px] leading-snug font-extrabold tracking-[-0.02em] flex-1 basis-[300px] text-[#1F2937]">
+    <section aria-labelledby="trust-h" className="max-w-[1200px] mx-auto px-4 sm:px-6 py-12 sm:py-[72px] grid grid-cols-1 lg:grid-cols-[1fr_2fr] gap-8 lg:gap-10">
+      <h2 id="trust-h" className="m-0 text-[24px] sm:text-[30px] leading-snug font-extrabold tracking-[-0.02em] min-w-0 text-[#1F2937]">
         {t.trustTitle}
       </h2>
 
-      <div className="flex-[2_1_560px] min-w-0 grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-x-8 gap-y-4">
+      <div className="min-w-0 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-4">
         {t.trust.map((x, i) => (
           <div key={i} className="flex gap-3">
             <svg width="22" height="22" viewBox="0 0 22 22" aria-hidden="true" className="flex-none mt-0.5">

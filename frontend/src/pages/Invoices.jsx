@@ -1,9 +1,11 @@
 import { useState, useEffect } from 'react'
 import AdminLayout from '../components/layout/AdminLayout'
+import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
 import { getMyInvoices } from '../services/invoiceService'
 import api from '../services/api'
+import InvoicePrintModal from '../components/InvoicePrintModal'
 
 const formatDate = (dateStr, lang) => {
   if (!dateStr) return '—'
@@ -42,6 +44,7 @@ const TEXT = {
     colAction: 'Action',
     processing: 'Processing...',
     payBtn: 'Pay',
+    printBtn: 'Print',
   },
   id: {
     title: 'Riwayat Tagihan',
@@ -64,6 +67,7 @@ const TEXT = {
     colAction: 'Aksi',
     processing: 'Memproses...',
     payBtn: 'Bayar',
+    printBtn: 'Cetak',
   },
 }
 
@@ -71,6 +75,7 @@ const getSnapToken = (invoiceId) => api.post(`/invoices/${invoiceId}/pay`)
 
 export default function Invoices() {
   const { lang, setLang } = useLang()
+  const { user, refreshUser } = useAuth()
   const t = TEXT[lang]
   const [invoices, setInvoices] = useState([])
   const [loading, setLoading] = useState(true)
@@ -78,6 +83,7 @@ export default function Invoices() {
   const [payNotice, setPayNotice] = useState('')
   const [payError, setPayError] = useState('')
   const [payingId, setPayingId] = useState(null)
+  const [printingInv, setPrintingInv] = useState(null)
 
   const loadInvoices = () => {
     setLoading(true)
@@ -98,7 +104,13 @@ export default function Invoices() {
     setPayError('')
     setPayNotice('')
     try {
-      const token = inv.snap_token || await getSnapToken(inv.id).then((r) => r.data?.data?.snap_token ?? r.data?.snap_token)
+      let token = inv.snap_token
+      let orderId = inv.invoice_number
+      if (!token) {
+        const payRes = await getSnapToken(inv.id)
+        token = payRes.data?.data?.snap_token ?? payRes.data?.snap_token
+        orderId = payRes.data?.data?.order_id ?? orderId
+      }
 
       if (!token) {
         setPayError('Gagal mendapatkan token pembayaran. Hubungi admin.')
@@ -111,7 +123,13 @@ export default function Invoices() {
       }
 
       window.snap.pay(token, {
-        onSuccess: () => {
+        onSuccess: async () => {
+          try {
+            if (orderId) {
+              await api.post('/checkout/check', { order_id: orderId })
+            }
+            if (refreshUser) await refreshUser()
+          } catch { /* ignore */ }
           setPayNotice('Pembayaran berhasil diproses!')
           loadInvoices()
         },
@@ -139,11 +157,11 @@ export default function Invoices() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-6">
+      <div className="p-4 sm:p-6 flex flex-col gap-6">
 
         {/* Header */}
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 text-[28px] font-extrabold tracking-[-0.02em]">
+          <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">
             {t.title}
           </h1>
           <span className="text-sm text-[#5F6368]">
@@ -182,7 +200,7 @@ export default function Invoices() {
 
         {/* Invoice table */}
         <section aria-labelledby="inv-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-          <div className="px-6 py-5 border-b border-[#ECECF0] flex items-center justify-between gap-3">
+          <div className="px-4 sm:px-6 py-4 sm:py-5 border-b border-[#ECECF0] flex flex-wrap items-center justify-between gap-3">
             <h2 id="inv-h" className="m-0 text-[19px] font-extrabold">{t.listTitle}</h2>
             {stats.unpaid > 0 && (
               <span className="text-[13px] font-semibold text-[#8A1C12] bg-[#FDE7E5] px-3 py-1.5 rounded-full">
@@ -254,28 +272,40 @@ export default function Invoices() {
                           </span>
                         </td>
                         <td className="px-6 py-3 text-right">
-                          {isUnpaid && (
+                          <div className="inline-flex items-center justify-end gap-2">
+                            {isUnpaid && (
+                              <button
+                                type="button"
+                                onClick={() => handlePay(inv)}
+                                disabled={isPaying}
+                                className="h-9 px-3.5 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-[13px] cursor-pointer hover:bg-[#0a3880] transition disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center gap-1.5"
+                              >
+                                {isPaying ? (
+                                  <>
+                                    <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin flex-none" />
+                                    {t.processing}
+                                  </>
+                                ) : (
+                                  <>
+                                    <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                                      <path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                                    </svg>
+                                    {t.payBtn}
+                                  </>
+                                )}
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handlePay(inv)}
-                              disabled={isPaying}
-                              className="h-10 px-4 rounded-[10px] border-0 bg-[#0D47A1] text-white font-bold text-[13px] cursor-pointer hover:bg-[#0a3880] transition disabled:opacity-60 disabled:cursor-not-allowed flex items-center gap-1.5 ml-auto"
+                              onClick={() => setPrintingInv(inv)}
+                              className="h-9 px-3.5 rounded-[10px] border border-[#C7C7CF] bg-white text-[#1F2937] font-bold text-[13px] cursor-pointer hover:border-[#0D47A1] hover:text-[#0D47A1] hover:bg-[#EEF4FF]/40 transition inline-flex items-center gap-1.5"
                             >
-                              {isPaying ? (
-                                <>
-                                  <div className="w-3.5 h-3.5 border-2 border-white border-t-transparent rounded-full animate-spin flex-none" />
-                                  {t.processing}
-                                </>
-                              ) : (
-                                <>
-                                  <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                                    <path d="M4 5h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z M2 10h20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                                  </svg>
-                                  {t.payBtn}
-                                </>
-                              )}
+                              <svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                                <path d="M6 9V2h12v7 M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2 M6 14h12v8H6z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                              </svg>
+                              {t.printBtn}
                             </button>
-                          )}
+                          </div>
                         </td>
                       </tr>
                     )
@@ -287,6 +317,13 @@ export default function Invoices() {
         </section>
 
       </div>
+
+      <InvoicePrintModal
+        invoice={printingInv}
+        user={user}
+        lang={lang}
+        onClose={() => setPrintingInv(null)}
+      />
     </AdminLayout>
   )
 }

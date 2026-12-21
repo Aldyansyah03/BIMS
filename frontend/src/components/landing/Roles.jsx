@@ -18,7 +18,7 @@ export default function Roles({ t }) {
           </h2>
         </div>
 
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(240px,1fr))] gap-4">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,240px),1fr))] gap-4">
           {t.roles.map((r, i) => (
             <div key={i} className="flex flex-col gap-3.5 p-6 rounded-2xl bg-white border-t-[3px] border-[#0D47A1] shadow-sm">
               <div className="flex items-center gap-3">

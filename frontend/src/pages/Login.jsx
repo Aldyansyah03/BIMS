@@ -69,6 +69,13 @@ export default function Login() {
   const [errorCode,   setErrorCode]   = useState(null)
   const [loading,     setLoading]     = useState(false)
 
+  // Pesan saat diteruskan ke sini karena tab lain login (single-session enforcement)
+  const newSessionMsg = new URLSearchParams(location.search).get('reason') === 'new_session'
+    ? (lang === 'id'
+        ? 'Anda keluar karena ada sesi baru yang masuk dari tab atau perangkat lain.'
+        : 'You were signed out because a new session was opened in another tab or device.')
+    : ''
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     setError('')
@@ -82,7 +89,17 @@ export default function Login() {
     try {
       const user = await login(email, password)
       const status = (user.tenant?.status || user.workspace_status || '').toLowerCase()
-      if (user.role !== 'super_admin' && (status === 'menunggu' || status === 'pending')) {
+      const subStatus = (user.tenant?.latest_subscription?.status || '').toLowerCase()
+      const endDate = user.tenant?.latest_subscription?.end_date
+      const isEndDatePast = endDate ? new Date(endDate).setHours(23, 59, 59, 999) < Date.now() : false
+      if (
+        user.role !== 'super_admin' &&
+        (
+          status === 'menunggu' || status === 'pending' ||
+          status === 'nonaktif' || status === 'expired' || status === 'kedaluwarsa' ||
+          subStatus === 'kedaluwarsa' || subStatus === 'expired' || isEndDatePast
+        )
+      ) {
         navigate('/workspace-status', { replace: true })
         return
       }
@@ -191,12 +208,12 @@ export default function Login() {
               </div>
 
               {/* Success */}
-              {successMsg && (
+              {(successMsg || newSessionMsg) && (
                 <div role="status" className="px-4 py-3 rounded-xl bg-[#ECFDF5] border border-[#A7F3D0] text-[#065F46] text-sm font-semibold flex items-start gap-2">
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none mt-0.5">
                     <path d="M20 6 9 17l-5-5" />
                   </svg>
-                  <span>{translateNotif(successMsg, lang)}</span>
+                  <span>{translateNotif(successMsg || newSessionMsg, lang)}</span>
                 </div>
               )}
 

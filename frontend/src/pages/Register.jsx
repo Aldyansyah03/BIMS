@@ -4,6 +4,7 @@ import api from '../services/api'
 import { usePackages } from '../hooks/usePackages'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
+import { clearSession } from '../utils/authStorage'
 import OnboardingStepper from '../components/OnboardingStepper'
 
 const formatPrice = (price) =>
@@ -201,9 +202,8 @@ export default function Register() {
         if (selectedPkgId) {
           localStorage.setItem('selected_package_id', selectedPkgId.toString())
         }
-        localStorage.removeItem('token')
-        localStorage.removeItem('user')
-        localStorage.removeItem('last_verification_token')
+        clearSession()
+        sessionStorage.removeItem('last_verification_token')
 
         navigate('/verify-email')
       } else {

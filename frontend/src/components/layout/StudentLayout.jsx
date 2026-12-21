@@ -5,16 +5,18 @@ import { getImageUrl } from '../../services/api'
 
 const NAV_ITEMS = {
   en: [
-    { label: 'Home',    href: '/student',         matchExact: true,  icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
-    { label: 'Classes', href: '/student/classes', matchExact: false, icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
-    { label: 'Exams',   href: '/student/exams',   matchExact: false, icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
-    { label: 'Scores',  href: '/student/scores',  matchExact: false, icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
+    { label: 'Home',       href: '/student',         matchExact: true,  icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+    { label: 'Classes',    href: '/student/classes', matchExact: false, icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
+    { label: 'Live Class', href: '/student/live',    matchExact: false, icon: 'M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z' },
+    { label: 'Exams',      href: '/student/exams',   matchExact: false, icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
+    { label: 'Scores',     href: '/student/scores',  matchExact: false, icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
   ],
   id: [
-    { label: 'Beranda', href: '/student',         matchExact: true,  icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
-    { label: 'Kelas',   href: '/student/classes', matchExact: false, icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
-    { label: 'Ujian',   href: '/student/exams',   matchExact: false, icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
-    { label: 'Nilai',   href: '/student/scores',  matchExact: false, icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
+    { label: 'Beranda',      href: '/student',         matchExact: true,  icon: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z' },
+    { label: 'Kelas',        href: '/student/classes', matchExact: false, icon: 'M2 4h6a4 4 0 0 1 4 4v13a3 3 0 0 0-3-3H2z M22 4h-6a4 4 0 0 0-4 4v13a3 3 0 0 1 3-3h7z' },
+    { label: 'Kelas Online', href: '/student/live',    matchExact: false, icon: 'M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z' },
+    { label: 'Ujian',        href: '/student/exams',   matchExact: false, icon: 'M12 20h9 M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z' },
+    { label: 'Nilai',        href: '/student/scores',  matchExact: false, icon: 'M12 15a6 6 0 1 0 0-12 6 6 0 0 0 0 12z M8.5 13.9 7 22l5-3 5 3-1.5-8.1' },
   ],
 }
 
@@ -63,13 +65,13 @@ export default function StudentLayout({ children, lang, setLang }) {
 
       {/* ── Navbar ── */}
       <header className="sticky top-0 z-40 bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-[1200px] mx-auto px-6 h-[60px] flex items-center gap-3">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[60px] flex items-center gap-3">
 
           {/* Logo bimbel */}
-          <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-3">
+          <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-1 sm:mr-3">
             {tenantLogo ? (
               <img src={tenantLogo} alt={tenantName}
-                className="h-9 w-auto max-w-[130px] object-contain rounded-lg"
+                className="h-9 w-auto max-w-[110px] sm:max-w-[130px] object-contain rounded-lg"
                 onError={(e) => { e.currentTarget.style.display = 'none' }} />
             ) : (
               <span className="h-9 w-9 rounded-lg bg-[#1565C0] text-white font-extrabold text-[15px] flex items-center justify-center flex-none">
@@ -81,8 +83,8 @@ export default function StudentLayout({ children, lang, setLang }) {
             </span>
           </Link>
 
-          {/* Nav links */}
-          <nav aria-label="Student" className="flex items-center gap-0.5 flex-1">
+          {/* Desktop Nav links */}
+          <nav aria-label="Student" className="hidden md:flex items-center gap-0.5 flex-1">
             {navItems.map((item) => {
               const active = item.matchExact
                 ? location.pathname === item.href
@@ -101,6 +103,8 @@ export default function StudentLayout({ children, lang, setLang }) {
               )
             })}
           </nav>
+
+          <div className="flex-1 md:hidden" />
 
           {/* Right: lang toggle + avatar dropdown */}
           <div className="flex items-center gap-2 flex-none">
@@ -184,6 +188,27 @@ export default function StudentLayout({ children, lang, setLang }) {
             </div>
           </div>
         </div>
+
+        {/* Mobile Nav strip */}
+        <nav aria-label="Student Mobile" className="md:hidden border-t border-[#F3F4F6] px-3 py-1.5 flex items-center gap-1 overflow-x-auto bg-white">
+          {navItems.map((item) => {
+            const active = item.matchExact
+              ? location.pathname === item.href
+              : location.pathname.startsWith(item.href)
+            return (
+              <Link key={item.label} to={item.href}
+                className={`flex items-center gap-1.5 h-8 px-3 rounded-lg no-underline text-[13px] font-semibold whitespace-nowrap transition-colors ${
+                  active ? 'bg-[#EEF4FF] text-[#1565C0]' : 'text-[#6B7280] hover:text-[#1F2937] hover:bg-[#F3F6FA]'
+                }`}
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                  <path d={item.icon} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+                {item.label}
+              </Link>
+            )
+          })}
+        </nav>
       </header>
 
       {/* ── Content ── */}

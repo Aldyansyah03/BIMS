@@ -1,4 +1,5 @@
 import axios from 'axios'
+import { clearSession, getToken, getUser, setStoredUser } from '../utils/authStorage'
 
 const API_BASE =
   import.meta.env.VITE_API_BASE_URL ||
@@ -15,7 +16,7 @@ const api = axios.create({
 
 // Setiap request, otomatis sisipkan token dan preferensi bahasa kalau ada
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem('token')
+  const token = getToken()
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -29,8 +30,7 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response?.status === 401) {
-      localStorage.removeItem('token')
-      localStorage.removeItem('user')
+      clearSession()
       if (
         typeof window !== 'undefined' &&
         !window.location.pathname.startsWith('/register') &&
@@ -41,6 +41,22 @@ api.interceptors.response.use(
       ) {
         window.location.href = '/login'
       }
+    }
+    if (
+      error.response?.status === 403 &&
+      error.response?.data?.status_code === 'TENANT_RESTRICTED' &&
+      typeof window !== 'undefined' &&
+      !window.location.pathname.startsWith('/workspace-status') &&
+      !window.location.pathname.startsWith('/login')
+    ) {
+      try {
+        const parsed = getUser()
+        if (parsed?.tenant) {
+          parsed.tenant.status = error.response?.data?.tenant_status || 'nonaktif'
+          setStoredUser(parsed)
+        }
+      } catch { /* ignore */ }
+      window.location.href = '/workspace-status'
     }
     return Promise.reject(error)
   }

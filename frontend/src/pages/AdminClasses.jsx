@@ -113,6 +113,10 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
 
   const handleSave = async () => {
     if (!name.trim() || !year.trim()) { setErr('Nama dan tahun ajaran wajib diisi.'); return }
+    if (!/^\d{4}(\s*\/\s*\d{4})?$/.test(year.trim())) {
+      setErr('Tahun ajaran harus berupa angka tahun yang valid (contoh: 2025/2026).')
+      return
+    }
     setSaving(true); setErr(''); setMsg('')
     try {
       if (editId) {
@@ -171,8 +175,12 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
           : classes.map((c, idx) => (
             <div key={c.id}>
               {idx > 0 && <Divider />}
-              <button type="button" onClick={() => onSelect(c.id)}
-                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors border-0 cursor-pointer ${
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onSelect(c.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(c.id) } }}
+                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors cursor-pointer ${
                   selId === c.id ? 'bg-[#EEF4FF]' : 'bg-white hover:bg-[#F9FAFB]'
                 }`}
               >
@@ -190,7 +198,7 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                   </button>
                 </div>
-              </button>
+              </div>
             </div>
           ))
         }
@@ -200,12 +208,15 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
 }
 
 // ── PANEL 2: Mata pelajaran di kelas ──────────────────────────────────────────
-function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, subjectsLoading, allSubjects, allTutors, onAdd, onDelete, onChangeTutor, t }) {
+function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, subjectsLoading, allTutors, onAdd, onDelete, onChangeTutor, t }) {
   const [showForm, setShowForm] = useState(false)
   const [subjectName, setSubjectName] = useState('')
   const [tutorId, setTutorId]    = useState('')
   const [adding, setAdding]      = useState(false)
   const [err, setErr]            = useState('')
+  const [editCsId, setEditCsId]  = useState(null)
+  const [editTutorId, setEditTutorId] = useState('')
+  const [savingTutor, setSavingTutor] = useState(false)
   const lang = t === TEXT.en ? 'en' : 'id'
 
   const handleAdd = async () => {
@@ -277,8 +288,12 @@ function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, su
           : subjects.map((cs, idx) => (
             <div key={cs.id}>
               {idx > 0 && <Divider />}
-              <button type="button" onClick={() => onSelectSubject(cs.id)}
-                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors border-0 cursor-pointer ${
+              <div
+                role="button"
+                tabIndex={0}
+                onClick={() => onSelectSubject(cs.id)}
+                onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelectSubject(cs.id) } }}
+                className={`w-full text-left px-5 py-3.5 flex items-center gap-3 transition-colors cursor-pointer ${
                   selSubjectId === cs.id ? 'bg-[#EEF4FF]' : 'bg-white hover:bg-[#F9FAFB]'
                 }`}
               >
@@ -286,17 +301,58 @@ function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, su
                   <p className={`m-0 font-bold text-[14px] truncate ${selSubjectId === cs.id ? 'text-[#1565C0]' : 'text-[#111827]'}`}>
                     {cs.subject_name}
                   </p>
-                  <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
-                    Tutor: {cs.tutor_name} · {cs.student_count} {t.students}
-                  </p>
+                  {editCsId === cs.id ? (
+                    <div className="flex items-center gap-1.5 mt-1.5" onClick={e => e.stopPropagation()}>
+                      <select
+                        value={editTutorId}
+                        onChange={e => setEditTutorId(e.target.value)}
+                        className="h-7 px-2 rounded-md border border-[#D1D5DB] text-[12px] bg-white focus:outline-none focus:border-[#1565C0]"
+                      >
+                        {allTutors.map(u => <option key={u.id} value={u.id}>{u.name}</option>)}
+                      </select>
+                      <button
+                        type="button"
+                        disabled={savingTutor || !editTutorId}
+                        onClick={async () => {
+                          setSavingTutor(true)
+                          try {
+                            await onChangeTutor(cs.id, parseInt(editTutorId))
+                            setEditCsId(null)
+                          } finally { setSavingTutor(false) }
+                        }}
+                        className="h-7 px-2.5 rounded-md bg-[#1565C0] text-white font-bold text-[11px] border-0 cursor-pointer disabled:opacity-60"
+                      >
+                        {savingTutor ? '…' : t.save}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setEditCsId(null)}
+                        className="h-7 px-2 rounded-md border border-[#E5E7EB] bg-white text-[#374151] text-[11px] cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  ) : (
+                    <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                      Tutor: {cs.tutor_name} · {cs.student_count} {t.students}
+                    </p>
+                  )}
                 </div>
                 <div className="flex items-center gap-1 flex-none" onClick={e => e.stopPropagation()}>
+                  <button
+                    type="button"
+                    title={lang === 'id' ? 'Ganti tutor' : 'Change tutor'}
+                    onClick={() => { setEditCsId(cs.id); setEditTutorId(String(cs.tutor_id || '')) }}
+                    className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-[#1565C0] hover:bg-[#EEF4FF] bg-transparent border-0 cursor-pointer"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>
+                  </button>
                   <button type="button" onClick={() => onDelete(cs)}
                     className="w-7 h-7 rounded-lg flex items-center justify-center text-[#9CA3AF] hover:text-red-600 hover:bg-red-50 bg-transparent border-0 cursor-pointer">
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg>
                   </button>
                 </div>
-              </button>
+              </div>
             </div>
           ))
         }
@@ -317,10 +373,9 @@ function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove
 
   const handleSearch = useCallback(async (q) => {
     setSearch(q)
-    if (!q.trim()) { setResults([]); return }
     setSearching(true)
     try {
-      const res = await (await import('../services/adminService')).searchAdminStudents(q)
+      const res = await searchAdminStudents(q.trim())
       setResults(res.data.data ?? [])
     } catch { setResults([]) }
     finally { setSearching(false) }
@@ -351,7 +406,12 @@ function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove
     <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
       <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
         <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.studentsTitle}</h2>
-        <button type="button" onClick={() => { setShowPicker(v => !v); setErr('') }}
+        <button type="button" onClick={() => {
+          const next = !showPicker
+          setShowPicker(next)
+          setErr('')
+          if (next) handleSearch(search)
+        }}
           className="h-8 px-3 rounded-lg bg-[#1565C0] text-white font-bold text-[12px] border-0 cursor-pointer hover:bg-[#1255A8] flex items-center gap-1.5">
           <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 5v14 M5 12h14"/></svg>
           {t.addStudents}
@@ -541,10 +601,23 @@ export default function AdminClasses() {
     }
   }
 
+  const handleChangeSubjectTutor = async (csId, newTutorId) => {
+    try {
+      await updateClassroomSubject(csId, { tutor_id: newTutorId })
+      const tutorObj = allTutors.find(u => u.id === newTutorId)
+      setSubjects(prev => prev.map(x => x.id === csId
+        ? { ...x, tutor_id: newTutorId, tutor_name: tutorObj?.name ?? x.tutor_name }
+        : x))
+    } catch (e) {
+      setGlobalErr(extractApiError(e, 'Gagal mengganti tutor.'))
+    }
+  }
+
   // ── Student CRUD ───────────────────────────────────────────────────────────
   const handleAddStudents = async (csId, studentIds) => {
     await addStudentsToSubject(csId, studentIds)
     loadStudents(csId)
+    if (selClassId) loadSubjects(selClassId)
   }
 
   const handleRemoveStudent = async (s) => {
@@ -572,7 +645,7 @@ export default function AdminClasses() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-6 flex flex-col gap-5 h-full">
+      <div className="p-4 sm:p-6 flex flex-col gap-5 h-full">
 
         {/* Page header */}
         <div>
@@ -589,7 +662,7 @@ export default function AdminClasses() {
         <Alert type="success" msg={globalMsg} onClose={() => setGlobalMsg('')} />
 
         {/* Three-panel layout */}
-        <div className="grid grid-cols-[260px_280px_1fr] gap-5" style={{ minHeight: '520px' }}>
+        <div className="grid grid-cols-1 lg:grid-cols-[260px_280px_1fr] gap-5" style={{ minHeight: '520px' }}>
 
           {/* Panel 1: Classes */}
           <ClassList
@@ -611,10 +684,10 @@ export default function AdminClasses() {
             onSelectSubject={handleSelectSubject}
             subjects={subjects}
             subjectsLoading={subjectsLoading}
-            allSubjects={allSubjects}
             allTutors={allTutors}
             onAdd={handleAddSubject}
             onDelete={handleDeleteSubject}
+            onChangeTutor={handleChangeSubjectTutor}
             t={t}
           />
 

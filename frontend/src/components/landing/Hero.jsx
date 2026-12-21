@@ -2,15 +2,15 @@ import { Link } from 'react-router-dom'
 
 export default function Hero({ t }) {
   return (
-    <section id="top" className="max-w-[1200px] mx-auto px-6 pt-16 pb-28 flex flex-wrap gap-12 items-center">
+    <section id="top" className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-16 sm:pb-28 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
 
       {/* Left */}
-      <div className="flex-1 min-w-0 basis-[480px] flex flex-col gap-6">
+      <div className="min-w-0 flex flex-col gap-5 sm:gap-6">
         <span className="self-start font-mono text-[13px] font-semibold tracking-widest uppercase text-[#0D47A1] bg-[#EEF4FF] px-3 py-2 rounded-md">
           {t.eyebrow}
         </span>
 
-        <h1 className="m-0 text-[40px] md:text-[58px] leading-[1.05] font-extrabold tracking-[-0.035em] text-[#1F2937]">
+        <h1 className="m-0 text-[32px] sm:text-[40px] md:text-[58px] leading-[1.08] md:leading-[1.05] font-extrabold tracking-[-0.035em] text-[#1F2937]">
           {t.heroA}{' '}
           <span style={{ background: 'linear-gradient(transparent 58%, #3EB6FF 58%, #3EB6FF 92%, transparent 92%)' }}>
             {t.heroB}
@@ -45,7 +45,7 @@ export default function Hero({ t }) {
       </div>
 
       {/* Right — video demo dalam frame browser */}
-      <div className="flex-1 min-w-0 basis-[560px] relative pb-10">
+      <div className="min-w-0 relative pb-4 lg:pb-10">
         {/* Browser frame */}
         <div className="bg-white border border-[#E6E6EA] rounded-[20px] shadow-[0_24px_60px_rgba(13,71,161,0.15)] overflow-hidden">
 

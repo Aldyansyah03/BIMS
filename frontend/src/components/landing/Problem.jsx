@@ -5,7 +5,7 @@ export default function Problem({ t }) {
         <h2 id="problem-h" className="m-0 text-[34px] leading-snug font-extrabold tracking-[-0.02em] max-w-[720px]">
           {t.problemTitle}
         </h2>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(260px,1fr))] gap-5">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,260px),1fr))] gap-5">
           {t.problems.map((p, i) => (
             <div key={i} className="flex flex-col gap-3.5 p-6 border border-[#1e5cb8] rounded-2xl bg-[#0a3880]">
               <span className="text-sm text-[#93C5FD] line-through decoration-[#3EB6FF]">{p.before}</span>

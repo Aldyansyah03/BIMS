@@ -182,7 +182,7 @@ export default function StudentProfile() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-16">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
 
         {/* ── Page header ── */}
         <div className="mb-6">
@@ -190,10 +190,10 @@ export default function StudentProfile() {
           <p className="m-0 text-[14px] text-[#6B7280] mt-1">{t.subtitle}</p>
         </div>
 
-        <div className="grid grid-cols-[1fr_320px] gap-5 items-start">
+        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
 
           {/* ── LEFT: edit forms ── */}
-          <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-5 min-w-0">
 
             {/* Personal info */}
             <SectionCard title={t.personalInfo} icon="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2 M12 3a4 4 0 1 0 0 8 4 4 0 0 0 0-8z">

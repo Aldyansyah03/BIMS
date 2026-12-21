@@ -19,7 +19,7 @@ export default function Features({ t }) {
         </h2>
       </div>
 
-      <div className="grid grid-cols-[repeat(auto-fit,minmax(320px,1fr))] gap-5">
+      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,320px),1fr))] gap-5">
         {t.features.map((f, i) => (
           <article key={i} className="bg-white border border-[#E6E6EA] rounded-[18px] p-7 flex flex-col gap-3 hover:shadow-[0_8px_24px_rgba(13,71,161,0.08)] hover:border-[#BFDBFE] transition-all">
             <span className="w-[52px] h-[52px] rounded-[14px] bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center">

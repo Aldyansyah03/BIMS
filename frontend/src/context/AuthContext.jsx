@@ -1,37 +1,54 @@
 import { createContext, useState, useEffect } from 'react'
 import api from '../services/api'
+import {
+  SESSION_BROADCAST_KEY,
+  clearSession as clearStoredSession,
+  getLastActivity,
+  getToken,
+  getUser,
+  setSession,
+  setStoredUser,
+  touchActivity as touchStoredActivity,
+} from '../utils/authStorage'
 
 export const AuthContext = createContext(null)
 
+const IDLE_TIMEOUT_MS = 30 * 60 * 1000 // 30 menit tidak aktif -> otomatis logout
+
 export function AuthProvider({ children }) {
-  const [user, setUser] = useState(() => {
-    try {
-      const saved = localStorage.getItem('user')
-      return saved ? JSON.parse(saved) : null
-    } catch {
-      return null
-    }
-  })
+  const [user, setUser] = useState(() => getUser())
   const [loading, setLoading] = useState(true)
+
+  const clearSession = () => {
+    clearStoredSession()
+  }
 
   // Validasi token saat app pertama dibuka
   useEffect(() => {
-    const savedToken = localStorage.getItem('token')
+    const savedToken = getToken()
     if (savedToken) {
+      const lastAct = getLastActivity()
+      if (lastAct && Date.now() - lastAct > IDLE_TIMEOUT_MS) {
+        clearSession()
+        setUser(null)
+        setLoading(false)
+        return
+      }
+      touchStoredActivity()
       api.get('/me')
         .then((res) => {
           if (res.data.success) {
             const userData = res.data.data
             setUser(userData)
-            localStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
           } else {
-            localStorage.removeItem('token')
-            localStorage.removeItem('user')
+            clearSession()
+            setUser(null)
           }
         })
         .catch(() => {
-          localStorage.removeItem('token')
-          localStorage.removeItem('user')
+          clearSession()
+          setUser(null)
         })
         .finally(() => setLoading(false))
     } else {
@@ -39,23 +56,39 @@ export function AuthProvider({ children }) {
     }
   }, [])
 
-  // Polling /me setiap 30 detik & saat tab kembali aktif — deteksi token dicabut (nonaktif / ganti password / hapus akun)
+  // Polling /me setiap 90 detik (dengan jeda minimal 20 detik antar cek) & idle timeout 30 menit
   useEffect(() => {
-    const token = localStorage.getItem('token')
+    const token = getToken()
     if (!token || !user) return
 
     let isChecking = false
-    const verifySession = () => {
-      const currentToken = localStorage.getItem('token')
+    let lastMeFetchAt = Date.now()
+    const touchActivity = () => {
+      touchStoredActivity()
+    }
+
+    const checkIdleOrSession = (force = false) => {
+      const lastAct = getLastActivity()
+      if (lastAct && Date.now() - lastAct > IDLE_TIMEOUT_MS) {
+        api.post('/logout').catch(() => {})
+        clearSession()
+        setUser(null)
+        return
+      }
+
+      if (!force && Date.now() - lastMeFetchAt < 20_000) return
+
+      const currentToken = getToken()
       if (!currentToken || isChecking) return
       isChecking = true
+      lastMeFetchAt = Date.now()
 
       api.get('/me')
         .then((res) => {
           if (res.data.success) {
             const userData = res.data.data
             setUser(userData)
-            localStorage.setItem('user', JSON.stringify(userData))
+            setStoredUser(userData)
           }
         })
         .catch(() => {
@@ -68,21 +101,50 @@ export function AuthProvider({ children }) {
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        verifySession()
+        checkIdleOrSession(false)
       }
     }
+    const handleFocus = () => checkIdleOrSession(false)
 
-    const interval = setInterval(verifySession, 30_000)
-    window.addEventListener('focus', verifySession)
+    touchActivity()
+    const activityEvents = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart']
+    activityEvents.forEach((ev) => window.addEventListener(ev, touchActivity, { passive: true }))
+
+    const interval = setInterval(() => checkIdleOrSession(true), 90_000)
+    window.addEventListener('focus', handleFocus)
     document.addEventListener('visibilitychange', handleVisibility)
 
     return () => {
       clearInterval(interval)
-      window.removeEventListener('focus', verifySession)
+      activityEvents.forEach((ev) => window.removeEventListener(ev, touchActivity))
+      window.removeEventListener('focus', handleFocus)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id])
+
+  // ── Satu session per browser: dengarkan perubahan SESSION_BROADCAST_KEY ──────
+  // Jika tab lain login (session ID berubah), logout tab ini secara paksa.
+  useEffect(() => {
+    const handleStorage = (e) => {
+      if (e.key !== SESSION_BROADCAST_KEY) return
+      // Jika nilai baru berbeda dari yang ada di sessionStorage tab ini,
+      // berarti ada tab lain yang login — paksa logout tab ini.
+      const currentToken = getToken()
+      const mySessionId = sessionStorage.getItem(SESSION_BROADCAST_KEY)
+      if (currentToken && mySessionId && e.newValue && e.newValue !== mySessionId) {
+        clearSession()
+        setUser(null)
+        // Redirect ke login dengan pesan supaya user tahu
+        if (typeof window !== 'undefined') {
+          window.location.href = '/login?reason=new_session'
+        }
+      }
+    }
+    window.addEventListener('storage', handleStorage)
+    return () => window.removeEventListener('storage', handleStorage)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const login = async (email, password) => {
     try {
@@ -95,14 +157,14 @@ export function AuthProvider({ children }) {
 
       const { token } = result.data
 
-      // Simpan token
-      localStorage.setItem('token', token)
+      // Simpan token di sessionStorage & broadcast session ID ke tab lain
+      setSession({ token })
 
       // Fetch /api/me untuk data lengkap (termasuk tenant)
       const meRes = await api.get('/me')
       const userData = meRes.data.data
 
-      localStorage.setItem('user', JSON.stringify(userData))
+      setStoredUser(userData)
       setUser(userData)
       return userData
     } catch (err) {
@@ -119,7 +181,7 @@ export function AuthProvider({ children }) {
       if (res.data?.success) {
         const userData = res.data.data
         setUser(userData)
-        localStorage.setItem('user', JSON.stringify(userData))
+        setStoredUser(userData)
         return userData
       }
     } catch (err) {
@@ -131,11 +193,10 @@ export function AuthProvider({ children }) {
   const logout = async () => {
     try {
       await api.post('/logout')
-    } catch (e) {
+    } catch {
       // tetap logout meski API error
     }
-    localStorage.removeItem('token')
-    localStorage.removeItem('user')
+    clearSession()
     setUser(null)
   }
 

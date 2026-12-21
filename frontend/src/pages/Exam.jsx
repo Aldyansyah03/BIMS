@@ -178,12 +178,12 @@ export default function Exam() {
     <div className="min-h-screen bg-white font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] relative">
       {/* Header */}
       <header className="bg-[#0D47A1] text-white sticky top-0 z-40">
-        <div className="px-6 py-3 flex flex-wrap items-center gap-3 gap-x-6">
-          <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain brightness-0 invert flex-none" />
+        <div className="px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center gap-2.5 sm:gap-3 sm:gap-x-6">
+          <img src="/logo.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain brightness-0 invert flex-none" />
 
-          <div className="flex flex-col gap-0.5 flex-1 min-w-[200px]">
-            <span className="font-extrabold text-[17px]">{examMeta?.title ?? '—'}</span>
-            <span className="text-[13px] text-[#93C5FD]">
+          <div className="flex flex-col gap-0.5 flex-1 min-w-[140px] sm:min-w-[200px]">
+            <span className="font-extrabold text-[15px] sm:text-[17px] truncate">{examMeta?.title ?? '—'}</span>
+            <span className="text-[12px] sm:text-[13px] text-[#93C5FD] truncate">
               {user?.name ?? '—'} · {examMeta?.class ?? examMeta?.subject ?? '—'}
             </span>
           </div>
@@ -202,7 +202,7 @@ export default function Exam() {
           <div
             role="timer"
             aria-label={t.timeLeftAria(formattedTime)}
-            className={`flex items-center gap-2.5 px-3.5 py-2 rounded-[10px] font-mono text-[22px] font-semibold transition ${
+            className={`flex items-center gap-2 px-2.5 sm:px-3.5 py-1.5 sm:py-2 rounded-[10px] font-mono text-base sm:text-[22px] font-semibold transition ${
               isWarning
                 ? 'bg-[#FDE7E5] text-[#8A1C12]'
                 : 'bg-[#3EB6FF] text-[#0a3880]'
@@ -226,7 +226,7 @@ export default function Exam() {
             type="button"
             onClick={() => setConfirm(true)}
             disabled={submitting}
-            className="h-11 px-5 rounded-[10px] border-0 bg-white text-[#0D47A1] font-extrabold text-[15px] cursor-pointer hover:bg-[#F3F6FA] transition flex items-center gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
+            className="h-9 sm:h-11 px-3.5 sm:px-5 rounded-[10px] border-0 bg-white text-[#0D47A1] font-extrabold text-xs sm:text-[15px] cursor-pointer hover:bg-[#F3F6FA] transition flex items-center gap-1.5 sm:gap-2 disabled:opacity-60 disabled:cursor-not-allowed"
           >
             <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
               <path d="M22 2 11 13 M22 2l-7 20-4-9-9-4z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
@@ -243,9 +243,9 @@ export default function Exam() {
         </div>
       )}
 
-      <div className="max-w-[1200px] mx-auto px-6 py-7 pb-12 flex flex-wrap gap-8 items-start">
+      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-12 flex flex-col lg:flex-row gap-8 items-start">
         {/* Question area */}
-        <main className="flex-[999_1_560px] min-w-0 flex flex-col gap-6">
+        <main className="w-full min-w-0 lg:flex-1 flex flex-col gap-6">
           <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-sm font-semibold text-[#5F6368]">
               {t.qOf} {curIndex + 1} {t.of} {totalQ}
@@ -270,13 +270,29 @@ export default function Exam() {
           <fieldset className="border-0 m-0 p-0 flex flex-col gap-3.5">
             <legend className="p-0 mb-5 text-[24px] leading-relaxed font-bold">
               {currentQuestion.text}
+              {currentQuestion.question_type === 'multiple_select' && (
+                <span className="mt-2 block text-[13px] font-bold text-[#6D28D9]">
+                  {lang === 'id' ? '✦ Pilih lebih dari satu jawaban (centang semua yang benar)' : '✦ Select all correct answers'}
+                </span>
+              )}
             </legend>
-            {currentQuestion.options.map((opt) => {
+            {currentQuestion.question_type === 'essay' ? (
+              <textarea
+                rows={6}
+                value={typeof chosen === 'string' ? chosen : ''}
+                onChange={(e) => setAnswer(curQuestionId, e.target.value)}
+                placeholder={lang === 'id' ? 'Tulis jawaban essay kamu di sini…' : 'Write your essay answer here…'}
+                className="w-full border-2 border-[#D6D6DC] rounded-[14px] p-4 font-['Plus_Jakarta_Sans',sans-serif] text-[16px] text-[#1F2937] bg-white focus:outline-none focus:border-[#0D47A1] transition"
+              />
+            ) : currentQuestion.options.map((opt) => {
               // Opsi bisa berupa string atau { key, text, id }
               const key = typeof opt === 'string' ? KEYS[currentQuestion.options.indexOf(opt)] : opt.key
               const label = typeof opt === 'string' ? opt : opt.text
               const optId = typeof opt === 'object' ? opt.id : undefined
-              const sel = chosen === key
+              const isMulti = currentQuestion.question_type === 'multiple_select'
+              const sel = isMulti
+                ? (Array.isArray(chosen) && chosen.includes(key))
+                : chosen === key
               return (
                 <button
                   key={key}
@@ -285,14 +301,14 @@ export default function Exam() {
                   aria-pressed={sel}
                   className={`flex items-center gap-4 min-h-[60px] px-[18px] rounded-[14px] cursor-pointer font-['Plus_Jakarta_Sans',sans-serif] text-[18px] font-medium text-[#1F2937] transition text-left ${
                     sel
-                      ? 'border-2 border-[#0D47A1] bg-[#EEF4FF]'
+                      ? isMulti ? 'border-2 border-[#6D28D9] bg-[#F5F3FF]' : 'border-2 border-[#0D47A1] bg-[#EEF4FF]'
                       : 'border border-[#D6D6DC] bg-white hover:border-[#0D47A1]/40'
                   }`}
                 >
                   <span className={`flex-none w-9 h-9 rounded-[10px] flex items-center justify-center font-mono font-semibold text-[15px] ${
-                    sel ? 'bg-[#0D47A1] text-white' : 'bg-[#F7F7F8] text-[#1F2937]'
+                    sel ? (isMulti ? 'bg-[#6D28D9] text-white' : 'bg-[#0D47A1] text-white') : 'bg-[#F7F7F8] text-[#1F2937]'
                   }`}>
-                    {key}
+                    {isMulti && sel ? `✓ ${key}` : key}
                   </span>
                   <span className="flex-1">{label}</span>
                 </button>
@@ -312,24 +328,37 @@ export default function Exam() {
               </svg>
               {t.prev}
             </button>
-            <button
-              type="button"
-              onClick={goNext}
-              disabled={curIndex === totalQ - 1}
-              className="h-12 px-[22px] rounded-xl border-0 bg-[#0D47A1] text-white font-bold text-[15px] cursor-pointer flex items-center gap-2 hover:bg-[#0a3880] transition disabled:opacity-40 disabled:cursor-not-allowed"
-            >
-              {t.next}
-              <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
-                <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-              </svg>
-            </button>
+            {curIndex === totalQ - 1 ? (
+              <button
+                type="button"
+                onClick={() => setConfirm(true)}
+                disabled={submitting}
+                className="h-12 px-[22px] rounded-xl border-0 bg-[#0D47A1] text-white font-bold text-[15px] cursor-pointer flex items-center gap-2 hover:bg-[#0a3880] transition disabled:opacity-50"
+              >
+                {t.submit}
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                  <path d="M5 13l4 4L19 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={goNext}
+                className="h-12 px-[22px] rounded-xl border-0 bg-[#0D47A1] text-white font-bold text-[15px] cursor-pointer flex items-center gap-2 hover:bg-[#0a3880] transition"
+              >
+                {t.next}
+                <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
+                  <path d="M5 12h14 M13 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </button>
+            )}
           </div>
         </main>
 
         {/* Question grid */}
         <aside
           aria-labelledby="nav-h"
-          className="flex-1 min-w-[260px] p-5 border border-[#E6E6EA] rounded-[18px] bg-[#F7F7F8] flex flex-col gap-4 sticky top-[73px]"
+          className="w-full lg:w-[290px] flex-none p-5 border border-[#E6E6EA] rounded-[18px] bg-[#F7F7F8] flex flex-col gap-4 lg:sticky lg:top-[73px]"
         >
           <div className="flex justify-between items-baseline gap-2">
             <h2 id="nav-h" className="m-0 text-base font-extrabold">{t.questions}</h2>
@@ -338,7 +367,8 @@ export default function Exam() {
 
           <div className="grid grid-cols-5 gap-2">
             {questions.map((q, i) => {
-              const a = answers[q.id] != null
+              const rawAns = answers[q.id]
+              const a = Array.isArray(rawAns) ? rawAns.length > 0 : (rawAns != null && String(rawAns).trim() !== '')
               const f = !!flags[q.id]
               const c = i === curIndex
               let cls = 'h-11 rounded-[10px] font-mono font-semibold text-sm cursor-pointer transition '
@@ -367,7 +397,13 @@ export default function Exam() {
             <span className="flex items-center gap-2"><span className="w-4 h-4 rounded bg-white border border-[#C7C7CF]" />{t.lEmpty}</span>
           </div>
 
-          <p className="m-0 text-[12px] leading-relaxed text-[#5F6368]">{t.rules}</p>
+          <p className="m-0 text-[12px] leading-relaxed text-[#5F6368]">
+            {examMeta?.exam_type === 'quiz'
+              ? (lang === 'id'
+                  ? `Timer berjalan di server. Saat waktu habis, jawaban tersimpan dikumpulkan otomatis. Maksimal ${examMeta?.max_attempts ?? 1} percobaan.`
+                  : `The timer runs on the server. When time is up your saved answers are submitted automatically. Up to ${examMeta?.max_attempts ?? 1} attempts.`)
+              : t.rules}
+          </p>
         </aside>
       </div>
 

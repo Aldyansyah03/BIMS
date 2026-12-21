@@ -15,14 +15,35 @@ export const getOverview = async () => {
     const invoices = invoicesRes.data?.data ?? []
 
     const activeTenants = tenants.filter((t) => t.status === 'aktif' || t.status === 'active').length
-    const pendingTenants = tenants.filter((t) => t.status === 'menunggu' || t.status === 'pending').length
+    const totalUsers = tenants.reduce((sum, t) => sum + (t.users_count ?? t.users?.length ?? 0), 0)
 
     return {
       data: {
         kpis: [
-          { label: 'Bimbel Aktif', value: activeTenants, note: 'Tenant beroperasi', icon: 'building' },
-          { label: 'Menunggu Persetujuan', value: pendingTenants, note: 'Perlu review Super Admin', icon: 'alert' },
-          { label: 'Total Transaksi', value: invoices.length, note: 'Tagihan / Invoice tercatat', icon: 'server' },
+          {
+            label: 'Bimbel Aktif',
+            labelEn: 'Active Bimbels',
+            value: activeTenants,
+            note: `Dari ${tenants.length} bimbel terdaftar`,
+            noteEn: `Of ${tenants.length} registered bimbels`,
+            icon: 'building',
+          },
+          {
+            label: 'Total Pengguna',
+            labelEn: 'Total Users',
+            value: totalUsers,
+            note: 'Tutor & siswa terdaftar',
+            noteEn: 'Registered tutors & students',
+            icon: 'users',
+          },
+          {
+            label: 'Total Transaksi',
+            labelEn: 'Total Transactions',
+            value: invoices.length,
+            note: 'Tagihan / invoice tercatat',
+            noteEn: 'Recorded invoices',
+            icon: 'server',
+          },
         ],
         service_status: { all_ok: true }
       }
@@ -31,8 +52,9 @@ export const getOverview = async () => {
     return {
       data: {
         kpis: [
-          { label: 'Bimbel Aktif', value: 0, note: 'Tenant beroperasi', icon: 'building' },
-          { label: 'Menunggu Persetujuan', value: 0, note: 'Perlu review', icon: 'alert' },
+          { label: 'Bimbel Aktif', labelEn: 'Active Bimbels', value: 0, note: 'Tenant beroperasi', noteEn: 'Operating tenants', icon: 'building' },
+          { label: 'Total Pengguna', labelEn: 'Total Users', value: 0, note: 'Tutor & siswa terdaftar', noteEn: 'Registered users', icon: 'users' },
+          { label: 'Total Transaksi', labelEn: 'Total Transactions', value: 0, note: 'Tagihan / invoice tercatat', noteEn: 'Recorded invoices', icon: 'server' },
         ],
         service_status: { all_ok: true }
       }
@@ -53,7 +75,7 @@ export const getPendingRegistrations = async () => {
       tenant_name: t.name,
       owner_name: t.users?.[0]?.name || 'Admin',
       city: t.city || 'Indonesia',
-      plan_name: t.package?.name || 'Paket Berlangganan',
+      plan_name: t.latest_subscription?.package?.name || 'Paket Berlangganan',
       registered_at: t.created_at,
       status: t.status === 'menunggu' ? 'pending' : (t.status === 'aktif' ? 'active' : 'rejected'),
     }))
@@ -75,6 +97,12 @@ export const rejectRegistration = (id, reason = '') =>
   api.patch(`/admin/tenants/${id}/status`, { status: 'ditolak', reason })
 
 /**
+ * Kembalikan status pendaftaran tenant ke menunggu.
+ */
+export const revertRegistration = (id) =>
+  api.patch(`/admin/tenants/${id}/status`, { status: 'menunggu' })
+
+/**
  * Daftar semua tenant aktif + status tagihan.
  * GET /api/admin/tenants
  */
@@ -82,33 +110,55 @@ export const getTenants = async () => {
   const res = await api.get('/admin/tenants')
   const tenants = res.data?.data ?? []
   return {
-    data: tenants.map((t) => ({
-      id: t.id,
-      name: t.name,
-      owner_name: t.users?.[0]?.name || 'Admin',
-      plan_name: t.package?.name || 'Paket Pro',
-      plan_price: t.package?.price ? `Rp ${Number(t.package.price).toLocaleString('id-ID')}` : 'Rp 500.000',
-      users_used: t.users?.length || 1,
-      users_limit: t.package?.max_users || 50,
-      period_start: t.created_at,
-      period_end: t.created_at,
-      status: t.status === 'aktif' ? 'active' : (t.status === 'menunggu' ? 'pending' : t.status),
-      billing_status: t.status === 'aktif' ? 'paid' : 'due',
-    }))
+    data: tenants.map((t) => {
+      const sub = t.latest_subscription
+      const pkg = sub?.package
+      const rawStatus = (t.status || '').toLowerCase()
+      const subStatus = (sub?.status || '').toLowerCase()
+      const isExpired =
+        rawStatus === 'nonaktif' ||
+        subStatus === 'kedaluwarsa' ||
+        subStatus === 'expired' ||
+        (sub?.end_date ? new Date(sub.end_date).setHours(23, 59, 59, 999) < Date.now() : false)
+
+      return {
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+        city: t.city || '—',
+        owner_name: t.users?.[0]?.name || 'Admin',
+        owner_email: t.users?.[0]?.email || '—',
+        plan_name: pkg?.name || '—',
+        plan_price: pkg?.price ? `Rp ${Number(pkg.price).toLocaleString('id-ID')}` : null,
+        users_used: t.users_count ?? t.users?.length ?? 0,
+        users_limit: pkg?.max_users ?? null,
+        period_start: sub?.start_date || t.created_at,
+        period_end: sub?.end_date || null,
+        raw_status: rawStatus,
+        status: rawStatus === 'aktif' ? (isExpired ? 'expired' : 'active') : (rawStatus === 'menunggu' ? 'pending' : rawStatus),
+        billing_status: rawStatus === 'aktif' && !isExpired ? 'paid' : 'due',
+      }
+    })
   }
 }
 
 /**
  * Catat pembayaran manual (Super Admin).
  */
-export const recordPayment = (tenantId, body) =>
+export const recordPayment = (tenantId) =>
   api.patch(`/admin/tenants/${tenantId}/status`, { status: 'aktif' })
 
 /**
- * Perpanjang langganan tenant.
+ * Perpanjang / aktifkan kembali langganan tenant.
  */
-export const renewTenant = (tenantId, months = 1) =>
+export const renewTenant = (tenantId) =>
   api.patch(`/admin/tenants/${tenantId}/status`, { status: 'aktif' })
+
+/**
+ * Nonaktifkan / kunci sementara bimbel (Super Admin).
+ */
+export const deactivateTenant = (tenantId) =>
+  api.patch(`/admin/tenants/${tenantId}/status`, { status: 'nonaktif' })
 
 /**
  * Info status backup (ER-7.3)
