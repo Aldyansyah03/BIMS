@@ -359,11 +359,8 @@ export default function Payment() {
       <div className="w-full max-w-2xl">
         {/* Header Logo */}
         <div className="flex items-center justify-between gap-3 mb-6">
-          <Link to="/" className="flex items-center gap-2 no-underline text-inherit">
-            <span className="w-8 h-8 rounded-lg bg-[#0D47A1] text-white flex items-center justify-center font-bold text-lg">
-              B
-            </span>
-            <span className="font-extrabold text-xl tracking-tight text-[#0D47A1]">BIMS</span>
+          <Link to="/" className="flex items-center no-underline flex-none">
+            <img src="/logo.png" alt="BIMS" className="h-9 sm:h-10 w-auto object-contain" />
           </Link>
           <div className="flex items-center gap-3">
             <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-white">
