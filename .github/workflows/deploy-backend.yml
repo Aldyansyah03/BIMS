@@ -1,0 +1,46 @@
+name: Deploy Backend to Dewaweb
+
+on:
+  push:
+    branches:
+      - main
+    paths-ignore:
+      - 'frontend/**'
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy Laravel Backend via SSH
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USERNAME }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || '22' }}
+          script: |
+            set -e
+            cd ~/bims-backend
+
+            git config core.fileMode false
+            git pull origin main
+
+            if [ -f ./composer.phar ]; then
+              COMPOSER_BIN="php ./composer.phar"
+            elif [ -f ~/composer.phar ]; then
+              COMPOSER_BIN="php ~/composer.phar"
+            elif command -v composer >/dev/null 2>&1; then
+              COMPOSER_BIN="composer"
+            elif [ -x /opt/cpanel/composer/bin/composer ]; then
+              COMPOSER_BIN="/opt/cpanel/composer/bin/composer"
+            else
+              echo "Composer tidak ditemukan di server."
+              exit 1
+            fi
+
+            $COMPOSER_BIN install --no-dev --optimize-autoloader --no-interaction
+            php artisan migrate --force
+            php artisan optimize:clear
+            php artisan config:cache
+            php artisan view:cache
