@@ -63,7 +63,7 @@ export default function Hero({ t }) {
               <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-white">
                 <path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
               </svg>
-              <span className="font-mono text-[12px] text-white/80 truncate">bims.biz.id/student</span>
+              <span className="font-mono text-[12px] text-white/80 truncate">bims.biz.id</span>
             </div>
             <button type="button" aria-label={playing ? 'Jeda demo' : 'Putar demo'}
               onClick={() => playing ? demo.current.pause() : demo.current.play()}
@@ -75,14 +75,14 @@ export default function Hero({ t }) {
           </div>
 
           {/* Video — aspect-ratio tetap agar tidak collapse saat autoPlay diblokir */}
-          <div className="aspect-[16/10] bg-[#F3F6FA]">
+          <div className="aspect-video bg-[#F3F6FA]">
             <video
               ref={demo}
               onPlay={() => setPlaying(true)}
               onPause={() => setPlaying(false)}
-              src="/bims-demo.mp4"
-              poster="/bims-poster.png"
-              aria-label="Demo BIMS — kelas, kuis, dan nilai"
+              src="/demo-bims.mp4"
+              poster="/demo-bims.jpg"
+              aria-label="Demo BIMS"
               autoPlay={!window.matchMedia('(prefers-reduced-motion: reduce)').matches}
               loop
               muted

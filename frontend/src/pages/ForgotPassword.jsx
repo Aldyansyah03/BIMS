@@ -127,7 +127,7 @@ export default function ForgotPassword() {
       {/* Sisi kiri — desktop only */}
       <aside className="flex-1 bg-[#0D47A1] text-white p-10 flex-col gap-10 hidden md:flex">
         <Link to="/" className="no-underline">
-          <img src="/bims.svg" alt="BIMS" className="h-12 w-auto object-contain" />
+          <img src="/bims-white.svg" alt="BIMS" className="h-12 w-auto object-contain" />
         </Link>
 
         <div className="mt-auto flex flex-col gap-4">

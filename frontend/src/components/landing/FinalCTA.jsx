@@ -9,7 +9,7 @@ export default function FinalCTA({ t }) {
         </h2>
         <Link
           to="/register"
-          className="inline-flex items-center gap-2 h-[52px] px-[26px] rounded-xl bg-[#3EB6FF] text-[#0a3880] no-underline font-extrabold text-base hover:bg-[#60c8ff] transition-all"
+          className="inline-flex items-center gap-2 h-[52px] px-[26px] rounded-xl bg-white text-[#0D47A1] no-underline font-bold text-base hover:bg-[#EAF2FF] focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white transition-colors"
         >
           {t.ctaPrimary}
           <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" className="flex-none">
