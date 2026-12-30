@@ -1,5 +1,5 @@
-import { useState, useEffect, useCallback, useRef } from 'react'
 import { Link } from 'react-router-dom'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import TutorLayout from '../components/layout/TutorLayout'
 import { useLang } from '../hooks/useLang'
 import { translateNotif, extractApiError } from '../utils/i18n'
@@ -1104,11 +1104,8 @@ export default function TutorClass() {
     <TutorLayout
       lang={lang}
       setLang={setLang}
-      classes={classes}
-      selClassId={selClassId}
-      onSelectClass={handleSelectClass}
     >
-      <div className="p-4 sm:p-6 flex flex-col gap-5 max-w-[1280px] mx-auto">
+      <div data-menu="tutor" className="flex flex-col mx-auto max-w-[1500px]">
 
         {/* ── Class loading / empty / workspace ─────────────────────────── */}
         {classesLoading ? (
@@ -1128,19 +1125,16 @@ export default function TutorClass() {
                 ? 'Admin bimbel perlu menugaskan kamu ke kelas terlebih dahulu.'
                 : 'Your bimbel admin needs to assign you to a class first.'}
             </p>
+            <Link to="/tutor/live" className="classroom-live">{lang === 'id' ? 'Kelas Online' : 'Live Class'}</Link>
           </div>
         ) : (
           <>
-            {/* Unified Class Header Card */}
+            <div className="classroom-card">
             {selClass && (
-              <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4 shadow-[0_2px_12px_rgba(13,71,161,0.03)]">
+              <div className="classroom-cover flex flex-col gap-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1.5 min-w-0">
-                    <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#5F6368]">
-                      <span>{lang === 'id' ? 'Kelas Saya' : 'My Classes'}</span>
-                      <span>/</span>
-                      <span className="text-[#0D47A1] font-bold">{selClass.name}</span>
-                    </div>
+
 
                     <h1 className="m-0 text-[26px] sm:text-[30px] font-extrabold tracking-[-0.02em] text-[#1F2937]">
                       {selSubject ? `${selSubject.subject_name} · ${selClass.name}` : (selClass.subject ? `${selClass.subject} · ${selClass.name}` : selClass.name)}
@@ -1165,45 +1159,37 @@ export default function TutorClass() {
                     </div>
                   </div>
 
-                  {/* Quick shortcut to Zoom Live Class */}
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                      to="/tutor/live"
-                      className="h-10 px-4 rounded-xl bg-[#0D47A1] text-white font-bold text-sm no-underline inline-flex items-center gap-2 hover:bg-[#0a3880] transition shadow-sm"
-                    >
-                      <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                        <path d="M15 10l4.553-2.276A1 1 0 0 1 21 8.618v6.764a1 1 0 0 1-1.447.894L15 14v-4z M3 6h10a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <div className="flex flex-wrap items-center gap-3 min-w-0 max-w-full">
+                    {classes.length > 1 && (
+                      <div className="flex items-center gap-2 max-w-full min-w-0">
+                        <label htmlFor="tutor-class-sel" className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
+                          {lang === 'id' ? 'Kelas:' : 'Class:'}
+                        </label>
+                        <select
+                          id="tutor-class-sel"
+                          value={selClassId || ''}
+                          onChange={(e) => {
+                            const found = classes.find((c) => String(c.id) === e.target.value)
+                            if (found) handleSelectClass(found)
+                          }}
+                          className="h-9 px-3 rounded-lg border border-[#D1D5DB] bg-white text-sm font-bold text-[#1F2937]"
+                        >
+                          {classes.map((c) => (
+                            <option key={c.id} value={c.id}>{c.name}{c.student_count != null ? " (" + c.student_count + ")" : ""}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
+                    <Link className="classroom-live" to="/tutor/live">
+                      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true">
+                        <rect x="2" y="5" width="14" height="14" rx="3" />
+                        <path d="M16 10l6-4v12l-6-4z" />
                       </svg>
-                      {lang === 'id' ? 'Kelas Online (Zoom)' : 'Live Class (Zoom)'}
+                      {lang === 'id' ? 'Kelas Online' : 'Live Class'}
                     </Link>
                   </div>
                 </div>
-
-                {/* Mobile class switcher */}
-                {classes.length > 1 && (
-                  <div className="md:hidden flex flex-wrap items-center gap-2 pt-2 border-t border-[#F2F2F5]">
-                    <label htmlFor="mobile-class-sel" className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
-                      {lang === 'id' ? 'Kelas:' : 'Class:'}
-                    </label>
-                    <select
-                      id="mobile-class-sel"
-                      value={selClassId || ''}
-                      onChange={(e) => {
-                        const found = classes.find((c) => String(c.id) === e.target.value)
-                        if (found) handleSelectClass(found)
-                      }}
-                      className="h-9 px-3 rounded-lg border border-[#D1D5DB] bg-white text-sm font-bold text-[#1F2937]"
-                    >
-                      {classes.map((c) => (
-                        <option key={c.id} value={c.id}>{c.name}</option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Subject selector + Quick jump stats */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-[#F2F2F5]">
-                  {Array.isArray(selClass.subjects) && selClass.subjects.length > 0 ? (
+                {selClass.subjects?.length > 1 && (
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-[12px] font-bold text-[#6B7280] uppercase tracking-wide">
                         {lang === 'id' ? 'Mata Pelajaran:' : 'Subject:'}
@@ -1215,7 +1201,7 @@ export default function TutorClass() {
                           onClick={() => { setSelCsId(s.cs_id); setSelExamId(null) }}
                           className={`h-8 px-3 rounded-lg text-[13px] font-bold border cursor-pointer transition ${
                             selCsId === s.cs_id
-                              ? 'bg-[#0D47A1] text-white border-[#0D47A1]'
+                              ? 'bg-[#e0ecff] text-[#264f94] border-[#bed5f6]'
                               : 'bg-white text-[#374151] border-[#D1D5DB] hover:border-[#0D47A1]'
                           }`}
                         >
@@ -1223,37 +1209,12 @@ export default function TutorClass() {
                         </button>
                       ))}
                     </div>
-                  ) : <div />}
-
-                  <div className="flex flex-wrap items-center gap-2 text-xs font-semibold">
-                    <button
-                      type="button"
-                      onClick={() => setTab('mat')}
-                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
-                    >
-                      {materials.length} {lang === 'id' ? 'Materi' : 'Materials'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab('exam')}
-                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
-                    >
-                      {exams.length} {lang === 'id' ? 'Quiz & Ujian' : 'Quizzes & Exams'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTab('stu')}
-                      className="px-3 py-1.5 rounded-lg bg-[#F8FAFC] border border-[#E6E6EA] text-[#1F2937] hover:border-[#0D47A1] cursor-pointer transition"
-                    >
-                      {lang === 'id' ? 'Lihat Nilai & Ekspor →' : 'Grades & Export →'}
-                    </button>
-                  </div>
-                </div>
+                )}
               </div>
             )}
 
             {/* ── Tabs ──────────────────────────────────────────────────── */}
-            <div role="tablist" aria-label="Class sections" className="bg-white border border-[#E6E6EA] rounded-2xl p-1.5 flex flex-wrap gap-1">
+            <div role="tablist" aria-label={lang === "id" ? "Menu kelas" : "Class sections"} className="bg-white border border-[#E6E6EA] rounded-2xl p-1.5 flex flex-wrap gap-1">
               {t.tabs.map((label, i) => {
                 const id = TABS[i]
                 const active = tab === id
@@ -1286,10 +1247,11 @@ export default function TutorClass() {
                 )
               })}
             </div>
+            </div>
 
             {/* ── Tab: Materials ─────────────────────────────────────────── */}
             {tab === 'mat' && (
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(320px,390px)_1fr] gap-5 items-start">
+              <div className="grid grid-cols-1 xl:grid-cols-[minmax(330px,365px)_minmax(0,1fr)] gap-5 items-start">
                 {/* Upload form */}
                 <section aria-labelledby="pub-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
                   <h2 id="pub-h" className="m-0 text-[19px] font-extrabold">{t.publishTitle}</h2>
@@ -1332,7 +1294,7 @@ export default function TutorClass() {
                     </div>
                   )}
 
-                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_150px] gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_130px] xl:grid-cols-1 gap-3">
                     <div className="flex flex-col gap-1.5 min-w-0">
                       <label className="text-[13px] font-bold" htmlFor="mat-title">{t.fTitle}</label>
                       <input
@@ -1459,19 +1421,19 @@ export default function TutorClass() {
                       const kind = (m.type ?? m.kind ?? '').toUpperCase()
                       const isPDF = kind === 'PDF'
                       return (
-                        <div key={m.id} className="flex flex-wrap items-center gap-3 px-6 py-4 border-b border-[#F2F2F5] last:border-0">
+                        <div key={m.id} className="material-row grid items-center gap-3 px-4 sm:px-5 py-4 border-b border-[#F2F2F5] last:border-0">
                           <span className={`flex-none font-mono text-[12px] font-semibold px-2 py-1.5 rounded-md min-w-[44px] text-center ${
                             isPDF ? 'bg-[#FDE7E5] text-[#8A1C12]' : 'bg-[#F1F1F4] text-[#1F2937]'
                           }`}>
                             {isPDF ? 'PDF' : kind === 'VIDEO' ? 'Video' : kind}
                           </span>
-                          <div className="flex-1 min-w-[200px] flex flex-col gap-0.5">
+                          <div className="min-w-0 flex flex-col gap-0.5">
                             {editMatId === m.id ? (
-                              <div className="flex items-center gap-2">
+                              <div className="material-edit flex flex-wrap items-center gap-2">
                                 <input
                                   value={editMatTitle}
                                   onChange={(e) => setEditMatTitle(e.target.value)}
-                                  className="h-9 flex-1 border border-[#0D47A1] rounded-lg px-2.5 text-sm font-semibold text-[#1F2937] focus:outline-none"
+                                  className="h-9 min-w-0 flex-1 border border-[#0D47A1] rounded-lg px-2.5 text-sm font-semibold text-[#1F2937] focus:outline-none"
                                 />
                                 <button
                                   type="button"
@@ -1490,7 +1452,7 @@ export default function TutorClass() {
                               </div>
                             ) : (
                               <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-bold text-[15px]">{m.title}</span>
+                                <span className="font-bold text-sm [overflow-wrap:anywhere]">{m.title}</span>
                                 {m.week_number && (
                                   <span className="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0]">
                                     {lang === 'id' ? `Minggu ${String(m.week_number).padStart(2, '0')}` : `Week #${m.week_number}`}
@@ -1548,10 +1510,10 @@ export default function TutorClass() {
 
             {/* ── Tab: CBT Exams ─────────────────────────────────────────── */}
             {tab === 'exam' && (
-              <div className="grid grid-cols-1 lg:grid-cols-[minmax(280px,360px)_1fr] gap-5 items-start">
+              <div className="grid grid-cols-1 xl:grid-cols-[minmax(270px,310px)_minmax(0,1fr)] gap-5 items-start">
                 {/* Exam list */}
                 <section aria-labelledby="ex-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
-                  <div className="px-6 py-5 flex items-center justify-between gap-2 border-b border-[#ECECF0]">
+                  <div className="px-5 py-5 flex flex-wrap items-center justify-between gap-2 border-b border-[#ECECF0]">
                     <h2 id="ex-h" className="m-0 text-[19px] font-extrabold">{t.examsTitle}</h2>
                     <button
                       type="button"
@@ -1578,7 +1540,7 @@ export default function TutorClass() {
                           onClick={() => { setSelExamId(e.id); setShowNewExam(false) }}
                           className={`flex flex-wrap items-center gap-3 px-6 py-4 border-b border-[#F2F2F5] last:border-0 cursor-pointer hover:bg-[#F3F6FA] transition ${selExamId === e.id ? 'bg-[#EEF4FF]' : ''}`}
                         >
-                          <div className="flex-1 min-w-[160px] flex flex-col gap-0.5">
+                          <div className="flex-1 min-w-0 [overflow-wrap:anywhere] flex flex-col gap-0.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <span className={`font-mono text-[11px] font-bold px-2 py-0.5 rounded-md ${isQuiz ? 'bg-[#CCFBF1] text-[#0F766E]' : 'bg-[#DBEAFE] text-[#1D4ED8]'}`}>
                                 {isQuiz ? 'Quiz' : (lang === 'id' ? 'Ujian' : 'Exam')}
@@ -2299,7 +2261,7 @@ export default function TutorClass() {
                           )}
                         </div>
 
-                        <div className="p-5 grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div className="p-5 grid grid-cols-1 xl:grid-cols-3 gap-4">
                           {/* Column 1: Materi */}
                           <div className="rounded-xl border border-[#E5E7EB] p-3.5 bg-[#FAFAFB] flex flex-col gap-2">
                             <span className="text-xs font-extrabold uppercase tracking-wider text-[#6B7280]">

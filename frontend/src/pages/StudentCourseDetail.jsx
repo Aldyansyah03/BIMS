@@ -135,7 +135,7 @@ export default function StudentCourseDetail() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
+      <div className="student-width py-7 pb-16">
         {loading ? (
           <div className="flex items-center justify-center py-20 gap-3 text-[#6B7280]">
             <div className="w-6 h-6 border-2 border-[#1565C0] border-t-transparent rounded-full animate-spin" />

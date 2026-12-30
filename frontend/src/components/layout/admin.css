@@ -1,0 +1,190 @@
+.admin-space {
+  --ink: #203450;
+  --accent: #3264ae;
+  --wash: #e0ecff;
+  background: linear-gradient(135deg,#edf3fa,#f6f8fc 65%,#edf3fa);
+  color: var(--ink);
+}
+.admin-space :is(main,nav,.overflow-x-auto) {
+  scrollbar-width: thin;
+  scrollbar-color: #b7c7dc transparent;
+}
+.admin-space nav a[aria-current] {
+  color: #264f94;
+  background: #edf3fc;
+  box-shadow: none;
+}
+.admin-space nav a svg { transition: transform .2s }
+.admin-space nav a:hover svg { transform: translateY(-2px) }
+@media (min-width: 768px) {
+  .admin-space {
+    --header-height: 64px;
+    display: grid;
+    grid-template-columns: 224px minmax(0,1fr);
+    grid-template-rows: auto minmax(0,1fr);
+  }
+  .admin-space .admin-sidebar {
+    grid-row: 1 / -1;
+    border: 0;
+    border-right: 1px solid #dfe7f1;
+    border-radius: 0;
+    box-shadow: none;
+    padding: 0 14px 16px;
+  }
+  .admin-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex: 0 0 var(--header-height);
+    padding: 0 20px;
+    border-bottom: 1px solid #dfe7f1;
+    margin: 0 -14px 12px;
+  }
+  .admin-brand img { width: 40px; height: 40px }
+  .admin-brand > span { display: none }
+  .admin-sidebar .mt-2 { margin-top: 18px }
+  .admin-sidebar .uppercase {
+    font-size: 10px;
+    letter-spacing: .12em;
+    margin-bottom: 6px;
+    color: #63748b;
+  }
+  .admin-sidebar a[aria-current]::after {
+    content: "";
+    margin-left: auto;
+    width: 3px;
+    height: 16px;
+    border-radius: 4px;
+    background: #537dbf;
+  }
+  .admin-space > header { padding: 0 }
+  .admin-space > header > div {
+    height: var(--header-height);
+    padding-inline: clamp(20px, 2vw, 32px);
+    border: 0;
+    border-bottom: 1px solid #dfe7f1;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+.admin-space main [data-menu] {
+  gap: clamp(14px,1.25vw,20px);
+  padding: 12px 0 20px;
+}
+@media (min-width: 768px) {
+  .admin-space main [data-menu] {
+    padding: clamp(20px,2vw,32px);
+  }
+}
+.admin-space .admin-banner {
+  padding: clamp(16px,1.4vw,22px);
+  border-radius: 16px;
+  border: 1px solid white;
+  background:
+    radial-gradient(circle at 97% 120%,transparent 80px,#ffffff85 81px 95px,transparent 96px 111px,#ffffff75 112px 114px,transparent 115px),
+    radial-gradient(circle at 83% 5%,#ffffff80 0 32px,transparent 33px),
+    linear-gradient(110deg,#ffffffeb,var(--wash));
+  box-shadow: 0 5px 20px #23457408;
+}
+.admin-banner h1 {
+  color: var(--ink);
+  font-size: clamp(21px,1.7vw,26px);
+  letter-spacing: -.035em;
+  overflow-wrap: anywhere;
+}
+.admin-banner h1::before, .admin-space main section h2::before {
+  content: "";
+  display: inline-block;
+  width: 5px;
+  height: .86em;
+  margin-right: 10px;
+  vertical-align: -.02em;
+  background: var(--accent);
+  border-radius: 5px;
+}
+.admin-space :is(section.bg-white,.admin-panel,.admin-plan,.admin-plans > div,[data-stat],.admin-bills > div) {
+  border-radius: 16px;
+  min-width: 0;
+  box-shadow: 0 5px 18px #223e6208,0 1px 3px #223e6205;
+}
+.admin-space main section h2 { font-size: 17px; letter-spacing: -.015em }
+.admin-space main :is(input,select,textarea) { min-width: 0; max-width: 100% }
+.admin-space main table :is(th,td) { padding-block: 13px }
+.admin-space main table th { font-size: 11px; letter-spacing: .06em }
+.admin-space main table td { font-variant-numeric: tabular-nums }
+.admin-space :is(a,button):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px }
+@media (max-width: 639px) {
+  .admin-space header img { max-width: 48px }
+  .admin-space header button { min-width: 34px; padding-inline: 6px }
+  .admin-space .admin-banner > button { width: 100% }
+  .admin-space main section.bg-white:not(.overflow-hidden) { padding: 16px }
+
+}
+.admin-space :is(.admin-panel,.admin-plans > div) {
+  background: linear-gradient(var(--wash),white 85px);
+  border-color: white;
+}
+.admin-space [data-stat] {
+  background: linear-gradient(125deg,white 55%,var(--wash));
+  border-color: white;
+  padding: clamp(12px,1.5vw,22px);
+  justify-content: center;
+}
+.admin-space [data-stat] > span, .admin-space .bill-icon {
+  background: var(--wash);
+  color: var(--accent);
+}
+@media (min-width: 540px) {
+  .admin-space [data-stat] { flex-direction: row-reverse; align-items: center; justify-content: space-between }
+}
+.admin-space .admin-bills > div {
+  container-type: inline-size;
+  justify-content: center;
+  padding: clamp(12px,1.5vw,22px);
+  background-image: linear-gradient(125deg,white 55%,#ffffff66);
+}
+.bill-icon {
+  display: grid;
+  place-items: center;
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  flex: none;
+}
+.admin-bills > div:last-child .bill-value {
+  font-size: clamp(15px, 7.5cqi, 26px);
+  overflow-wrap: anywhere;
+  line-height: 1.15;
+}
+@media (min-width: 540px) {
+  .admin-space .admin-bills > div { flex-direction: row-reverse; align-items: center; justify-content: space-between }
+}
+@container (width < 235px) {
+  .admin-bills .bill-icon { width: 36px; height: 36px }
+  .admin-bills .bill-icon svg { width: 21px }
+}
+.admin-day {
+  display: grid;
+  text-align: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #556984;
+  padding: 12px 0;
+  border-radius: 14px;
+  background: #f3f6fb;
+}
+.admin-day strong { font-size: 19px }
+.admin-day[aria-current] { background: #315e9b; color: white }
+.admin-space table thead tr { background: color-mix(in srgb,var(--wash) 50%,white) }
+.admin-space tbody tr:hover { background: #f1f6fd }
+.admin-space main :is(input,textarea,select):focus-visible {
+  outline: 3px solid var(--wash);
+  border-color: var(--accent);
+}
+@media (prefers-reduced-motion:no-preference) {
+  .admin-space :is(a[data-stat],.admin-plan,button:enabled.bg-blue-600):hover {
+    transform: translateY(-2px);
+    box-shadow: 0 8px 18px #294b7814;
+  }
+}

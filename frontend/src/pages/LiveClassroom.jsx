@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
 import { useLang } from '../hooks/useLang'
 import { extractApiError } from '../utils/i18n'
@@ -541,7 +541,7 @@ export default function LiveClassroom() {
           isSelected ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/20' : 'border-[#E6E6EA]'
         }`}
       >
-        <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className={`flex flex-wrap items-start justify-between gap-3 ${isTutorOrAdmin ? "admin-banner" : ""}`}>
           <div className="flex flex-col gap-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               {isScheduled ? (
@@ -702,7 +702,12 @@ export default function LiveClassroom() {
 
   return (
     <Layout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 max-w-[1100px] mx-auto flex flex-col gap-6">
+      <div data-menu={isTutorOrAdmin ? "live" : undefined} className="p-4 sm:p-6 max-w-[1100px] mx-auto flex flex-col gap-6">
+        {user?.role === 'tutor' && (
+          <Link to="/tutor" className="self-start text-sm font-semibold text-[#27559a] hover:underline">
+            &larr; {lang === 'id' ? 'Kelas Saya' : 'My Classes'}
+          </Link>
+        )}
         {/* Page Header */}
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>

@@ -127,7 +127,7 @@ export default function ForgotPassword() {
       {/* Sisi kiri — desktop only */}
       <aside className="flex-1 bg-[#0D47A1] text-white p-10 flex-col gap-10 hidden md:flex">
         <Link to="/" className="no-underline">
-          <img src="/logo.png" alt="BIMS" className="h-12 w-auto object-contain" />
+          <img src="/bims.svg" alt="BIMS" className="h-12 w-auto object-contain" />
         </Link>
 
         <div className="mt-auto flex flex-col gap-4">
@@ -150,7 +150,7 @@ export default function ForgotPassword() {
         <div className="md:hidden w-full flex items-center justify-between overflow-hidden">
           <div className="pl-6 pr-2 py-4 flex-none flex items-center gap-3">
             <Link to="/" className="no-underline">
-              <img src="/logo.png" alt="BIMS" className="h-10 w-auto object-contain" />
+              <img src="/bims.svg" alt="BIMS" className="h-10 w-auto object-contain" />
             </Link>
             <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-[#F3F6FA]">
               <button type="button" onClick={() => setLang('en')} aria-pressed={lang === 'en'} className={lang === 'en' ? btnOn : btnOff}>EN</button>

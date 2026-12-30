@@ -26,8 +26,6 @@ const TEXT = {
     runningBimbel: 'Running a bimbel?',
     registerLink: 'Register it on BIMS',
     openWsStatus: 'Open Workspace Status Page →',
-    devLabel: 'Dev · preview as',
-    studentRole: 'Student',
   },
   id: {
     headline: 'Belajar Lebih Mudah,\nCapai Masa Depan Lebih Baik',
@@ -42,8 +40,6 @@ const TEXT = {
     runningBimbel: 'Mengelola bimbel?',
     registerLink: 'Daftarkan di BIMS',
     openWsStatus: 'Buka Halaman Status Ruang Kerja →',
-    devLabel: 'Dev · lihat sebagai',
-    studentRole: 'Siswa',
   },
 }
 
@@ -53,13 +49,6 @@ export default function Login() {
   const t = TEXT[lang]
   const navigate = useNavigate()
   const location = useLocation()
-
-  const devUsers = [
-    { label: 'Super Admin',  email: 'superadmin@bims.com' },
-    { label: 'Admin Bimbel', email: 'admin@geya.com' },
-    { label: 'Tutor',        email: 'tutor@geya.com' },
-    { label: t.studentRole,  email: 'siswa@geya.com' },
-  ]
 
   const [email,       setEmail]       = useState(location.state?.email || '')
   const [password,    setPassword]    = useState('')
@@ -73,8 +62,8 @@ export default function Login() {
   const reason = new URLSearchParams(location.search).get('reason')
   const sessionNotice = (reason === 'new_session' || reason === 'session_ended')
     ? (lang === 'id'
-        ? 'Sesi Anda telah berakhir atau dilanjutkan di browser/tab lain. Silakan masuk kembali.'
-        : 'Your session has ended or continued in another browser/tab. Please log in again.')
+        ? 'Sesi berakhir. Silakan masuk lagi.'
+        : 'Session ended. Please sign in again.')
     : ''
 
   const handleSubmit = async (e) => {
@@ -173,9 +162,9 @@ export default function Login() {
             {/* Logo — klik kembali ke landing */}
             <Link to="/" className="no-underline flex-none">
               <img
-                src="/logo_bims_lengkap.png"
+                src="/bims.svg"
                 alt="BIMS — LMS untuk Bimbel"
-                className="h-14 w-auto object-contain hover:opacity-80 transition-opacity"
+                className="h-12 w-auto object-contain hover:opacity-80 transition-opacity"
               />
             </Link>
 
@@ -218,30 +207,17 @@ export default function Login() {
                 </div>
               )}
 
-              {/* Session ended / kicked notice */}
-              {sessionNotice && !error && (
-                <div role="alert" className="px-4 py-3 rounded-xl bg-[#FEF2F2] border border-[#FECACA] text-[#B91C1C] text-sm font-semibold flex items-start gap-2">
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="flex-none mt-0.5">
-                    <circle cx="12" cy="12" r="10" />
-                    <line x1="12" y1="8" x2="12" y2="12" />
-                    <line x1="12" y1="16" x2="12.01" y2="16" />
-                  </svg>
-                  <span>{sessionNotice}</span>
-                </div>
-              )}
-
-              {/* Error */}
-              {error && (
-                <div role="alert" className={`px-4 py-3 rounded-xl border text-sm font-semibold flex flex-col gap-1.5 ${
+              {(error || sessionNotice) && (
+                <div role="alert" className={`px-3 py-2.5 rounded-md border text-[13px] leading-5 font-medium flex flex-col gap-1.5 ${
                   errorCode === 'TENANT_PENDING'
                     ? 'bg-amber-50 border-amber-200 text-amber-900'
-                    : 'bg-red-50 border-red-200 text-red-700'
+                    : 'bg-[#FDF0F0] border-[#F2DADA] text-[#913F43]'
                 }`}>
                   <div className="flex items-start gap-2">
-                    <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none mt-0.5">
-                      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M12 9v4 M12 17h.01" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                    <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" className="flex-none mt-[3px]" fill="currentColor">
+                      <path fillRule="evenodd" d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z M11 9h2v5h-2z M11 16h2v2h-2z" />
                     </svg>
-                    <span>{translateNotif(error, lang)}</span>
+                    <span>{error ? translateNotif(error, lang) : sessionNotice}</span>
                   </div>
                   {errorCode === 'TENANT_PENDING' && (
                     <Link to="/workspace-status" className="text-xs font-bold text-[#1565C0] underline hover:text-[#1255A8] ml-6">
@@ -342,27 +318,6 @@ export default function Login() {
                   {t.registerLink}
                 </Link>
               </p>
-
-              {/* Dev quick-fill — hanya tampil di development */}
-              {import.meta.env.DEV && (
-                <details className="border-t border-[#F3F4F6] pt-4">
-                  <summary className="text-[11px] font-bold text-[#9CA3AF] uppercase tracking-wide cursor-pointer select-none">
-                    {t.devLabel}
-                  </summary>
-                  <div className="grid grid-cols-2 gap-2 mt-3">
-                    {devUsers.map((u) => (
-                      <button
-                        key={u.email}
-                        type="button"
-                        onClick={() => { setEmail(u.email); setPassword('password123') }}
-                        className="text-left px-3 py-2 rounded-lg border border-[#E5E7EB] text-[12px] font-semibold text-[#374151] hover:border-[#1565C0] hover:text-[#1565C0] transition-colors bg-transparent cursor-pointer"
-                      >
-                        {u.label}
-                      </button>
-                    ))}
-                  </div>
-                </details>
-              )}
             </div>
           </div>
         </div>

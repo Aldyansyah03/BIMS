@@ -49,7 +49,7 @@ export default function Navbar({ t, lang, setLang }) {
         <div className="px-5 py-3 flex items-center gap-x-6 gap-y-3">
           {/* Logo */}
           <Link to="/" className="flex items-center flex-none no-underline">
-            <img src="/logo.png" alt="BIMS — LMS untuk Bimbel" className="h-10 w-auto object-contain" />
+            <img src="/bims.svg" alt="BIMS — LMS untuk Bimbel" className="h-10 w-auto object-contain" />
           </Link>
 
           {/* Nav links — hidden di mobile */}

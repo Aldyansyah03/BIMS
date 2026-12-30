@@ -249,9 +249,9 @@ export default function AdminProfile() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 max-w-4xl mx-auto flex flex-col gap-6">
+      <div data-menu="profile" className="p-1 sm:p-3 xl:p-5 max-w-4xl mx-auto flex flex-col gap-6">
         {/* Header */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E6E6EA] pb-4">
+        <div className="admin-banner flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#E6E6EA] pb-4">
           <div>
             <h1 className="text-2xl font-extrabold text-[#1F2937] tracking-tight m-0">
               {t.title}
@@ -298,7 +298,7 @@ export default function AdminProfile() {
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           {/* Card 1: Data Lembaga Bimbel */}
-          <div className="bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
+          <div className="admin-panel bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
             <div className="flex items-center gap-2 border-b border-[#ECECF0] pb-3">
               <span className="w-8 h-8 rounded-lg bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center font-bold text-sm">
                 🏢
@@ -432,7 +432,7 @@ export default function AdminProfile() {
           </div>
 
           {/* Card 2: Akun Administrator */}
-          <div className="bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
+          <div className="admin-panel bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
             <div className="flex items-center gap-2 border-b border-[#ECECF0] pb-3">
               <span className="w-8 h-8 rounded-lg bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center font-bold text-sm">
                 👤
@@ -480,7 +480,7 @@ export default function AdminProfile() {
           </div>
 
           {/* Card 3: Ubah Kata Sandi */}
-          <div className="bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
+          <div className="admin-panel bg-white border border-[#E6E6EA] rounded-2xl p-5 sm:p-6 shadow-sm flex flex-col gap-4">
             <div className="flex items-center gap-2 border-b border-[#ECECF0] pb-3">
               <span className="w-8 h-8 rounded-lg bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center font-bold text-sm">
                 🔒

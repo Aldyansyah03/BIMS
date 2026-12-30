@@ -182,7 +182,7 @@ export default function StudentProfile() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
+      <div className="student-width py-7 pb-16">
 
         {/* ── Page header ── */}
         <div className="mb-6">

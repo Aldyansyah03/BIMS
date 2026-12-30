@@ -50,15 +50,6 @@ const TEXT = {
   },
 }
 
-const CLASS_COLORS = [
-  { bg: '#1565C0', light: '#E8F0FE' },
-  { bg: '#E65100', light: '#FFF3E0' },
-  { bg: '#1B5E20', light: '#E8F5E9' },
-  { bg: '#4A148C', light: '#F3E5F5' },
-  { bg: '#880E4F', light: '#FCE4EC' },
-  { bg: '#006064', light: '#E0F7FA' },
-]
-
 const SUBJECT_ICONS = {
   math:    'M12 2a10 10 0 1 0 0 20A10 10 0 0 0 12 2z M8 12h8 M12 8v8',
   physics: 'M12 2L2 7l10 5 10-5-10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
@@ -156,8 +147,7 @@ export default function StudentHome() {
   const schedule  = Array.isArray(scheduleRaw)  ? scheduleRaw  : []
   const liveSessions = Array.isArray(liveRaw?.sessions) ? liveRaw.sessions : []
   const [selectedClassId, setSelectedClassId] = useState('')
-  const activeSidebarClass = classes.find((c) => String(c.id) === String(selectedClassId)) ?? classes[0] ?? null
-  const sidebarSubjects = Array.isArray(activeSidebarClass?.subjects) ? activeSidebarClass.subjects : []
+  const visibleClasses = selectedClassId ? classes.filter(c => String(c.id) === selectedClassId) : classes
 
   const openExam   = exams.find((e) => e.status === 'open')
   const bimbelName = user?.tenant?.name ?? 'BIMS'
@@ -165,7 +155,7 @@ export default function StudentHome() {
 
   return (
     <StudentLayout lang={lang} setLang={setLang}>
-      <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-7 pb-16">
+      <div className="student-width student-home py-5 pb-16">
 
         {/* ── Hero greeting card ── */}
         <div className="mb-6 rounded-2xl overflow-hidden relative bg-gradient-to-br from-[#1565C0] to-[#1E3A8A] shadow-[0_4px_24px_rgba(21,101,192,.18)]">
@@ -248,10 +238,7 @@ export default function StudentHome() {
           </div>
         )}
 
-        {/* ── Main 2-column grid ── */}
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_320px] gap-5 items-start">
-
-          {/* ══ LEFT ══ */}
+        <div className="student-grid">
           <div className="flex flex-col gap-5 min-w-0">
 
             {/* Online Classes (Zoom) quick card */}
@@ -313,22 +300,36 @@ export default function StudentHome() {
               </section>
             )}
 
-            {/* My Classes */}
-            <section>
-              <div className="flex items-center justify-between mb-3">
+            <section className="student-courses">
+              <div className="flex flex-wrap items-center gap-3">
                 <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.myClasses}</h2>
+                <div className="ml-auto flex items-center gap-3 min-w-0">
+              {classes.length > 1 && (
+                  <select
+                    aria-label={lang === 'id' ? 'Pilih kelas' : 'Select class'}
+                    value={selectedClassId}
+                    onChange={(e) => setSelectedClassId(e.target.value)}
+                    className="max-w-36 h-9 rounded-lg border border-[#D1D5DB] bg-[#F8FAFC] px-3 text-xs font-bold text-[#111827] cursor-pointer focus:outline-none focus:border-[#1565C0]"
+                  >
+                    <option value="">{lang === 'id' ? 'Semua kelas' : 'All classes'}</option>
+                    {classes.map((c) => (
+                      <option key={c.id} value={c.id}>{c.name}</option>
+                    ))}
+                  </select>
+              )}
                 <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
                   {t.viewAll} →
                 </Link>
+                </div>
               </div>
               {classesLoading ? (
                 <Spinner />
               ) : classes.length === 0 ? (
                 <Empty text={t.noClass} />
               ) : (
-                <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,175px),1fr))] gap-3">
+                <div className="student-course-grid">
                   {(() => {
-                    const cards = classes.flatMap((c) => {
+                    const cards = visibleClasses.flatMap((c) => {
                       const subs = Array.isArray(c.subjects) ? c.subjects : []
                       if (subs.length > 0) {
                         return subs.map((s) => ({
@@ -350,42 +351,70 @@ export default function StudentHome() {
                       }]
                     })
 
-                    return cards.slice(0, 6).map((item, idx) => {
-                      const { bg, light } = CLASS_COLORS[idx % CLASS_COLORS.length]
-                      return (
-                        <Link
-                          key={item.key}
-                          to={item.to}
-                          className="bg-white rounded-2xl border border-[#E5E7EB] p-4 flex flex-col gap-2.5 no-underline text-inherit hover:shadow-md hover:border-[#C7D2FE] transition-all"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="w-10 h-10 rounded-xl flex items-center justify-center flex-none" style={{ background: light }}>
-                              <svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true">
-                                <path d={getSubjectIcon(item.title)} fill="none" stroke={bg} strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                              </svg>
-                            </span>
-                            {item.subtitle && (
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#F3F4F6] text-[#4B5563] truncate">
-                                {item.subtitle}
-                              </span>
-                            )}
+                    return cards.slice(0, 6).map((item) => (
+                      <Link key={item.key} to={item.to} className="student-course">
+                        <span className="course-symbol" aria-hidden="true">
+                          <svg width="24" height="24" viewBox="0 0 24 24"><path d={getSubjectIcon(item.title)} stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                        </span>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <strong className="text-base [overflow-wrap:anywhere]">{item.title}</strong>
+                            {item.subtitle && <span className="rounded-md bg-slate-100 px-2 py-1 text-xs font-semibold text-slate-600">{item.subtitle}</span>}
                           </div>
-                          <div>
-                            <p className="m-0 font-extrabold text-[14px] text-[#111827] leading-snug truncate">{item.title}</p>
-                            <p className="m-0 text-[12px] text-[#6B7280] mt-0.5 truncate">{item.meta}</p>
-                          </div>
-                          <span className="text-[12px] font-bold" style={{ color: bg }}>
-                            {item.matCount} {t.materials}
-                          </span>
-                        </Link>
-                      )
-                    })
+                          <p className="mt-1 text-[13px] text-slate-600 [overflow-wrap:anywhere]">{item.meta}</p>
+                        </div>
+                        <span className="course-count">{item.matCount} {t.materials} <span aria-hidden="true">&rarr;</span></span>
+                      </Link>
+                    ))
                   })()}
                 </div>
               )}
             </section>
 
-            {/* Moodle-style Timeline */}
+            {/* New Materials */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
+                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.newMat}</h2>
+                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
+                  {t.viewAll} →
+                </Link>
+              </div>
+              {matsLoading ? (
+                <div className="px-5"><Spinner /></div>
+              ) : materials.length === 0 ? (
+                <div className="px-5"><Empty text={t.noMat} /></div>
+              ) : (
+                materials.slice(0, 5).map((m, idx) => {
+                  const kind    = (m.type ?? m.kind ?? '').toUpperCase()
+                  const isPDF   = kind === 'PDF'
+                  const isVideo = kind === 'VIDEO'
+                  const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
+                  return (
+                    <div key={m.id}>
+                      {idx > 0 && <Divider />}
+                      <button
+                        type="button"
+                        onClick={() => openProtectedMaterial(m).catch(() => {})}
+                        className="w-full text-left flex items-center gap-3 px-5 py-3.5 bg-transparent border-0 cursor-pointer text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
+                      >
+                        <span className={`flex-none w-11 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
+                          isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
+                        }`}>{label}</span>
+                        <div className="flex-1 min-w-0">
+                          <p className="m-0 font-semibold text-[14px] text-[#111827] truncate">{m.title}</p>
+                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                            {[m.subject, m.created_at && fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
+                          </p>
+                        </div>
+                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
+                          <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      </button>
+                    </div>
+                  )
+                })
+              )}
+            </section>
             <StudentTimeline
               exams={exams}
               loading={examsLoading}
@@ -402,6 +431,46 @@ export default function StudentHome() {
                 })
               }}
             />
+
+          </div>
+          <div className="flex flex-col gap-5">
+
+            {/* Today's Schedule */}
+            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
+              <div className="px-5 py-4 border-b border-[#F3F4F6]">
+                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.today}</h2>
+              </div>
+              <div className="px-5 py-1">
+                {schedLoading ? (
+                  <Spinner />
+                ) : schedule.length === 0 ? (
+                  <Empty text={t.noSchedule} />
+                ) : (
+                  schedule.map((s, idx) => {
+                    const timeStr = s.start_time && s.end_time
+                      ? `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`
+                      : s.time ?? '—'
+                    const isExam = s.type === 'exam'
+                    return (
+                      <div key={s.id ?? timeStr}>
+                        {idx > 0 && <Divider />}
+                        <div className="flex gap-3 py-3">
+                          <span className="font-mono text-[12px] font-semibold text-[#1565C0] w-[86px] flex-none leading-tight pt-0.5">
+                            {timeStr}
+                          </span>
+                          <div>
+                            <p className="m-0 font-bold text-[14px] text-[#111827]">{s.subject ?? s.title ?? '—'}</p>
+                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
+                              {isExam ? t.cbt : s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
+                            </p>
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })
+                )}
+              </div>
+            </section>
 
             {/* My Exams */}
             <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
@@ -523,146 +592,6 @@ export default function StudentHome() {
               })()}
             </section>
 
-            {/* New Materials */}
-            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
-                <h2 className="m-0 text-[16px] font-extrabold text-[#111827]">{t.newMat}</h2>
-                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline">
-                  {t.viewAll} →
-                </Link>
-              </div>
-              {matsLoading ? (
-                <div className="px-5"><Spinner /></div>
-              ) : materials.length === 0 ? (
-                <div className="px-5"><Empty text={t.noMat} /></div>
-              ) : (
-                materials.slice(0, 5).map((m, idx) => {
-                  const kind    = (m.type ?? m.kind ?? '').toUpperCase()
-                  const isPDF   = kind === 'PDF'
-                  const isVideo = kind === 'VIDEO'
-                  const label   = isPDF ? 'PDF' : isVideo ? 'Video' : kind || '—'
-                  return (
-                    <div key={m.id}>
-                      {idx > 0 && <Divider />}
-                      <button
-                        type="button"
-                        onClick={() => openProtectedMaterial(m).catch(() => {})}
-                        className="w-full text-left flex items-center gap-3 px-5 py-3.5 bg-transparent border-0 cursor-pointer text-[#1F2937] hover:bg-[#F9FAFB] transition-colors"
-                      >
-                        <span className={`flex-none w-11 text-center font-mono text-[11px] font-bold py-1 rounded-md ${
-                          isPDF ? 'bg-[#FEE2E2] text-[#991B1B]' : isVideo ? 'bg-[#DBEAFE] text-[#1D4ED8]' : 'bg-[#F3F4F6] text-[#374151]'
-                        }`}>{label}</span>
-                        <div className="flex-1 min-w-0">
-                          <p className="m-0 font-semibold text-[14px] text-[#111827] truncate">{m.title}</p>
-                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
-                            {[m.subject, m.created_at && fmtDate(m.created_at, lang)].filter(Boolean).join(' · ')}
-                          </p>
-                        </div>
-                        <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-[#D1D5DB]">
-                          <path d="M9 18l6-6-6-6" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      </button>
-                    </div>
-                  )
-                })
-              )}
-            </section>
-          </div>
-
-          {/* ══ RIGHT SIDEBAR ══ */}
-          <div className="flex flex-col gap-5">
-
-            {/* Today's Schedule */}
-            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F3F4F6]">
-                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.today}</h2>
-              </div>
-              <div className="px-5 py-1">
-                {schedLoading ? (
-                  <Spinner />
-                ) : schedule.length === 0 ? (
-                  <Empty text={t.noSchedule} />
-                ) : (
-                  schedule.map((s, idx) => {
-                    const timeStr = s.start_time && s.end_time
-                      ? `${fmtTime(s.start_time)}–${fmtTime(s.end_time)}`
-                      : s.time ?? '—'
-                    const isExam = s.type === 'exam'
-                    return (
-                      <div key={s.id ?? timeStr}>
-                        {idx > 0 && <Divider />}
-                        <div className="flex gap-3 py-3">
-                          <span className="font-mono text-[12px] font-semibold text-[#1565C0] w-[86px] flex-none leading-tight pt-0.5">
-                            {timeStr}
-                          </span>
-                          <div>
-                            <p className="m-0 font-bold text-[14px] text-[#111827]">{s.subject ?? s.title ?? '—'}</p>
-                            <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5">
-                              {isExam ? t.cbt : s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-                    )
-                  })
-                )}
-              </div>
-            </section>
-
-            {/* Daftar Mata Pelajaran */}
-            <section className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden">
-              <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
-                <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">
-                  {lang === 'id' ? 'Daftar Mata Pelajaran' : 'Subjects'}
-                </h2>
-                <Link to="/student/classes" className="text-[13px] font-semibold text-[#1565C0] no-underline hover:underline flex-none">
-                  {t.viewAll} →
-                </Link>
-              </div>
-              {classes.length > 1 && (
-                <div className="px-5 pt-3 pb-1">
-                  <select
-                    aria-label={lang === 'id' ? 'Pilih kelas' : 'Select class'}
-                    value={activeSidebarClass?.id ?? ''}
-                    onChange={(e) => setSelectedClassId(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[#D1D5DB] bg-[#F8FAFC] px-3 text-xs font-bold text-[#111827] cursor-pointer focus:outline-none focus:border-[#1565C0]"
-                  >
-                    {classes.map((c) => (
-                      <option key={c.id} value={c.id}>{c.name}</option>
-                    ))}
-                  </select>
-                </div>
-              )}
-              <div className="px-5 py-1">
-                {classesLoading ? (
-                  <Spinner />
-                ) : sidebarSubjects.length === 0 ? (
-                  <Empty text={lang === 'id' ? 'Belum ada mata pelajaran.' : 'No subjects yet.'} />
-                ) : (
-                  sidebarSubjects.map((s, idx) => (
-                    <div key={s.cs_id}>
-                      {idx > 0 && <Divider />}
-                      <Link
-                        to={`/student/course?cs_id=${s.cs_id}`}
-                        className="flex items-center justify-between gap-3 py-3 no-underline text-[#1F2937] hover:opacity-80 transition-opacity"
-                      >
-                        <div className="flex-1 min-w-0">
-                          <p className="m-0 font-bold text-[13px] text-[#111827] truncate">
-                            {s.subject_name}
-                          </p>
-                          <p className="m-0 text-[12px] text-[#9CA3AF] mt-0.5 truncate">
-                            {s.tutor_name ? `Tutor: ${s.tutor_name}` : '—'}
-                          </p>
-                        </div>
-                        <span className="text-[11px] font-bold px-2 py-0.5 rounded-md bg-[#EEF4FF] text-[#1565C0] flex-none">
-                          {s.material_count ?? 0} {t.materials}
-                        </span>
-                      </Link>
-                    </div>
-                  ))
-                )}
-              </div>
-            </section>
           </div>
         </div>
       </div>

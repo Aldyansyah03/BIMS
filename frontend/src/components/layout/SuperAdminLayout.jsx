@@ -43,7 +43,7 @@ export default function SuperAdminLayout({ children, lang, setLang }) {
         <div className="bg-white border border-[#E6E6EA] rounded-2xl shadow-[0_4px_24px_rgba(13,71,161,0.06)] px-3 sm:px-5 py-2.5 flex items-center gap-2 sm:gap-4">
           {/* Logo */}
           <Link to="/super-admin" className="flex items-center no-underline flex-none group">
-            <img src="/logo.png" alt="BIMS" className="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105" />
+            <img src="/bims.svg" alt="BIMS" className="h-8 sm:h-9 w-auto object-contain transition-transform group-hover:scale-105" />
           </Link>
 
           <span className="hidden sm:block w-px h-6 bg-[#E6E6EA] flex-none" aria-hidden="true" />

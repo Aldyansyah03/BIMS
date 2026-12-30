@@ -132,7 +132,7 @@ function ClassList({ classes, loading, selId, onSelect, onCreate, onEdit, onDele
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+    <div className="admin-panel bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
       <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between gap-2">
         <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.title}</h2>
         <button type="button" onClick={openNew}
@@ -232,14 +232,14 @@ function SubjectPanel({ classroomId, selSubjectId, onSelectSubject, subjects, su
 
   if (!classroomId) {
     return (
-      <div className="bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
+      <div className="admin-panel bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
         <p className="text-[13px] text-[#9CA3AF] text-center">{t.pickClass}</p>
       </div>
     )
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+    <div className="admin-panel bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
       <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
         <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.subjectsTitle}</h2>
         <button type="button" onClick={() => { setShowForm(v => !v); setErr('') }}
@@ -396,14 +396,14 @@ function StudentPanel({ csId, students, studentsLoading, onAddStudents, onRemove
 
   if (!csId) {
     return (
-      <div className="bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
+      <div className="admin-panel bg-white rounded-2xl border border-[#E5E7EB] h-full flex items-center justify-center p-6">
         <p className="text-[13px] text-[#9CA3AF] text-center">{t.pickSubject}</p>
       </div>
     )
   }
 
   return (
-    <div className="bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
+    <div className="admin-panel bg-white rounded-2xl border border-[#E5E7EB] overflow-hidden flex flex-col h-full">
       <div className="px-5 py-4 border-b border-[#F3F4F6] flex items-center justify-between">
         <h2 className="m-0 text-[15px] font-extrabold text-[#111827]">{t.studentsTitle}</h2>
         <button type="button" onClick={() => {
@@ -645,10 +645,10 @@ export default function AdminClasses() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 flex flex-col gap-5 h-full">
+      <div data-menu="classes" className="p-1 sm:p-3 xl:p-5 flex flex-col gap-5">
 
         {/* Page header */}
-        <div>
+        <div className="admin-banner">
           <h1 className="m-0 text-[24px] font-extrabold text-[#111827]">{t.title}</h1>
           <p className="m-0 text-[13px] text-[#6B7280] mt-1">
             {lang === 'id'
@@ -662,7 +662,7 @@ export default function AdminClasses() {
         <Alert type="success" msg={globalMsg} onClose={() => setGlobalMsg('')} />
 
         {/* Three-panel layout */}
-        <div className="grid grid-cols-1 lg:grid-cols-[260px_280px_1fr] gap-5" style={{ minHeight: '520px' }}>
+        <div className="grid grid-cols-1 admin-columns xl:grid-cols-[260px_280px_minmax(0,1fr)] gap-5" style={{ minHeight: '520px' }}>
 
           {/* Panel 1: Classes */}
           <ClassList

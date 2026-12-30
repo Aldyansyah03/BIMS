@@ -29,8 +29,8 @@ export function AuthProvider({ children }) {
     const bimbelName = user?.tenant?.name || user?.tenant_name || ''
     const rawLogo = user?.tenant?.logo || user?.tenant?.logo_url || ''
     const iconHref = (user && user.role !== 'super_admin' && rawLogo)
-      ? (getImageUrl(rawLogo) || '/logo_bims_ikon.png')
-      : '/logo_bims_ikon.png'
+      ? (getImageUrl(rawLogo) || '/favicon.svg')
+      : '/favicon.svg'
 
     if (user?.role === 'super_admin') {
       document.title = 'Super Admin — BIMS'

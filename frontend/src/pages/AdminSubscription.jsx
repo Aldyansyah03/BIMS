@@ -281,9 +281,9 @@ export default function AdminSubscription() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 flex flex-col gap-6">
+      <div data-menu="subscription" className="p-1 sm:p-3 xl:p-5 flex flex-col gap-6">
         {/* Header */}
-        <div className="flex flex-col gap-1">
+        <div className="admin-banner flex flex-col gap-1">
           <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
           <p className="m-0 text-sm text-[#5F6368]">{t.subtitle}</p>
         </div>
@@ -335,7 +335,7 @@ export default function AdminSubscription() {
             )}
 
             {/* Current plan & user quota */}
-            <section className="grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-5">
+            <section className="admin-plans grid grid-cols-1 lg:grid-cols-[1.4fr_1fr] gap-5">
               <div className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4 justify-between">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="flex flex-col gap-1.5">
@@ -406,7 +406,7 @@ export default function AdminSubscription() {
                   {t.emptyPlans}
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
                   {packages.map((pkg) => {
                     const isCurrent = currentPkgId
                       ? Number(pkg.id) === Number(currentPkgId)
@@ -433,7 +433,7 @@ export default function AdminSubscription() {
                     return (
                       <div
                         key={pkg.id}
-                        className={`bg-white rounded-[18px] p-5 sm:p-6 flex flex-col gap-4 border transition-all ${
+                        className={`admin-plan bg-white rounded-[18px] p-5 sm:p-6 flex flex-col gap-4 border transition-all ${
                           isCurrent
                             ? 'border-[#0D47A1] ring-2 ring-[#0D47A1]/10'
                             : 'border-[#E6E6EA] hover:border-[#BFDBFE]'

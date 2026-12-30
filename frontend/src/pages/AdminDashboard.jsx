@@ -11,16 +11,16 @@ import api from '../services/api'
 
 // ── Icon paths ────────────────────────────────────────────────────────────────
 const ICONS = {
-  students: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 7a4 4 0 1 0 0-8 4 4 0 0 0 0 8z',
-  tutors: 'M2 4h20 M4 4v11a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1V4 M12 16v4 M8 21h8',
-  classes: 'M12 2 2 7l10 5 10-5z M2 17l10 5 10-5 M2 12l10 5 10-5',
-  avg: 'M3 17l6-6 4 4 8-8 M14 7h7v7',
+  students: 'M2 8.5 12 4l10 4.5L12 13z M6 10.5V16q6 5 12 0v-5.5 M22 9v6',
+  tutors: 'M5 8V5q0-2 2-2h13q2 0 2 2v9q0 2-2 2h-5 M11 7h7 M14 11h4 M7 10a3 3 0 1 0 0 6 3 3 0 1 0 0-6 M2 21q0-3 5-3t5 3',
+  classes: 'M12 6Q8 3 2 4.5v14Q8 17 12 20q4-3 10-1.5v-14Q16 3 12 6v14 M5.5 9l3 .5 M5.5 13l3 .5 M15.5 9.5l3-.5 M15.5 13.5l3-.5',
+  avg: 'M9 4H6q-2 0-2 2v14q0 2 2 2h12q2 0 2-2V6q0-2-2-2h-3 M10 2h4q1 0 1 1v2q0 1-1 1h-4q-1 0-1-1V3q0-1 1-1z M8 13l3 3 5-6',
 }
 
 // Warna jadwal
 const SESSION_COLORS = {
   blue: 'bg-[#EEF4FF] text-[#0D47A1]',
-  yellow: 'bg-[#FCEFC9] text-[#6B4A00]',
+  yellow: 'bg-[#E1EFFF] text-[#244F87]',
   gray: 'bg-[#F3F6FA] text-[#1F2937]',
   green: 'bg-[#E6F4EA] text-[#1E6B3A]',
   red: 'bg-[#FDE7E5] text-[#8A1C12]',
@@ -223,6 +223,8 @@ export default function AdminDashboard() {
   const kpis = dash?.kpis ?? {}
   const weekDays = dash?.week?.days ?? []
   const perf = dash?.performance ?? []
+  const hasSessions = weekDays.some(day => day.sessions?.length)
+  const today = (new Date().getDay() + 6) % 7
   const weekRange = dash?.week?.range_label ?? ''
 
   const kpiCards = [
@@ -268,10 +270,10 @@ export default function AdminDashboard() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 flex flex-col gap-6">
+      <div data-menu="dashboard" className="p-1 sm:p-3 xl:p-5 flex flex-col gap-6">
 
         {/* ── Page header ───────────────────────────────────────────────── */}
-        <div className="flex flex-col gap-1">
+        <div className="admin-banner flex flex-col gap-1">
           <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
           <span className="text-sm text-[#5F6368]">
             {bimbelName} · {lang === 'id' ? 'Selamat datang kembali' : 'Welcome back'}
@@ -279,7 +281,7 @@ export default function AdminDashboard() {
         </div>
 
         {/* ── KPI cards — landing feature card style, clickable ──────────── */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
           {kpiCards.map((k) => {
             const KPI_LINKS = {
               students: `${baseAdmin}/users`,
@@ -292,17 +294,17 @@ export default function AdminDashboard() {
             const cardProps = href ? { to: href } : {}
             return (
               <CardEl
-                key={k.key}
+                key={k.key} data-stat={k.key}
                 {...cardProps}
                 className="bg-white border border-[#E6E6EA] rounded-[18px] p-5 flex flex-col gap-3 hover:shadow-[0_8px_24px_rgba(13,71,161,0.08)] hover:border-[#BFDBFE] transition-all no-underline text-[#1F2937] group"
               >
                 <span className="w-[46px] h-[46px] rounded-[12px] bg-[#EEF4FF] text-[#0D47A1] flex items-center justify-center flex-none group-hover:bg-[#DBEAFE] transition-all">
-                  <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true">
-                    <path d={ICONS[k.icon]} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  <svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true">
+                    <path d={ICONS[k.icon]} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
                   </svg>
                 </span>
                 <div className="flex flex-col gap-0.5">
-                  <span className="font-mono text-[30px] font-semibold leading-none">{k.value}</span>
+                  <span className="tabular-nums text-[28px] font-bold leading-none">{k.value}</span>
                   <div className="flex items-center gap-1.5">
                     <span className="text-[13px] font-medium text-[#5F6368]">{t.kpiLabels[k.key]}</span>
                     {KPI_LINKS[k.key] && (
@@ -317,7 +319,7 @@ export default function AdminDashboard() {
           })}
         </div>
 
-        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.6fr)_minmax(280px,1fr)] gap-5 items-start">
+        <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1.6fr)_minmax(382px,1fr)] xl:grid-rows-[auto_1fr] gap-5 items-start">
           {/* ── Weekly schedule ────────────────────────────────────────────── */}
           <section aria-labelledby="week-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -331,20 +333,21 @@ export default function AdminDashboard() {
               <div className="overflow-x-auto">
                 <div
                   className="grid gap-2.5 min-w-[560px]"
-                  style={{ gridTemplateColumns: `repeat(${weekDays.length}, minmax(100px, 1fr))` }}
+                  style={{ gridTemplateColumns: `repeat(${weekDays.length}, minmax(0, 1fr))` }}
                 >
-                  {weekDays.map((day) => (
+                  {weekDays.map((day, index) => (
                     <div key={day.label ?? day.date} className="flex flex-col gap-2">
-                      <span className="text-[13px] font-bold text-[#5F6368] pb-1.5 border-b-2 border-[#1F2937]">
+                      <span className="admin-day" aria-current={index === today ? 'date' : undefined}>
                         {day.label}
+                        <strong>{day.date?.split(' ')[0]}</strong>
                       </span>
                       {(day.sessions ?? []).length === 0 ? (
-                        <span className="text-[12px] text-[#C7C7CF] px-1">{t.noSession}</span>
+                        hasSessions && <span className="text-center text-slate-400">&mdash;</span>
                       ) : (
                         (day.sessions ?? []).map((s) => {
                           const colorCls = SESSION_COLORS[s.color ?? 'gray'] ?? SESSION_COLORS.gray
                           return (
-                            <div key={s.id ?? s.time_start} className={`flex flex-col gap-0.5 p-2.5 rounded-[10px] ${colorCls}`}>
+                            <div key={s.id ?? s.time_start} className={`flex flex-col gap-0.5 p-2 rounded-[10px] [overflow-wrap:anywhere] ${colorCls}`}>
                               <span className="font-mono text-[11px] font-semibold">
                                 {fmtT(s.time_start)}–{fmtT(s.time_end)}
                               </span>
@@ -362,10 +365,13 @@ export default function AdminDashboard() {
                 </div>
               </div>
             )}
+            {weekDays.length > 0 && !hasSessions && (
+              <p className="rounded-xl border border-dashed border-slate-200 p-4 text-center text-sm text-slate-500">{t.noSession}</p>
+            )}
           </section>
 
           {/* ── Add session form ─────────────────────────────────────────────── */}
-          <section aria-labelledby="add-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
+          <section aria-labelledby="add-h" className="@container xl:col-start-2 xl:row-span-2 min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] p-5 sm:p-6 flex flex-col gap-3.5">
             <h2 id="add-h" className="m-0 text-[19px] font-extrabold">{t.addTitle}</h2>
 
             {/* Class */}
@@ -417,7 +423,7 @@ export default function AdminDashboard() {
             </div>
 
             {/* Day, Start, End */}
-            <div className="grid grid-cols-3 gap-2.5">
+            <div className="grid grid-cols-2 @min-[390px]:grid-cols-3 gap-2.5 [&>div]:min-w-0 [&>div:first-child]:col-span-2 @min-[390px]:[&>div:first-child]:col-span-1">
               <div className="flex flex-col gap-1.5">
                 <label className="text-[13px] font-bold" htmlFor="sess-day">{t.fDay}</label>
                 <select
@@ -490,10 +496,9 @@ export default function AdminDashboard() {
               {saveState === 'saving' ? t.saving : t.saveBtn}
             </button>
           </section>
-        </div>
 
         {/* ── Performance table ─────────────────────────────────────────────── */}
-        <section aria-labelledby="perf-h" className="bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
+        <section aria-labelledby="perf-h" className="min-w-0 w-full bg-white border border-[#E6E6EA] rounded-[18px] overflow-hidden">
           <div className="px-4 sm:px-6 py-4 sm:py-5 flex flex-wrap items-center justify-between gap-3 border-b border-[#ECECF0]">
             <h2 id="perf-h" className="m-0 text-[19px] font-extrabold flex-1">{t.perfTitle}</h2>
             <button
@@ -548,6 +553,7 @@ export default function AdminDashboard() {
             </div>
           )}
         </section>
+        </div>
       </div>  {/* end p-6 wrapper */}
 
       {/* ========== MODAL SAMBUTAN PENDAFTARAN SELESAI (1 KALI TAMPIL) ========== */}

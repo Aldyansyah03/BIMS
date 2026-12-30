@@ -249,10 +249,10 @@ export default function AdminUsers() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 flex flex-col gap-6">
+      <div data-menu="users" className="p-1 sm:p-3 xl:p-5 flex flex-col gap-6">
 
         {/* ── Page header ───────────────────────────────────────────────── */}
-        <div className="flex flex-wrap items-center justify-between gap-4">
+        <div className="admin-banner flex flex-wrap items-center justify-between gap-4">
           <div className="flex flex-col gap-1">
             <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">{t.title}</h1>
             <span className="text-sm text-[#5F6368]">{t.subtitle}</span>
@@ -270,16 +270,16 @@ export default function AdminUsers() {
         </div>
 
         {/* ── Tabs ──────────────────────────────────────────────────────── */}
-        <div className="flex gap-1 border-b border-[#E6E6EA]">
+        <div className="inline-flex self-start gap-1 p-1 rounded-xl bg-[#e4ebf4]">
           {(['tutor', 'student']).map((role) => (
             <button
               key={role}
               type="button"
               onClick={() => { setTab(role); setShowForm(false); resetForm(); setFormSuccess('') }}
-              className={`h-11 px-5 border-0 border-b-[3px] bg-transparent font-['Plus_Jakarta_Sans',sans-serif] text-[15px] cursor-pointer transition mb-[-1px] ${
+              className={`h-9 px-5 border-0 rounded-lg font-['Plus_Jakarta_Sans',sans-serif] text-[15px] cursor-pointer transition mb-[-1px] ${
                 tab === role
-                  ? 'border-[#0D47A1] text-[#1F2937] font-extrabold'
-                  : 'border-transparent text-[#5F6368] font-semibold hover:text-[#1F2937]'
+                  ? 'bg-white shadow-sm text-[#2255a0] font-bold'
+                  : 'bg-transparent text-[#5F6368] font-semibold hover:text-[#1F2937]'
               }`}
             >
               {role === 'tutor' ? t.tabTutor : t.tabStudent}

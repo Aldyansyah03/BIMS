@@ -194,10 +194,10 @@ export default function Invoices() {
 
   return (
     <AdminLayout lang={lang} setLang={setLang}>
-      <div className="p-4 sm:p-6 flex flex-col gap-6">
+      <div data-menu="invoices" className="p-1 sm:p-3 xl:p-5 flex flex-col gap-6">
 
         {/* Header */}
-        <div className="flex flex-col gap-1">
+        <div className="admin-banner flex flex-col gap-1">
           <h1 className="m-0 text-[24px] sm:text-[28px] font-extrabold tracking-[-0.02em]">
             {t.title}
           </h1>
@@ -221,16 +221,27 @@ export default function Invoices() {
         )}
 
         {/* Summary cards */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(170px,1fr))] gap-4">
+        <div className="admin-bills grid grid-cols-2 xl:grid-cols-4 gap-3">
           {[
-            { label: t.totalInv, value: stats.total,                    color: 'text-[#1F2937]', bg: 'bg-white' },
-            { label: t.paid,     value: stats.paid,                     color: 'text-[#1E6B3A]', bg: 'bg-[#E6F4EA]' },
-            { label: t.unpaid,   value: stats.unpaid,                   color: 'text-[#8A1C12]', bg: 'bg-[#FDE7E5]' },
-            { label: t.totalAmt, value: formatAmount(stats.totalAmount), color: 'text-[#0D47A1]', bg: 'bg-[#EEF4FF]' },
+            { label: t.totalInv, value: stats.total, bg: 'bg-white',
+              icon: 'M5 22V2l3 2 4-2 4 2 3-2v20l-3-2-4 2-4-2z M9 9h6 M9 14h4' },
+            { label: t.paid, value: stats.paid, bg: 'bg-[#E6F4EA]',
+              icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M7.5 12l3 3 6-6' },
+            { label: t.unpaid, value: stats.unpaid, bg: 'bg-[#FDE7E5]',
+              icon: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M12 6v6l4 2' },
+            { label: t.totalAmt, value: formatAmount(stats.totalAmount), bg: 'bg-[#EEF4FF]',
+              icon: 'M20 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0 0 4h15a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5 M22 11h-5a3 3 0 0 0 0 6h5 M17 14h.1' },
           ].map((s) => (
             <div key={s.label} className={`${s.bg} border border-[#E6E6EA] rounded-[18px] p-5 flex flex-col gap-2 hover:shadow-[0_8px_24px_rgba(13,71,161,0.08)] hover:border-[#BFDBFE] transition-all`}>
-              <span className="text-[12px] font-semibold text-[#5F6368] uppercase tracking-wide">{s.label}</span>
-              <span className={`font-mono text-[26px] font-semibold ${s.color}`}>{s.value}</span>
+              <span className="bill-icon" aria-hidden="true">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+                  <path d={s.icon} />
+                </svg>
+              </span>
+              <div className="min-w-0 flex flex-col gap-1">
+                <span className="bill-value tabular-nums text-[28px] leading-none font-bold text-[#1F2937]">{s.value}</span>
+                <span className="text-[13px] font-medium text-[#5F6368]">{s.label}</span>
+              </div>
             </div>
           ))}
         </div>

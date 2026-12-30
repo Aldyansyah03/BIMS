@@ -1,0 +1,123 @@
+.admin-space.tutor-space { display: flex; flex-direction: column }
+.tutor-space > .tutor-bar {
+  padding: 0;
+  background: white;
+  border-bottom: 1px solid #dfe7f1;
+}
+
+.tutor-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 1500px;
+  margin: auto;
+  min-height: 68px;
+  padding: 8px clamp(14px,2vw,32px);
+  gap: 12px;
+}
+.tutor-tools { display: flex; align-items: center; gap: 12px }
+.classroom-card {
+  background: white;
+  border-radius: 18px;
+  border: 1px solid #dce6f3;
+  box-shadow: 0 4px 14px #243d6008;
+  overflow: hidden;
+}
+.classroom-cover {
+  background: radial-gradient(circle at 70% 175%,transparent 145px,#ffffff70 146px 165px,transparent 166px),
+    linear-gradient(110deg,#f4f9ff,#dfedff);
+  padding: clamp(18px,2.2vw,32px);
+}
+.classroom-cover h1 { color: #1b3962; overflow-wrap: anywhere }
+.classroom-cover select { height: 40px; max-width: min(45vw,230px) }
+.classroom-live {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 16px;
+  height: 40px;
+  background: #245798;
+  color: white;
+  font-size: 14px;
+  font-weight: 700;
+  border-radius: 10px;
+  text-decoration: none;
+}
+.classroom-live:hover { background: #174779 }
+.tutor-space [role="tablist"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  border: 0;
+  border-top: 1px solid #dae6f5;
+  border-radius: 0;
+  padding: 0 14px;
+}
+.tutor-space [role="tab"] {
+  flex: none;
+  white-space: nowrap;
+  height: 52px;
+  font-size: 14px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  padding-top: 3px;
+}
+.tutor-space [role="tab"][aria-selected="true"] {
+  color: #174e9b;
+  background: white;
+  border-color: #3264ae;
+  box-shadow: none;
+}
+.tutor-space [role="tab"][aria-selected="true"] span:last-child:not(:only-of-type) {
+  background: #e5efff;
+  color: #264f94;
+}
+@media (max-width: 639px) {
+  .tutor-tools { gap: 4px }
+  .tutor-bar-inner img { width: 32px }
+  .tutor-bar-inner > a { gap: 6px }
+  .tutor-space [role="tablist"] { padding-inline: 4px }
+}
+@media (max-width: 420px) {
+  .tutor-tools > div:nth-child(2) { display: none }
+}
+.tutor-space [data-menu="live"] h1::before { display: none }
+.tutor-space .material-row:hover { background: #f8fbff }
+.tutor-space section[aria-labelledby="list-h"] { container-type: inline-size }
+.material-row {
+  grid-template-columns: 56px minmax(0,1fr) 110px auto auto 36px;
+  grid-template-areas: "type title week edit open delete";
+}
+.material-row > span { grid-area: type }
+.material-row > div { grid-area: title; overflow-wrap: anywhere }
+.material-row > select { grid-area: week; width: 100% }
+.material-row > button:nth-of-type(1) { grid-area: edit }
+.material-row > button:nth-of-type(2) { grid-area: open; justify-content: center }
+.material-row > button:last-child { grid-area: delete; width: 36px; height: 36px }
+.material-edit input { flex-basis: 100% }
+.tutor-space section[aria-labelledby="st-h"] > div:first-child select {
+  max-width: min(100%, 280px);
+}
+@container (width < 680px) {
+  .tutor-space .material-row {
+    grid-template-columns: 56px minmax(0,1fr) auto auto 36px;
+    grid-template-areas:
+      "type title title title title"
+      "week week edit open delete";
+    gap: 10px;
+  }
+}
+@container (width < 340px) {
+  .tutor-space .material-row {
+    grid-template-columns: 56px 1fr 1fr 36px;
+    grid-template-areas:
+      "type title title title"
+      "week week week week"
+      "edit edit open delete";
+  }
+}
+@media (max-width: 639px) {
+  .tutor-space .material-row { gap: 8px; padding: 14px 12px }
+  .tutor-space .material-row button { padding-inline: 8px }
+  .tutor-space [role="tab"] { padding-inline: 12px }
+}

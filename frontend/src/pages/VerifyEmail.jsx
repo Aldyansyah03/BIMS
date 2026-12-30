@@ -176,7 +176,7 @@ export default function VerifyEmail() {
         {/* Header Logo */}
         <div className="flex items-center justify-between gap-3 mb-6">
           <Link to="/" className="flex items-center no-underline flex-none">
-            <img src="/logo.png" alt="BIMS" className="h-9 sm:h-10 w-auto object-contain" />
+            <img src="/bims.svg" alt="BIMS" className="h-9 sm:h-10 w-auto object-contain" />
           </Link>
           <div className="flex items-center gap-3">
             <div role="group" aria-label="Language / Bahasa" className="flex gap-0.5 p-[3px] border border-[#E6E6EA] rounded-full items-center bg-white">

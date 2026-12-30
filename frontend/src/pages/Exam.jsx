@@ -179,7 +179,7 @@ export default function Exam() {
       {/* Header */}
       <header className="bg-[#0D47A1] text-white sticky top-0 z-40">
         <div className="px-4 sm:px-6 py-2.5 sm:py-3 flex flex-wrap items-center gap-2.5 sm:gap-3 sm:gap-x-6">
-          <img src="/logo.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain brightness-0 invert flex-none" />
+          <img src="/bims.svg" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain bg-white rounded-lg px-2 py-1 flex-none" />
 
           <div className="flex flex-col gap-0.5 flex-1 min-w-[140px] sm:min-w-[200px]">
             <span className="font-extrabold text-[15px] sm:text-[17px] truncate">{examMeta?.title ?? '—'}</span>

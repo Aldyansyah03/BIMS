@@ -29,7 +29,7 @@ const esc = (val) =>
     .replace(/'/g, '&#39;')
 
 function buildPrintHtml(data) {
-  const logoUrl = typeof window !== 'undefined' ? `${window.location.origin}/logo.png` : '/logo.png'
+  const logoUrl = typeof window !== 'undefined' ? `${window.location.origin}/logo_bims_lengkap.png` : '/logo_bims_lengkap.png'
   const isPaid = data.isPaid
 
   return `<!doctype html>
@@ -65,7 +65,7 @@ function buildPrintHtml(data) {
       border-bottom: 1px solid #93C5FD;
     }
     .kop-left { display: flex; align-items: center; gap: 14px; }
-    .kop-logo { height: 52px; width: auto; object-fit: contain; }
+    .kop-logo { height: 42px; width: auto; object-fit: contain; }
     .kop-org h1 { margin: 0; font-size: 18px; font-weight: 800; color: #0D47A1; letter-spacing: -0.02em; }
     .kop-org p { margin: 2px 0 0; font-size: 11.5px; color: #4B5563; }
     .kop-right { text-align: right; font-size: 11px; color: #4B5563; }
@@ -452,7 +452,7 @@ export default function InvoicePrintModal({ invoice, user, lang = 'id', onClose 
             {/* Kop Surat BIMS */}
             <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b-[3px] border-[#0D47A1]">
               <div className="flex items-center gap-3.5">
-                <img src="/logo.png" alt="BIMS" className="h-11 sm:h-12 w-auto object-contain flex-none" />
+                <img src="/logo_bims_lengkap.png" alt="BIMS" className="h-8 sm:h-10 w-auto object-contain flex-none" />
                 <div>
                   <div className="text-[16px] sm:text-[18px] font-extrabold text-[#0D47A1] leading-tight">
                     BIMS — Bimbel Management System

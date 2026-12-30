@@ -1,3 +1,4 @@
+import './student.css'
 import { useState, useRef, useEffect } from 'react'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../../hooks/useAuth'
@@ -61,22 +62,20 @@ export default function StudentLayout({ children, lang, setLang }) {
   const menuItems  = DROP_MENU[lang]
 
   return (
-    <div className="min-h-screen bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col">
+    <div className="student-space min-h-dvh bg-[#F3F6FA] font-['Plus_Jakarta_Sans',system-ui,sans-serif] text-[#1F2937] flex flex-col">
 
       {/* ── Navbar ── */}
       <header className="sticky top-0 z-40 bg-white border-b border-[#E5E7EB]">
-        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-[60px] flex items-center gap-3">
+        <div className="student-width h-[64px] flex items-center gap-3">
 
           {/* Logo bimbel */}
           <Link to="/student" className="flex items-center gap-2.5 no-underline flex-none mr-1 sm:mr-3">
             {tenantLogo ? (
               <img src={tenantLogo} alt={tenantName}
                 className="h-9 w-auto max-w-[110px] sm:max-w-[130px] object-contain rounded-lg"
-                onError={(e) => { e.currentTarget.style.display = 'none' }} />
+                onError={(e) => { if (e.currentTarget.getAttribute('src') !== '/favicon.svg') e.currentTarget.src = '/favicon.svg' }} />
             ) : (
-              <span className="h-9 w-9 rounded-lg bg-[#1565C0] text-white font-extrabold text-[15px] flex items-center justify-center flex-none">
-                {tenantName.slice(0, 2).toUpperCase()}
-              </span>
+              <img src="/favicon.svg" alt="BIMS" className="size-9" />
             )}
             <span className="font-extrabold text-[15px] text-[#111827] hidden sm:block truncate max-w-[120px]">
               {tenantName}
@@ -84,13 +83,13 @@ export default function StudentLayout({ children, lang, setLang }) {
           </Link>
 
           {/* Desktop Nav links */}
-          <nav aria-label="Student" className="hidden md:flex items-center gap-0.5 flex-1">
+          <nav aria-label="Student" className="hidden lg:flex items-center gap-0.5 flex-1">
             {navItems.map((item) => {
               const active = item.matchExact
                 ? location.pathname === item.href
                 : location.pathname.startsWith(item.href)
               return (
-                <Link key={item.label} to={item.href}
+                <Link key={item.label} to={item.href} aria-current={active ? 'page' : undefined}
                   className={`flex items-center gap-1.5 h-9 px-3 rounded-lg no-underline text-[14px] font-semibold transition-colors ${
                     active ? 'bg-[#EEF4FF] text-[#1565C0]' : 'text-[#6B7280] hover:text-[#1F2937] hover:bg-[#F3F6FA]'
                   }`}
@@ -104,7 +103,7 @@ export default function StudentLayout({ children, lang, setLang }) {
             })}
           </nav>
 
-          <div className="flex-1 md:hidden" />
+          <div className="flex-1 lg:hidden" />
 
           {/* Right: lang toggle + avatar dropdown */}
           <div className="flex items-center gap-2 flex-none">
@@ -156,7 +155,7 @@ export default function StudentLayout({ children, lang, setLang }) {
                     {menuItems.map((item) => {
                       const active = location.pathname === item.href
                       return (
-                        <Link key={item.href} to={item.href}
+                        <Link key={item.href} to={item.href} aria-current={active ? 'page' : undefined}
                           className={`flex items-center gap-3 px-4 py-2.5 no-underline text-[13.5px] font-medium transition-colors ${
                             active ? 'bg-[#EEF4FF] text-[#1565C0]' : 'text-[#374151] hover:bg-[#F9FAFB]'
                           }`}
@@ -190,13 +189,13 @@ export default function StudentLayout({ children, lang, setLang }) {
         </div>
 
         {/* Mobile Nav strip */}
-        <nav aria-label="Student Mobile" className="md:hidden border-t border-[#F3F4F6] px-3 py-1.5 flex items-center gap-1 overflow-x-auto bg-white">
+        <nav aria-label="Student Mobile" className="lg:hidden border-t border-[#F3F4F6] px-3 py-1.5 flex items-center gap-1 overflow-x-auto bg-white">
           {navItems.map((item) => {
             const active = item.matchExact
               ? location.pathname === item.href
               : location.pathname.startsWith(item.href)
             return (
-              <Link key={item.label} to={item.href}
+              <Link key={item.label} to={item.href} aria-current={active ? 'page' : undefined}
                 className={`flex items-center gap-1.5 h-8 px-3 rounded-lg no-underline text-[13px] font-semibold whitespace-nowrap transition-colors ${
                   active ? 'bg-[#EEF4FF] text-[#1565C0]' : 'text-[#6B7280] hover:text-[#1F2937] hover:bg-[#F3F6FA]'
                 }`}

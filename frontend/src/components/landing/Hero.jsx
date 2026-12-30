@@ -1,6 +1,9 @@
+import { useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 
 export default function Hero({ t }) {
+  const demo = useRef(null)
+  const [playing, setPlaying] = useState(false)
   return (
     <section id="top" className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-10 sm:pt-16 pb-16 sm:pb-28 grid grid-cols-1 lg:grid-cols-2 gap-10 lg:gap-12 items-center">
 
@@ -60,19 +63,31 @@ export default function Hero({ t }) {
               <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" className="flex-none text-white">
                 <path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" />
               </svg>
-              <span className="font-mono text-[12px] text-white/80 truncate">app.bims.id/admin/dashboard</span>
+              <span className="font-mono text-[12px] text-white/80 truncate">bims.biz.id/student</span>
             </div>
+            <button type="button" aria-label={playing ? 'Jeda demo' : 'Putar demo'}
+              onClick={() => playing ? demo.current.pause() : demo.current.play()}
+              className="grid size-8 place-items-center rounded-lg text-white hover:bg-white/20 cursor-pointer">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d={playing ? 'M6 4h4v16H6z M14 4h4v16h-4z' : 'M6 4l14 8-14 8z'} />
+              </svg>
+            </button>
           </div>
 
           {/* Video — aspect-ratio tetap agar tidak collapse saat autoPlay diblokir */}
           <div className="aspect-[16/10] bg-[#F3F6FA]">
             <video
-              src="/demo.mp4"
-              autoPlay
+              ref={demo}
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              src="/bims-demo.mp4"
+              poster="/bims-poster.png"
+              aria-label="Demo BIMS — kelas, kuis, dan nilai"
+              autoPlay={!window.matchMedia('(prefers-reduced-motion: reduce)').matches}
               loop
               muted
               playsInline
-              className="w-full h-full object-cover block"
+              className="w-full h-full object-contain block"
             />
           </div>
         </div>

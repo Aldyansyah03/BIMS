@@ -99,8 +99,8 @@ export default function StudentTimeline({ exams = [], loading = false, lang = 'i
   }, [filtered, sortBy, lang, isEn])
 
   return (
-    <section className="flex flex-col gap-3">
-      <h2 className="m-0 text-[18px] font-extrabold text-[#111827]">Timeline</h2>
+    <section className="student-agenda flex flex-col gap-3">
+      <h2 className="m-0 text-[18px] font-extrabold text-[#111827]">{isEn ? 'Timeline' : 'Agenda'}</h2>
 
       {/* Filter bar */}
       <div className="flex flex-wrap items-center gap-2">
@@ -126,7 +126,7 @@ export default function StudentTimeline({ exams = [], loading = false, lang = 'i
           ))}
         </select>
 
-        <div className="relative flex-1 min-w-[200px] max-w-[300px]">
+        <div className="relative flex-1 min-w-[min(200px,100%)]">
           <svg
             width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"
             className="absolute left-3 top-1/2 -translate-y-1/2 text-[#9CA3AF] pointer-events-none"
@@ -153,7 +153,7 @@ export default function StudentTimeline({ exams = [], loading = false, lang = 'i
           </div>
         ) : groups.length === 0 ? (
           <p className="m-0 py-3 text-sm text-[#9CA3AF]">
-            {isEn ? 'No upcoming activities in this timeframe.' : 'Tidak ada aktivitas mendatang pada rentang waktu ini.'}
+            {isEn ? 'No upcoming activities in this timeframe.' : 'Tidak ada aktivitas pada periode ini.'}
           </p>
         ) : (
           <div className="flex flex-col gap-5">
