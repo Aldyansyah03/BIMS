@@ -446,15 +446,23 @@ class PaymentController extends Controller
                     : 0;
 
                 $currentPkg = $activeSub->package;
-                $isUpgrade = (int) $package->id !== (int) $currentPkg->id && (
-                    (int) $package->max_users > (int) $currentPkg->max_users ||
-                    (float) $package->price > (float) $currentPkg->price
+                $isSamePkg = (int) $package->id === (int) $currentPkg->id;
+                $isDowngrade = !$isSamePkg && (
+                    (int) $package->max_users < (int) $currentPkg->max_users ||
+                    (float) $package->price < (float) $currentPkg->price
                 );
 
-                if ($daysLeft > 25 && !$isUpgrade) {
+                if ($isDowngrade && $daysLeft > 7) {
                     return response()->json([
                         'success' => false,
-                        'message' => "Perpanjangan atau downgrade paket hanya dapat dilakukan saat sisa masa aktif maksimal 25 hari (sisa saat ini: {$daysLeft} hari). Saat ini Anda hanya dapat melakukan upgrade paket.",
+                        'message' => "Downgrade paket hanya dapat dilakukan saat sisa masa aktif maksimal 7 hari / H-7 (sisa saat ini: {$daysLeft} hari).",
+                    ], 422);
+                }
+
+                if ($isSamePkg && $daysLeft > 25) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => "Perpanjangan paket hanya dapat dilakukan saat sisa masa aktif maksimal 25 hari (sisa saat ini: {$daysLeft} hari). Saat ini Anda hanya dapat melakukan upgrade paket.",
                     ], 422);
                 }
             }

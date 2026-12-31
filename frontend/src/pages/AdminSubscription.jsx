@@ -69,7 +69,8 @@ const TEXT = {
     quotaExceededBtn: 'User Quota Exceeded',
     quotaExceededNote: (used, limit) => `Current users (${used}) exceed this plan's limit (${limit}). Deactivate excess users first to downgrade.`,
     downgradeNote: 'New plan period starts immediately upon payment.',
-    daysLimitNote: (d) => `Renewal or downgrade is only available when ≤ 25 days remain (${d} days left). Only upgrades are allowed right now.`,
+    downgradeDaysLimitNote: (d) => `Downgrade is only available within 7 days of expiry / H-7 (${d} days left).`,
+    renewDaysLimitNote: (d) => `Renewal is only available when ≤ 25 days remain (${d} days left). Only upgrades are allowed right now.`,
     confirmRenewTitle: 'Confirm Plan Renewal',
     confirmUpgradeTitle: 'Confirm Plan Upgrade',
     confirmDowngradeTitle: 'Confirm Plan Downgrade',
@@ -121,7 +122,8 @@ const TEXT = {
     quotaExceededBtn: 'Kuota Melebihi Batas',
     quotaExceededNote: (used, limit) => `Jumlah tutor & siswa saat ini (${used}) melebihi batas paket ini (${limit}). Kurangi pengguna terlebih dahulu untuk downgrade.`,
     downgradeNote: 'Masa aktif paket baru berlaku sejak pembayaran dikonfirmasi.',
-    daysLimitNote: (d) => `Perpanjangan atau downgrade hanya tersedia jika sisa masa aktif ≤ 25 hari (sisa saat ini: ${d} hari). Saat ini hanya upgrade yang diperbolehkan.`,
+    downgradeDaysLimitNote: (d) => `Downgrade paket hanya tersedia saat H-7 / sisa masa aktif ≤ 7 hari (sisa saat ini: ${d} hari).`,
+    renewDaysLimitNote: (d) => `Perpanjangan paket hanya tersedia jika sisa masa aktif ≤ 25 hari (sisa saat ini: ${d} hari). Saat ini hanya upgrade yang diperbolehkan.`,
     confirmRenewTitle: 'Konfirmasi Perpanjangan Paket',
     confirmUpgradeTitle: 'Konfirmasi Upgrade Paket',
     confirmDowngradeTitle: 'Konfirmasi Downgrade Paket',
@@ -416,11 +418,9 @@ export default function AdminSubscription() {
                       Number(pkg.max_users) < Number(usersLimit) ||
                       (currentPrice !== null && Number(pkg.price) < currentPrice)
                     )
-                    const isUpgrade = !isCurrent && !isDowngrade && Boolean(currentPkg) && (
-                      Number(pkg.max_users) > Number(usersLimit) ||
-                      (currentPrice !== null && Number(pkg.price) > currentPrice)
-                    )
-                    const lockedByDaysLimit = daysLeft !== null && daysLeft > 25 && !isUpgrade && Boolean(currentPkg)
+                    const lockedByDowngradeDays = isDowngrade && daysLeft !== null && daysLeft > 7 && Boolean(currentPkg)
+                    const lockedByRenewDays = isCurrent && daysLeft !== null && daysLeft > 25 && Boolean(currentPkg)
+                    const lockedByDaysLimit = lockedByDowngradeDays || lockedByRenewDays
                     const isBusy = payingPkgId === pkg.id
 
                     let btnLabel = t.selectBtn
@@ -471,9 +471,13 @@ export default function AdminSubscription() {
                           <p className="m-0 text-[11px] leading-snug font-semibold text-[#B42318] bg-[#FDE7E5] rounded-lg px-3 py-2">
                             {t.quotaExceededNote(usersUsed, pkg.max_users)}
                           </p>
-                        ) : lockedByDaysLimit ? (
+                        ) : lockedByDowngradeDays ? (
                           <p className="m-0 text-[11px] leading-snug font-semibold text-[#92400E] bg-[#FEF3C7] rounded-lg px-3 py-2">
-                            {t.daysLimitNote(daysLeft)}
+                            {t.downgradeDaysLimitNote(daysLeft)}
+                          </p>
+                        ) : lockedByRenewDays ? (
+                          <p className="m-0 text-[11px] leading-snug font-semibold text-[#92400E] bg-[#FEF3C7] rounded-lg px-3 py-2">
+                            {t.renewDaysLimitNote(daysLeft)}
                           </p>
                         ) : isDowngrade && daysLeft > 0 ? (
                           <p className="m-0 text-[11px] leading-snug text-[#5F6368]">
