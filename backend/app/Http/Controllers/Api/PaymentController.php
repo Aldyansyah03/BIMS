@@ -651,14 +651,7 @@ class PaymentController extends Controller
                 'paid_at' => $now,
             ]);
 
-            if ($invoice->subscription) {
-                $days = $invoice->subscription->package?->duration_days ?? 30;
-                $invoice->subscription->update([
-                    'status'     => 'aktif',
-                    'start_date' => $now,
-                    'end_date'   => $now->copy()->addDays($days),
-                ]);
-            }
+            $this->activatePaidSubscription($invoice);
 
             if ($invoice->tenant) {
                 $invoice->tenant->update(['status' => 'aktif']);
@@ -681,6 +674,52 @@ class PaymentController extends Controller
             'paid'    => false,
             'status'  => $invoice->status,
             'message' => 'Pembayaran perpanjangan belum selesai.',
+        ]);
+    }
+
+    /**
+     * Aktifkan subscription saat invoice dibayar:
+     * - Jika perpanjang paket yang sama dan paket lama masih aktif, tambahkan durasi dari end_date lama.
+     * - Jika upgrade/downgrade atau paket lama sudah habis, mulai dari waktu sekarang.
+     */
+    private function activatePaidSubscription(Invoice $invoice): void
+    {
+        $sub = $invoice->subscription;
+        if (!$sub) {
+            return;
+        }
+
+        $sub->loadMissing('package');
+        $days = (int) ($sub->package?->duration_days ?? 30);
+        $now = now();
+
+        $prevSub = null;
+        if ($sub->tenant_id) {
+            $prevSub = Subscription::where('tenant_id', $sub->tenant_id)
+                ->where('id', '!=', $sub->id)
+                ->where('status', 'aktif')
+                ->latest('id')
+                ->first();
+        }
+
+        if (
+            $prevSub &&
+            (int) $prevSub->package_id === (int) $sub->package_id &&
+            $prevSub->end_date &&
+            \Carbon\Carbon::parse($prevSub->end_date)->endOfDay()->isFuture()
+        ) {
+            $sub->update([
+                'status'     => 'aktif',
+                'start_date' => $prevSub->start_date ?? $now,
+                'end_date'   => \Carbon\Carbon::parse($prevSub->end_date)->copy()->addDays($days),
+            ]);
+            return;
+        }
+
+        $sub->update([
+            'status'     => 'aktif',
+            'start_date' => $now,
+            'end_date'   => $now->copy()->addDays($days),
         ]);
     }
 
@@ -902,10 +941,9 @@ class PaymentController extends Controller
 
         if ($transactionStatus == 'capture' || $transactionStatus == 'settlement') {
             if ($fraudStatus == 'accept' || empty($fraudStatus)) {
-                $invoice->update(['status' => 'paid', 'paid_at' => now()]);
-
-                if ($invoice->subscription) {
-                    $invoice->subscription->update(['status' => 'aktif']);
+                if ($invoice->status !== 'paid') {
+                    $invoice->update(['status' => 'paid', 'paid_at' => now()]);
+                    $this->activatePaidSubscription($invoice);
                 }
                 if ($invoice->tenant) {
                     $invoice->tenant->update(['status' => 'aktif']);

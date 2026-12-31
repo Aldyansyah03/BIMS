@@ -80,6 +80,9 @@ const TEXT = {
     confirmNewTimeLbl: 'New active period',
     confirmTimeValue: (daysLeft, until) => `${daysLeft} day(s) remaining (until ${until})`,
     confirmNewTimeValue: (days, estEnd) => `${days} days from payment confirmation (est. until ${estEnd})`,
+    confirmRenewTimeValue: (days, estEnd) => `+${days} days after current expiry (est. until ${estEnd})`,
+    confirmRenewBody: (next, price, days, curUntil, estEnd) =>
+      `Renewing ${next} (${price}) adds ${days} days from your current expiry (${curUntil}), extending active period until est. ${estEnd}. Proceed to Midtrans?`,
     confirmDowngradeBody: (cur, next, limit, daysLeft, until) =>
       `You are switching from ${cur} to ${next} (up to ${limit} users).${daysLeft > 0 ? ` Your remaining ${daysLeft} day(s) (until ${until}) from the previous plan will be replaced once payment succeeds.` : ''}`,
     confirmDefaultBody: (next, price, days, estEnd) =>
@@ -133,6 +136,9 @@ const TEXT = {
     confirmNewTimeLbl: 'Masa aktif baru',
     confirmTimeValue: (daysLeft, until) => `Sisa ${daysLeft} hari (berakhir ${until})`,
     confirmNewTimeValue: (days, estEnd) => `${days} hari sejak pembayaran dikonfirmasi (perkiraan s.d. ${estEnd})`,
+    confirmRenewTimeValue: (days, estEnd) => `+${days} hari setelah jatuh tempo lama (perkiraan s.d. ${estEnd})`,
+    confirmRenewBody: (next, price, days, curUntil, estEnd) =>
+      `Perpanjangan ${next} (${price}) akan menambah ${days} hari dari jatuh tempo saat ini (${curUntil}), sehingga aktif hingga perkiraan ${estEnd}. Lanjutkan ke Midtrans?`,
     confirmDowngradeBody: (cur, next, limit, daysLeft, until) =>
       `Anda akan beralih dari ${cur} ke ${next} (maks. ${limit} pengguna).${daysLeft > 0 ? ` Sisa ${daysLeft} hari (berakhir ${until}) dari paket sebelumnya akan tergantikan setelah pembayaran berhasil.` : ''}`,
     confirmDefaultBody: (next, price, days, estEnd) =>
@@ -511,7 +517,16 @@ export default function AdminSubscription() {
         )}
       </div>
 
-      {confirmPkg && (
+      {confirmPkg && (() => {
+        const renewFromOldEnd = confirmPkg.isCurrent && daysLeft > 0 && plan?.active_until
+        const baseMs = renewFromOldEnd ? new Date(plan.active_until).getTime() : Date.now()
+        const estEndFormatted = formatDate(
+          new Date(baseMs + Number(confirmPkg.pkg.duration_days || 30) * 86400000).toISOString(),
+          lang,
+        )
+        const curUntilFormatted = formatDate(plan?.active_until, lang)
+
+        return (
         <div
           className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4"
           role="dialog"
@@ -540,8 +555,8 @@ export default function AdminSubscription() {
                 <span className="text-[#6B7280] font-semibold">{t.confirmCurrentTimeLbl}</span>
                 <span className="font-semibold text-[#374151] text-right">
                   {daysLeft !== null
-                    ? t.confirmTimeValue(daysLeft, formatDate(plan?.active_until, lang))
-                    : formatDate(plan?.active_until, lang)}
+                    ? t.confirmTimeValue(daysLeft, curUntilFormatted)
+                    : curUntilFormatted}
                 </span>
               </div>
               <div className="flex justify-between gap-3">
@@ -553,13 +568,9 @@ export default function AdminSubscription() {
               <div className="flex justify-between gap-3">
                 <span className="text-[#6B7280] font-semibold">{t.confirmNewTimeLbl}</span>
                 <span className="font-semibold text-[#1E6B3A] text-right">
-                  {t.confirmNewTimeValue(
-                    confirmPkg.pkg.duration_days,
-                    formatDate(
-                      new Date(Date.now() + Number(confirmPkg.pkg.duration_days || 30) * 86400000).toISOString(),
-                      lang,
-                    ),
-                  )}
+                  {renewFromOldEnd
+                    ? t.confirmRenewTimeValue(confirmPkg.pkg.duration_days, estEndFormatted)
+                    : t.confirmNewTimeValue(confirmPkg.pkg.duration_days, estEndFormatted)}
                 </span>
               </div>
             </div>
@@ -577,17 +588,22 @@ export default function AdminSubscription() {
                     confirmPkg.pkg.name,
                     confirmPkg.pkg.max_users,
                     daysLeft ?? 0,
-                    formatDate(plan?.active_until, lang),
+                    curUntilFormatted,
                   )
-                : t.confirmDefaultBody(
-                    confirmPkg.pkg.name,
-                    formatPrice(confirmPkg.pkg.price),
-                    confirmPkg.pkg.duration_days,
-                    formatDate(
-                      new Date(Date.now() + Number(confirmPkg.pkg.duration_days || 30) * 86400000).toISOString(),
-                      lang,
-                    ),
-                  )}
+                : renewFromOldEnd
+                  ? t.confirmRenewBody(
+                      confirmPkg.pkg.name,
+                      formatPrice(confirmPkg.pkg.price),
+                      confirmPkg.pkg.duration_days,
+                      curUntilFormatted,
+                      estEndFormatted,
+                    )
+                  : t.confirmDefaultBody(
+                      confirmPkg.pkg.name,
+                      formatPrice(confirmPkg.pkg.price),
+                      confirmPkg.pkg.duration_days,
+                      estEndFormatted,
+                    )}
             </p>
 
             <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -612,7 +628,8 @@ export default function AdminSubscription() {
             </div>
           </div>
         </div>
-      )}
+        )
+      })()}
     </AdminLayout>
   )
 }
